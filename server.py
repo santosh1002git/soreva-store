@@ -54,13 +54,69 @@ CZM_CRED_PATH = os.path.join(DATA_DIR, 'czm-credentials.json')
 PB_DB_PATH = os.path.join(BASE_DIR, 'pb', 'pb_data', 'data.db')
 ADMIN_CREDS_PATH = os.path.join(DATA_DIR, 'admin-credentials.json')
 IMG_CACHE_DIR = os.path.join(DATA_DIR, 'img_cache')
+VIDEO_CACHE_DIR = os.path.join(DATA_DIR, 'video_cache')
 _IMG_FETCH_LOCK = threading.Lock()
 _IN_FLIGHT_FETCHES = {}
+_WEBP_EXECUTOR = ThreadPoolExecutor(max_workers=4)
+_IMG_HTTP_SESSION = None
+_IMG_SESSION_LOCK = threading.Lock()
 STORE_METADATA_PATH = os.path.join(DATA_DIR, 'store-metadata.json')
 _STORE_METADATA_CACHE = None
 _STORE_METADATA_MTIME = 0
 _PHONE_OTP_STORE = {}
 _PHONE_OTP_LOCK = threading.Lock()
+
+
+def get_pooled_img_session():
+    """Returns a persistent pooled requests.Session (or None) for ultra-fast upstream image/video fetches."""
+    global _IMG_HTTP_SESSION
+    if _IMG_HTTP_SESSION is not None:
+        return _IMG_HTTP_SESSION
+    with _IMG_SESSION_LOCK:
+        if _IMG_HTTP_SESSION is not None:
+            return _IMG_HTTP_SESSION
+        try:
+            import requests
+            from requests.adapters import HTTPAdapter
+            sess = requests.Session()
+            adapter = HTTPAdapter(pool_connections=32, pool_maxsize=64, max_retries=1)
+            sess.mount('https://', adapter)
+            sess.mount('http://', adapter)
+            sess.verify = False
+            if BASE_DIR not in sys.path:
+                sys.path.insert(0, BASE_DIR)
+            try:
+                from scripts.czm_sync_agent import get_czm_proxies
+                proxies = get_czm_proxies()
+                if proxies:
+                    sess.proxies.update(proxies)
+            except Exception:
+                pass
+            _IMG_HTTP_SESSION = sess
+            return _IMG_HTTP_SESSION
+        except Exception:
+            return None
+
+
+def _encode_webp_async(orig_path, webp_path):
+    """Background worker to convert cached JPEG/PNG to WebP without blocking the HTTP response."""
+    if not HAS_PIL or os.path.exists(webp_path):
+        return
+    try:
+        tmp_webp = f"{webp_path}.tmp.{os.getpid()}_{threading.get_ident()}"
+        with Image.open(orig_path) as im:
+            rgb = im.convert('RGB')
+            if max(rgb.size) > 960:
+                rgb.thumbnail((720, 960), Image.Resampling.LANCZOS if hasattr(Image, 'Resampling') else Image.LANCZOS)
+            rgb.save(tmp_webp, 'WEBP', quality=80, method=3)
+        os.replace(tmp_webp, webp_path)
+    except Exception:
+        try:
+            if os.path.exists(tmp_webp):
+                os.remove(tmp_webp)
+        except Exception:
+            pass
+
 
 
 def get_stored_metadata():
@@ -3030,11 +3086,7 @@ class SorevaHandler(SimpleHTTPRequestHandler):
         if os.path.exists(orig_path):
             if client_accepts_webp and HAS_PIL:
                 try:
-                    with Image.open(orig_path) as im:
-                        rgb = im.convert('RGB')
-                        rgb.save(webp_path, 'WEBP', quality=80, method=3)
-                    self._serve_image_file(webp_path, 'image/webp')
-                    return
+                    _WEBP_EXECUTOR.submit(_encode_webp_async, orig_path, webp_path)
                 except Exception:
                     pass
             mime = 'image/webp' if ext.lower() == '.webp' else ('image/png' if ext.lower() == '.png' else 'image/jpeg')
@@ -3042,6 +3094,7 @@ class SorevaHandler(SimpleHTTPRequestHandler):
             return
 
         # Case 3: Need to fetch from remote origin (with concurrency deduplication)
+        os.makedirs(IMG_CACHE_DIR, exist_ok=True)
         event_to_wait = None
         is_fetcher = False
         with _IMG_FETCH_LOCK:
@@ -3068,52 +3121,55 @@ class SorevaHandler(SimpleHTTPRequestHandler):
             if target_url:
                 candidate_urls.append(target_url)
             else:
-                candidate_urls.append(f"https://indian-jewellery.com/core/thumb_images/product_images/{filename}")
+                # Fetch medium-sized (480x640, ~30KB) image FIRST for 12x faster transfer, fallback to full product_images
                 candidate_urls.append(f"https://indian-jewellery.com/core/thumb_images/product_medium_images/{filename}")
+                candidate_urls.append(f"https://indian-jewellery.com/core/thumb_images/product_images/{filename}")
                 # Secondary angle fallback to primary if secondary 404s
                 if filename.endswith('A.jpg'):
                     base_primary = filename[:-5] + '.jpg'
-                    candidate_urls.append(f"https://indian-jewellery.com/core/thumb_images/product_images/{base_primary}")
                     candidate_urls.append(f"https://indian-jewellery.com/core/thumb_images/product_medium_images/{base_primary}")
-
-            cookie_str = perform_czm_login()
+                    candidate_urls.append(f"https://indian-jewellery.com/core/thumb_images/product_images/{base_primary}")
 
             req_headers = {
                 'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/122.0.0.0 Safari/537.36',
                 'Referer': 'https://czmakers.com/',
                 'Accept': 'image/avif,image/webp,image/apng,image/svg+xml,image/*,*/*;q=0.8',
-                'Accept-Language': 'en-US,en;q=0.9',
-                'Sec-Fetch-Dest': 'image',
-                'Sec-Fetch-Mode': 'no-cors',
-                'Sec-Fetch-Site': 'same-origin'
+                'Accept-Language': 'en-US,en;q=0.9'
             }
-            if cookie_str:
-                req_headers['Cookie'] = cookie_str
-
-            ssl_ctx = ssl.create_default_context()
-            ssl_ctx.check_hostname = False
-            ssl_ctx.verify_mode = ssl.CERT_NONE
-
-            if BASE_DIR not in sys.path:
-                sys.path.insert(0, BASE_DIR)
-            try:
-                from scripts.czm_sync_agent import get_czm_opener
-                opener = get_czm_opener(ssl_ctx)
-            except Exception:
-                opener = urllib.request.build_opener(urllib.request.HTTPSHandler(context=ssl_ctx))
 
             fetched_content = None
-            for cand_url in candidate_urls:
+            sess = get_pooled_img_session()
+            if sess is not None:
+                for cand_url in candidate_urls:
+                    try:
+                        resp = sess.get(cand_url, headers=req_headers, timeout=6)
+                        if resp.status_code == 200 and len(resp.content) > 100:
+                            fetched_content = resp.content
+                            break
+                    except Exception:
+                        continue
+            else:
+                ssl_ctx = ssl.create_default_context()
+                ssl_ctx.check_hostname = False
+                ssl_ctx.verify_mode = ssl.CERT_NONE
+                if BASE_DIR not in sys.path:
+                    sys.path.insert(0, BASE_DIR)
                 try:
-                    req = urllib.request.Request(cand_url, headers=req_headers)
-                    with opener.open(req, timeout=7) as resp:
-                        if resp.status == 200:
-                            data = resp.read()
-                            if len(data) > 100:
-                                fetched_content = data
-                                break
+                    from scripts.czm_sync_agent import get_czm_opener
+                    opener = get_czm_opener(ssl_ctx)
                 except Exception:
-                    continue
+                    opener = urllib.request.build_opener(urllib.request.HTTPSHandler(context=ssl_ctx))
+                for cand_url in candidate_urls:
+                    try:
+                        req = urllib.request.Request(cand_url, headers=req_headers)
+                        with opener.open(req, timeout=6) as resp:
+                            if resp.status == 200:
+                                data = resp.read()
+                                if len(data) > 100:
+                                    fetched_content = data
+                                    break
+                    except Exception:
+                        continue
 
             if fetched_content:
                 try:
@@ -3122,26 +3178,20 @@ class SorevaHandler(SimpleHTTPRequestHandler):
                         f.write(fetched_content)
                     os.replace(tmp_path, orig_path)
 
+                    # Serve original bytes immediately with zero PIL wait, and encode WebP in background
                     if HAS_PIL:
                         try:
-                            with Image.open(orig_path) as im:
-                                rgb = im.convert('RGB')
-                                rgb.save(webp_path, 'WEBP', quality=80, method=3)
+                            _WEBP_EXECUTOR.submit(_encode_webp_async, orig_path, webp_path)
                         except Exception:
                             pass
 
-                    if client_accepts_webp and os.path.exists(webp_path):
-                        self._serve_image_file(webp_path, 'image/webp')
-                    elif os.path.exists(orig_path):
-                        mime = 'image/webp' if ext.lower() == '.webp' else ('image/png' if ext.lower() == '.png' else 'image/jpeg')
-                        self._serve_image_file(orig_path, mime)
+                    mime = 'image/webp' if ext.lower() == '.webp' else ('image/png' if ext.lower() == '.png' else 'image/jpeg')
+                    self._serve_image_file(orig_path, mime)
                     return
                 except Exception as e:
                     print(f"[Image Cache Write Error for {filename}] {e}")
 
             # Upstream image was not found (404) or failed.
-            # CRITICAL: NEVER serve hero-slide-1.jpg or another product's photo!
-            # Serve neutral luxury SVG placeholder with HTTP 404 and NO-CACHE so Nginx does not poison cache.
             placeholder_path = os.path.join(BASE_DIR, 'assets', 'placeholder-jewelry.svg')
             if os.path.exists(placeholder_path):
                 self._custom_cache_headers = True
@@ -3234,8 +3284,8 @@ class SorevaHandler(SimpleHTTPRequestHandler):
             self.end_headers()
             return
 
-        # Force fresh 200 response for all assets by stripping conditional cache headers (except cached images)
-        if not parsed.path.startswith('/api/img'):
+        # Force fresh 200 response for dynamic HTML/API routes by stripping conditional cache headers (except cached images, assets, and store-data ETag)
+        if not (parsed.path.startswith('/api/img') or parsed.path.startswith('/assets/') or parsed.path == '/api/store-data'):
             if 'If-Modified-Since' in self.headers:
                 del self.headers['If-Modified-Since']
             if 'If-None-Match' in self.headers:
@@ -3346,7 +3396,7 @@ class SorevaHandler(SimpleHTTPRequestHandler):
             return
 
         # ----------------------------------------------------
-        # API: Video Streaming Proxy (Range seeking, CORS, & headers)
+        # API: Video Streaming Proxy & Local Disk Cache
         # ----------------------------------------------------
         if parsed.path == '/api/video/proxy':
             query_params = parse_qs(parsed.query)
@@ -3355,47 +3405,62 @@ class SorevaHandler(SimpleHTTPRequestHandler):
                 self._send_json({"error": "Missing video url"}, 400)
                 return
             try:
-                range_header = self.headers.get('Range', None)
-                req_headers = {
-                    'User-Agent': 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36',
-                    'Accept': 'video/mp4,video/*;q=0.9,*/*;q=0.8'
-                }
-                if range_header:
-                    req_headers['Range'] = range_header
-                
-                req = urllib.request.Request(target_url, headers=req_headers)
-                try:
-                    resp = urllib.request.urlopen(req, timeout=12)
-                    status_code = resp.status
-                except urllib.error.HTTPError as he:
-                    resp = he
-                    status_code = he.code
+                os.makedirs(VIDEO_CACHE_DIR, exist_ok=True)
+                vid_filename = os.path.basename(urlparse(target_url).path).split('?')[0]
+                if not vid_filename or not vid_filename.endswith('.mp4'):
+                    vid_filename = hashlib.md5(target_url.encode('utf-8')).hexdigest() + '.mp4'
+                cached_vid_path = os.path.join(VIDEO_CACHE_DIR, vid_filename)
 
-                self.send_response(status_code)
-                for h in ['Content-Type', 'Content-Range', 'Content-Length', 'Accept-Ranges', 'ETag', 'Last-Modified']:
-                    val = resp.headers.get(h)
-                    if val:
-                        self.send_header(h, val)
-                if not resp.headers.get('Content-Type'):
-                    self.send_header('Content-Type', 'video/mp4')
-                if not resp.headers.get('Accept-Ranges'):
-                    self.send_header('Accept-Ranges', 'bytes')
+                if not os.path.exists(cached_vid_path) or os.path.getsize(cached_vid_path) < 1000:
+                    req_headers = {
+                        'User-Agent': 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36',
+                        'Referer': 'https://czmakers.com/',
+                        'Accept': 'video/mp4,video/*;q=0.9,*/*;q=0.8'
+                    }
+                    sess = get_pooled_img_session()
+                    if sess is not None:
+                        r = sess.get(target_url, headers=req_headers, timeout=15)
+                        if r.status_code == 200 and len(r.content) > 1000:
+                            tmp_v = f"{cached_vid_path}.tmp.{os.getpid()}_{threading.get_ident()}"
+                            with open(tmp_v, 'wb') as vf:
+                                vf.write(r.content)
+                            os.replace(tmp_v, cached_vid_path)
+
+                if os.path.exists(cached_vid_path) and os.path.getsize(cached_vid_path) > 1000:
+                    file_size = os.path.getsize(cached_vid_path)
+                    range_header = self.headers.get('Range', None)
+                    self._custom_cache_headers = True
+                    if range_header and range_header.startswith('bytes='):
+                        parts = range_header[6:].split('-')
+                        start = int(parts[0]) if parts[0] else 0
+                        end = int(parts[1]) if (len(parts) > 1 and parts[1]) else file_size - 1
+                        end = min(end, file_size - 1)
+                        length = max(0, end - start + 1)
+                        self.send_response(206)
+                        self.send_header('Content-Type', 'video/mp4')
+                        self.send_header('Content-Range', f'bytes {start}-{end}/{file_size}')
+                        self.send_header('Content-Length', str(length))
+                        self.send_header('Accept-Ranges', 'bytes')
+                        self.send_header('Cache-Control', 'public, max-age=31536000, immutable')
+                        self._send_cors_headers()
+                        self.end_headers()
+                        with open(cached_vid_path, 'rb') as vf:
+                            vf.seek(start)
+                            self.wfile.write(vf.read(length))
+                        return
+                    else:
+                        self._serve_image_file(cached_vid_path, 'video/mp4')
+                        return
+
+                self.send_response(404)
                 self._send_cors_headers()
                 self.end_headers()
-
-                while True:
-                    chunk = resp.read(64 * 1024)
-                    if not chunk:
-                        break
-                    try:
-                        self.wfile.write(chunk)
-                    except (BrokenPipeError, ConnectionResetError):
-                        break
+            except (BrokenPipeError, ConnectionResetError):
+                pass
             except Exception as e:
-                print(f"[Video Proxy Redirecting to Origin] {e}")
+                print(f"[Video Proxy Error] {e}")
                 try:
-                    self.send_response(302)
-                    self.send_header('Location', target_url)
+                    self.send_response(404)
                     self._send_cors_headers()
                     self.end_headers()
                 except Exception:
@@ -3505,16 +3570,36 @@ class SorevaHandler(SimpleHTTPRequestHandler):
             if not os.path.exists(STORE_DATA_PATH):
                 self._send_json({"error": "Failed to load store data"}, 500)
                 return
+            try:
+                stat_res = os.stat(STORE_DATA_PATH)
+                store_etag = f'"{int(stat_res.st_mtime)}-{stat_res.st_size}"'
+                client_etag = self.headers.get('If-None-Match')
+                if client_etag and client_etag.strip() == store_etag:
+                    self._custom_cache_headers = True
+                    self.send_response(304)
+                    self.send_header('ETag', store_etag)
+                    self.send_header('Access-Control-Expose-Headers', 'ETag')
+                    self.send_header('Cache-Control', 'no-cache')
+                    self._send_cors_headers()
+                    self.end_headers()
+                    return
+            except Exception:
+                store_etag = None
+
             accept_enc = self.headers.get('Accept-Encoding', '')
             if 'gzip' in accept_enc:
                 gz_data = get_gzipped_store_data()
                 if gz_data:
                     try:
+                        self._custom_cache_headers = True
                         self.send_response(200)
                         self.send_header('Content-Type', 'application/json; charset=utf-8')
                         self.send_header('Content-Encoding', 'gzip')
                         self.send_header('Content-Length', str(len(gz_data)))
-                        self.send_header('Cache-Control', 'no-cache, no-store, must-revalidate')
+                        if store_etag:
+                            self.send_header('ETag', store_etag)
+                            self.send_header('Access-Control-Expose-Headers', 'ETag')
+                        self.send_header('Cache-Control', 'no-cache')
                         self._send_cors_headers()
                         self.end_headers()
                         self.wfile.write(gz_data)
@@ -3526,10 +3611,14 @@ class SorevaHandler(SimpleHTTPRequestHandler):
 
             try:
                 file_size = os.path.getsize(STORE_DATA_PATH)
+                self._custom_cache_headers = True
                 self.send_response(200)
                 self.send_header('Content-Type', 'application/json; charset=utf-8')
                 self.send_header('Content-Length', str(file_size))
-                self.send_header('Cache-Control', 'no-cache, no-store, must-revalidate')
+                if store_etag:
+                    self.send_header('ETag', store_etag)
+                    self.send_header('Access-Control-Expose-Headers', 'ETag')
+                self.send_header('Cache-Control', 'no-cache')
                 self._send_cors_headers()
                 self.end_headers()
 
@@ -5086,8 +5175,6 @@ class SorevaHandler(SimpleHTTPRequestHandler):
                                     title_m = re.search(r'<a[^>]+href=[\"\'][^\"\']*product/\d+[^\"\']*[\"\'][^>]*>([^<]+)</a>', part)
                                 name = title_m.group(1).strip() if title_m else slug.replace('_', ' ').replace('-', ' ').title()
                                 name = name.replace('&amp;', '&').replace('&quot;', '"').replace('&#039;', "'")
-                                if resolved_cat == 'necklace' and 'choker' in name.lower():
-                                    resolved_subcat = 'Choker Necklaces'
 
                                 img_m = re.search(r'<img[^>]+(?:src|data-src)=[\"\']([^\"\']+)[\"\']', part)
                                 img_thumb = img_m.group(1) if img_m else ""

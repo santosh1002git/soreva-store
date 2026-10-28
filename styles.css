@@ -1411,11 +1411,18 @@ body.has-transparent-header .site-header.scrolled .cat-nav-link.active {
     transition: transform var(--transition-smooth), box-shadow var(--transition-smooth);
     display: flex;
     flex-direction: column;
+    content-visibility: auto;
+    contain-intrinsic-size: 0 430px;
 }
 
 .product-card:hover {
     transform: translateY(-5px);
     box-shadow: var(--shadow-hover);
+}
+
+@keyframes luxuryImgShimmer {
+    0% { background-position: -200% 0; }
+    100% { background-position: 200% 0; }
 }
 
 .product-thumb-wrap {
@@ -1424,12 +1431,19 @@ body.has-transparent-header .site-header.scrolled .cat-nav-link.active {
     min-height: 280px;
     height: 330px;
     background: #faf8f5;
-    background: linear-gradient(135deg, #fdfcfb 0%, #f5f2ee 100%);
+    background: linear-gradient(110deg, #faf8f5 30%, #f1ece4 50%, #faf8f5 70%);
+    background-size: 200% 100%;
+    animation: luxuryImgShimmer 1.8s ease-in-out infinite;
     overflow: hidden;
     display: flex;
     align-items: center;
     justify-content: center;
     padding: 14px;
+}
+
+.product-thumb-wrap.img-loaded {
+    background: linear-gradient(135deg, #fdfcfb 0%, #f5f2ee 100%);
+    animation: none;
 }
 
 .product-thumb {
@@ -1438,9 +1452,10 @@ body.has-transparent-header .site-header.scrolled .cat-nav-link.active {
     width: auto;
     height: auto;
     object-fit: contain;
-    transition: transform var(--transition-smooth), opacity var(--transition-smooth);
+    transition: transform var(--transition-smooth), opacity 0.28s ease;
     display: block;
     margin: auto;
+    will-change: transform, opacity;
 }
 
 .product-thumb.hover-img {
@@ -1454,13 +1469,18 @@ body.has-transparent-header .site-header.scrolled .cat-nav-link.active {
     width: auto;
     height: auto;
     object-fit: contain;
+    pointer-events: none;
 }
 
-.product-card:hover .product-thumb-wrap:not(.scale-hover-only) .primary-img {
+.product-card:hover .product-thumb-wrap.hover-ready:not(.scale-hover-only) .primary-img {
     opacity: 0;
 }
 
-.product-card:hover .product-thumb.hover-img {
+.product-card:hover .product-thumb-wrap:not(.hover-ready) .primary-img {
+    transform: scale(1.04);
+}
+
+.product-card:hover .product-thumb-wrap.hover-ready .product-thumb.hover-img {
     opacity: 1;
     transform: translate(-50%, -50%) scale(1.05);
 }
@@ -5435,11 +5455,19 @@ html.skip-intro .logo-intro-experience {
     width: 100%;
     height: 290px;
     background-color: #faf8f5;
+    background: linear-gradient(110deg, #faf8f5 30%, #f1ece4 50%, #faf8f5 70%);
+    background-size: 200% 100%;
+    animation: luxuryImgShimmer 1.8s ease-in-out infinite;
     overflow: hidden;
     display: flex;
     align-items: center;
     justify-content: center;
     padding: 16px;
+}
+
+.curation-media-wrap.img-loaded {
+    background: #faf8f5;
+    animation: none;
 }
 
 .curation-img {

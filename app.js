@@ -41,6 +41,16 @@ function getOptimizedImgUrl(url) {
 }
 window.getOptimizedImgUrl = getOptimizedImgUrl;
 
+function getOptimizedVideoUrl(url) {
+    if (!url || typeof url !== 'string') return '';
+    if (url.startsWith('/api/video/proxy') || url.startsWith('/assets/') || url.startsWith('assets/')) return url;
+    if (url.includes('indian-jewellery.com') || url.includes('czmakers.com')) {
+        return `/api/video/proxy?url=${encodeURIComponent(url)}`;
+    }
+    return url;
+}
+window.getOptimizedVideoUrl = getOptimizedVideoUrl;
+
 // Lazy-load hover images on user intent (mouse over / touch start / pointer enter)
 if (typeof document !== 'undefined') {
     document.addEventListener('pointerenter', function(e) {
@@ -48,11 +58,16 @@ if (typeof document !== 'undefined') {
         if (!card) return;
         const hoverImg = card.querySelector('img.hover-img[data-src]');
         if (hoverImg && !hoverImg.src) {
+            hoverImg.onload = function() {
+                this.classList.add('is-loaded');
+                if (this.parentElement) this.parentElement.classList.add('hover-ready');
+            };
             hoverImg.src = hoverImg.getAttribute('data-src');
             hoverImg.removeAttribute('data-src');
         }
     }, true);
 }
+
 
 // Initial Canonical Catalog from Sorèva Sorèva Exclusive
 let PRODUCTS = [
@@ -1560,7 +1575,6 @@ function applyStoreData(data) {
         PRODUCTS = data.products;
         if (typeof parseUrlAndSetTitle === 'function') parseUrlAndSetTitle();
         renderProducts();
-        if (typeof preventLocalCaching === 'function') preventLocalCaching();
         if (typeof initProductPage === 'function') initProductPage();
         if (window.currentPdpProduct && typeof renderSimilarProducts === 'function') renderSimilarProducts(window.currentPdpProduct);
         if (typeof renderCuratedBadges === 'function') renderCuratedBadges();
@@ -1655,17 +1669,18 @@ async function getIdbCachedStoreData() {
     }
 }
 
-async function setIdbCachedStoreData(data) {
+async function setIdbCachedStoreData(data, etag = null) {
     try {
         const db = await openCatalogIdb();
         if (!db) return;
+        if (etag) data._etag = etag;
         const tx = db.transaction(CATALOG_IDB_STORE, 'readwrite');
         const store = tx.objectStore(CATALOG_IDB_STORE);
         store.put(data, 'latest');
     } catch (e) {}
 }
 
-// Load Store Data from API with IndexedDB instant fallback and live synchronization
+// Load Store Data from API with IndexedDB instant fallback and ETag 304 zero-flicker synchronization
 async function loadStoreDataAndInit() {
     // 1. Immediately purge any legacy truncated soreva_store_data from localStorage
     try {
@@ -1673,27 +1688,48 @@ async function loadStoreDataAndInit() {
     } catch (e) {}
 
     // 2. Instant-render from IndexedDB cache if available
+    let cached = null;
+    let renderedFromCache = false;
+    let cachedEtag = null;
     try {
-        const cached = await getIdbCachedStoreData();
+        cached = await getIdbCachedStoreData();
         if (cached && cached.products && cached.products.length > 500) {
+            cachedEtag = cached._etag || null;
             applyStoreData(cached);
+            renderedFromCache = true;
         }
     } catch (e) {}
 
-    // 3. Fetch latest canonical store-data from backend server (gzipped ~760KB, instant)
+    // 3. Validate or fetch latest canonical store-data from backend server (with ETag 304 support)
     try {
-        const resp = await fetch('/api/store-data');
+        const fetchOpts = cachedEtag ? { headers: { 'If-None-Match': cachedEtag } } : {};
+        const resp = await fetch('/api/store-data', fetchOpts);
+        if (resp.status === 304 && renderedFromCache) {
+            return;
+        }
         if (resp.ok) {
+            const newEtag = resp.headers.get('ETag') || null;
             const serverData = await resp.json();
             if (serverData && serverData.products && serverData.products.length > 0) {
-                applyStoreData(serverData);
-                setIdbCachedStoreData(serverData);
+                const isIdentical = renderedFromCache &&
+                    cached &&
+                    cached.products &&
+                    cached.products.length === serverData.products.length &&
+                    cached.lastUpdated &&
+                    cached.lastUpdated === serverData.lastUpdated;
+
+                if (!isIdentical) {
+                    applyStoreData(serverData);
+                }
+                setIdbCachedStoreData(serverData, newEtag);
                 return;
             }
         }
     } catch (err) {
         console.warn("API /api/store-data fetch failed:", err);
     }
+
+    if (renderedFromCache) return;
 
     // 4. Fallback to static store-data.json
     try {
@@ -1814,7 +1850,6 @@ function initMobileNav() {
                     </button>
                     <div class="mobile-nav-acc-body">
                         <a href="catalog.html?cat=necklace" class="mobile-nav-sub-link" onclick="closeMobileNavDrawer()">All Necklaces</a>
-                        <a href="catalog.html?cat=necklace&sub=Choker%20Necklaces" class="mobile-nav-sub-link" onclick="closeMobileNavDrawer()">Choker Necklaces</a>
                         <a href="catalog.html?cat=necklace&sub=Collar%20Necklaces" class="mobile-nav-sub-link" onclick="closeMobileNavDrawer()">Collar Necklaces</a>
                         <a href="catalog.html?cat=necklace&sub=Classic%20Necklaces" class="mobile-nav-sub-link" onclick="closeMobileNavDrawer()">Classic Necklaces</a>
                         <a href="catalog.html?cat=necklace&sub=Bridal%20Necklaces" class="mobile-nav-sub-link" onclick="closeMobileNavDrawer()">Bridal Necklaces</a>
@@ -2332,7 +2367,6 @@ const SUBCATEGORY_SYNONYMS = {
     'small earring': ['small earring', 'minimal earring'],
     'jhumka earring': ['jhumka earring', 'royal jhumka', 'jhumka'],
     'traditional necklace': ['traditional necklace', 'traditional set'],
-    'choker necklace': ['choker necklace', 'choker', 'chokers', 'royal choker'],
     'cz accessory': ['cz accessory', 'cz accessories', 'hair and couture accessories', 'hair accessories', 'couture accessories', 'accessories'],
     'bracelet and ring combo': ['bracelet and ring combo', 'bracelet ring combo', 'bracelets rings combo', 'hathphool'],
     'pendant with broad chain': ['pendant with broad chain', 'pendants with broad chain'],
@@ -2403,15 +2437,66 @@ function escapeJs(str) {
 }
 window.escapeJs = escapeJs;
 
-// Render Sidebar Options with Counts & Swatches
+// Render Sidebar Options with Counts & Swatches (Single-Pass O(N) Engine)
 function renderFilterSidebar() {
-    const activeProducts = PRODUCTS.filter(p => !p.disabled && p.active !== false && p.active !== 0 && p.stockStatus !== 'Disabled');
+    const catListEl = document.getElementById('categoryFilterList');
+    const subListEl = document.getElementById('subCategoryFilterList');
+    const platingListEl = document.getElementById('platingFilterList');
+    const setListEl = document.getElementById('setContentsFilterList');
+    const stoneColListEl = document.getElementById('stoneColorFilterList');
+    const stoneSizeListEl = document.getElementById('stoneSizeFilterList');
+
+    // Early exit if filter sidebar is not on the current page (e.g. homepage or PDP)
+    if (!catListEl && !subListEl && !platingListEl && !setListEl && !stoneColListEl && !stoneSizeListEl) {
+        return;
+    }
+
+    const catCounts = {};
+    CATEGORY_OPTIONS.forEach(c => { catCounts[c.key] = 0; });
+    const subCounts = new Map();
+    const platingCounts = {};
+    const setCounts = {};
+    const stoneColCounts = {};
+    const stoneSizeCounts = {};
+
+    for (let i = 0, len = PRODUCTS.length; i < len; i++) {
+        const p = PRODUCTS[i];
+        if (!p || p.disabled || p.active === false || p.active === 0 || p.stockStatus === 'Disabled') continue;
+
+        catCounts['all'] = (catCounts['all'] || 0) + 1;
+        for (let cIdx = 0; cIdx < CATEGORY_OPTIONS.length; cIdx++) {
+            const cKey = CATEGORY_OPTIONS[cIdx].key;
+            if (cKey !== 'all' && matchCategory(p, cKey)) {
+                catCounts[cKey] = (catCounts[cKey] || 0) + 1;
+            }
+        }
+
+        if (matchCategory(p, selectedCategory)) {
+            const sub = p.subCategory || 'Other';
+            subCounts.set(sub, (subCounts.get(sub) || 0) + 1);
+
+            const pPlat = normalizePlating(p.plating);
+            platingCounts[pPlat] = (platingCounts[pPlat] || 0) + 1;
+
+            if (p.setContents) {
+                const scKey = p.setContents.toLowerCase();
+                setCounts[scKey] = (setCounts[scKey] || 0) + 1;
+            }
+            if (p.stoneColor) {
+                const stColKey = p.stoneColor.toLowerCase();
+                stoneColCounts[stColKey] = (stoneColCounts[stColKey] || 0) + 1;
+            }
+            if (p.stoneSize) {
+                const stSzKey = p.stoneSize.toLowerCase();
+                stoneSizeCounts[stSzKey] = (stoneSizeCounts[stSzKey] || 0) + 1;
+            }
+        }
+    }
 
     // 1. CATEGORY
-    const catListEl = document.getElementById('categoryFilterList');
     if (catListEl) {
         catListEl.innerHTML = CATEGORY_OPTIONS.map(cat => {
-            const count = activeProducts.filter(p => matchCategory(p, cat.key)).length;
+            const count = catCounts[cat.key] || 0;
             const isSelected = (selectedCategory === cat.key);
             return `
                 <div class="filter-option-item ${isSelected ? 'selected' : ''}" onclick="selectCategoryFilter('${cat.key}')">
@@ -2426,9 +2511,10 @@ function renderFilterSidebar() {
     }
 
     // 2. SUB CATEGORY (Filtered according to active category)
-    const subListEl = document.getElementById('subCategoryFilterList');
     if (subListEl) {
-        const availableSubs = getAvailableSubCategories(selectedCategory);
+        const availableSubs = Array.from(subCounts.entries())
+            .sort((a, b) => b[1] - a[1])
+            .map(([name, count]) => ({ name, count }));
         if (availableSubs.length === 0) {
             subListEl.innerHTML = `<div style="padding: 6px 8px; font-size: 0.8rem; color: #a09890;">No sub categories</div>`;
         } else {
@@ -2448,11 +2534,9 @@ function renderFilterSidebar() {
     }
 
     // 3. BY PLATING COLOUR
-    const platingListEl = document.getElementById('platingFilterList');
     if (platingListEl) {
-        const catProducts = activeProducts.filter(p => matchCategory(p, selectedCategory));
         platingListEl.innerHTML = PLATING_OPTIONS.map(plat => {
-            const count = catProducts.filter(p => normalizePlating(p.plating) === plat.key).length;
+            const count = platingCounts[plat.key] || 0;
             const isSelected = selectedPlatings.has(plat.key);
             return `
                 <div class="filter-option-item ${isSelected ? 'selected' : ''}" onclick="togglePlatingFilter('${plat.key}')">
@@ -2468,11 +2552,9 @@ function renderFilterSidebar() {
     }
 
     // 4. BY SET CONTENTS
-    const setListEl = document.getElementById('setContentsFilterList');
     if (setListEl) {
-        const catProducts = activeProducts.filter(p => matchCategory(p, selectedCategory));
         setListEl.innerHTML = SET_CONTENTS_OPTIONS.map(content => {
-            const count = catProducts.filter(p => (p.setContents || '').toLowerCase() === content.toLowerCase()).length;
+            const count = setCounts[content.toLowerCase()] || 0;
             const isSelected = selectedSetContents.has(content);
             return `
                 <div class="filter-option-item ${isSelected ? 'selected' : ''}" onclick="toggleSetContentFilter('${escapeJs(content)}')">
@@ -2487,11 +2569,9 @@ function renderFilterSidebar() {
     }
 
     // 5. BY STONE COLOUR
-    const stoneColListEl = document.getElementById('stoneColorFilterList');
     if (stoneColListEl) {
-        const catProducts = activeProducts.filter(p => matchCategory(p, selectedCategory));
         stoneColListEl.innerHTML = STONE_COLOR_OPTIONS.map(stone => {
-            const count = catProducts.filter(p => (p.stoneColor || '').toLowerCase() === stone.key.toLowerCase()).length;
+            const count = stoneColCounts[stone.key.toLowerCase()] || 0;
             const isSelected = selectedStoneColors.has(stone.key);
             return `
                 <div class="filter-option-item ${isSelected ? 'selected' : ''}" onclick="toggleStoneColorFilter('${escapeJs(stone.key)}')">
@@ -2507,11 +2587,9 @@ function renderFilterSidebar() {
     }
 
     // 6. BY STONE SIZE
-    const stoneSizeListEl = document.getElementById('stoneSizeFilterList');
     if (stoneSizeListEl) {
-        const catProducts = activeProducts.filter(p => matchCategory(p, selectedCategory));
         stoneSizeListEl.innerHTML = STONE_SIZE_OPTIONS.map(size => {
-            const count = catProducts.filter(p => (p.stoneSize || '').toLowerCase() === size.toLowerCase()).length;
+            const count = stoneSizeCounts[size.toLowerCase()] || 0;
             const isSelected = selectedStoneSizes.has(size);
             return `
                 <div class="filter-option-item ${isSelected ? 'selected' : ''}" onclick="toggleStoneSizeFilter('${escapeJs(size)}')">
@@ -2987,7 +3065,52 @@ function renderProducts(isLoadMore = false) {
     const page = catalogCurrentPage;
     const paginatedItems = items.slice(0, page * pageSize);
 
-    // Render Product Cards
+    const buildCardHtml = (product, idx) => {
+        const hasHover = product.hoverImg && product.hoverImg !== product.primaryImg;
+        const isWishlisted = (typeof wishlist !== 'undefined' && Array.isArray(wishlist)) && (wishlist.includes(product.id) || wishlist.includes(String(product.id)) || wishlist.includes(product.sku));
+        const isTop = idx < 8;
+        const priorityAttrs = isTop ? 'loading="eager" fetchpriority="high" decoding="async"' : 'loading="lazy" decoding="async"';
+        const primaryUrl = getOptimizedImgUrl(product.primaryImg);
+        const hoverUrl = getOptimizedImgUrl(product.hoverImg);
+        const oos = isProductOutOfStock(product);
+        return `
+        <div class="product-card ${oos ? 'is-out-of-stock' : ''}" data-id="${product.id}" onclick="handleProductCardClick(event, '${product.id}')" style="cursor: pointer;">
+            <div class="product-thumb-wrap ${!hasHover ? 'scale-hover-only' : ''}">
+                <img class="product-thumb primary-img" src="${primaryUrl}" alt="${escapeHtml(product.name)}" ${priorityAttrs} onload="this.classList.add('is-loaded'); if(this.parentElement) this.parentElement.classList.add('img-loaded');" onerror="this.onerror=null; this.src='assets/placeholder-jewelry.svg'; if(this.parentElement) this.parentElement.classList.add('img-loaded');">
+                ${hasHover ? `<img class="product-thumb hover-img" data-src="${hoverUrl}" alt="${escapeHtml(product.name)}" loading="lazy" decoding="async" onload="this.classList.add('is-loaded'); if(this.parentElement) this.parentElement.classList.add('hover-ready');" onerror="this.style.display='none'; if(this.parentElement) this.parentElement.classList.add('scale-hover-only');">` : ''}
+                
+                <div class="product-badges">
+                    ${oos ? '<span class="product-badge badge-sold-out"><i class="fa-solid fa-ban"></i> OUT OF STOCK</span>' : renderProductBadgeHtml(product.badge)}
+                    ${(!oos && product.launchOffer) ? `<span class="product-badge badge-launch">15% OFF</span>` : ''}
+                </div>
+
+                <button type="button" class="btn-wishlist ${isWishlisted ? 'active' : ''}" data-id="${product.id}" onclick="event.stopPropagation(); toggleWishlist('${product.id}')" title="Add to Wishlist">
+                    <i class="${isWishlisted ? 'fa-solid' : 'fa-regular'} fa-heart"></i>
+                </button>
+
+                <div class="product-quick-actions" onclick="event.stopPropagation();">
+                    <button type="button" class="btn-quick-view" onclick="event.stopPropagation(); openQuickView('${product.id}', event);" ontouchend="event.stopPropagation(); openQuickView('${product.id}', event);">
+                        <i class="fa-regular fa-eye"></i> Quick View
+                    </button>
+                </div>
+            </div>
+
+            <div class="product-details">
+                <div style="display: flex; justify-content: space-between; align-items: center; gap: 6px; margin-bottom: 4px;">
+                    <span class="product-category-sub" style="margin-bottom: 0;">${escapeHtml(product.subCategory || product.category)}</span>
+                    <span class="product-finish-pill" title="Crafted Finish">${formatPlating(product.plating)}</span>
+                </div>
+                <h3 class="product-title">${escapeHtml(product.name)}</h3>
+                <div class="product-price-row">
+                    <span class="price-current">${formatPrice(product.priceINR)}</span>
+                    ${product.originalPriceINR > product.priceINR ? `<span class="price-original">${formatPrice(product.originalPriceINR)}</span>` : ''}
+                </div>
+            </div>
+        </div>
+        `;
+    };
+
+    // Render Product Cards (Incremental append on Load More to preserve existing DOM & decoded images)
     if (totalMatching === 0) {
         grid.innerHTML = `
             <div style="grid-column: 1/-1; text-align: center; padding: 70px 20px; background: #fcfbfa; border: 1px dashed #dcd5cb; border-radius: 12px; margin: 20px 0;">
@@ -3001,50 +3124,14 @@ function renderProducts(isLoadMore = false) {
                 </button>
             </div>
         `;
+    } else if (isLoadMore && page > 1 && grid.children.length > 0) {
+        const startIdx = (page - 1) * pageSize;
+        const newSlice = items.slice(startIdx, page * pageSize);
+        if (newSlice.length > 0) {
+            grid.insertAdjacentHTML('beforeend', newSlice.map((p, i) => buildCardHtml(p, startIdx + i)).join(''));
+        }
     } else {
-        grid.innerHTML = paginatedItems.map((product, idx) => {
-            const hasHover = product.hoverImg && product.hoverImg !== product.primaryImg;
-            const isWishlisted = (typeof wishlist !== 'undefined' && Array.isArray(wishlist)) && (wishlist.includes(product.id) || wishlist.includes(String(product.id)) || wishlist.includes(product.sku));
-            const isTop = idx < 6;
-            const priorityAttrs = isTop ? 'loading="eager" fetchpriority="high"' : 'loading="lazy" decoding="async"';
-            const primaryUrl = getOptimizedImgUrl(product.primaryImg);
-            const hoverUrl = getOptimizedImgUrl(product.hoverImg);
-            return `
-            <div class="product-card ${isProductOutOfStock(product) ? 'is-out-of-stock' : ''}" data-id="${product.id}" onclick="handleProductCardClick(event, '${product.id}')" style="cursor: pointer;">
-                <div class="product-thumb-wrap ${!hasHover ? 'scale-hover-only' : ''}">
-                    <img class="product-thumb primary-img" src="${primaryUrl}" alt="${escapeHtml(product.name)}" ${priorityAttrs} onerror="this.onerror=null; this.src='assets/placeholder-jewelry.svg';">
-                    ${hasHover ? `<img class="product-thumb hover-img" data-src="${hoverUrl}" alt="${escapeHtml(product.name)}" loading="lazy" decoding="async" onerror="this.style.display='none'; this.parentElement.classList.add('scale-hover-only');">` : ''}
-                    
-                    <div class="product-badges">
-                        ${isProductOutOfStock(product) ? '<span class="product-badge badge-sold-out"><i class="fa-solid fa-ban"></i> OUT OF STOCK</span>' : renderProductBadgeHtml(product.badge)}
-                        ${(!isProductOutOfStock(product) && product.launchOffer) ? `<span class="product-badge badge-launch">15% OFF</span>` : ''}
-                    </div>
-
-                    <button type="button" class="btn-wishlist ${isWishlisted ? 'active' : ''}" data-id="${product.id}" onclick="event.stopPropagation(); toggleWishlist('${product.id}')" title="Add to Wishlist">
-                        <i class="${isWishlisted ? 'fa-solid' : 'fa-regular'} fa-heart"></i>
-                    </button>
-
-                    <div class="product-quick-actions" onclick="event.stopPropagation();">
-                        <button type="button" class="btn-quick-view" onclick="event.stopPropagation(); openQuickView('${product.id}', event);" ontouchend="event.stopPropagation(); openQuickView('${product.id}', event);">
-                            <i class="fa-regular fa-eye"></i> Quick View
-                        </button>
-                    </div>
-                </div>
-
-                <div class="product-details">
-                    <div style="display: flex; justify-content: space-between; align-items: center; gap: 6px; margin-bottom: 4px;">
-                        <span class="product-category-sub" style="margin-bottom: 0;">${escapeHtml(product.subCategory || product.category)}</span>
-                        <span class="product-finish-pill" title="Crafted Finish">${formatPlating(product.plating)}</span>
-                    </div>
-                    <h3 class="product-title">${escapeHtml(product.name)}</h3>
-                    <div class="product-price-row">
-                        <span class="price-current">${formatPrice(product.priceINR)}</span>
-                        ${product.originalPriceINR > product.priceINR ? `<span class="price-original">${formatPrice(product.originalPriceINR)}</span>` : ''}
-                    </div>
-                </div>
-            </div>
-            `;
-        }).join('');
+        grid.innerHTML = paginatedItems.map((product, idx) => buildCardHtml(product, idx)).join('');
     }
 
     // Update Top Results Count
@@ -3078,10 +3165,13 @@ function renderProducts(isLoadMore = false) {
                     if (textSpan) textSpan.textContent = `Load More Creations (${remaining.toLocaleString()} remaining)`;
                 }
             }
+            initCatalogInfiniteScroll();
         } else {
             pagWrap.style.display = 'none';
         }
     }
+
+    if (isLoadMore) return;
 
     // Update Mobile Filter Badge
     const filterBadgeNum = document.getElementById('filterBadgeNum');
@@ -3108,6 +3198,27 @@ function renderProducts(isLoadMore = false) {
     renderFilterSidebar();
 }
 window.renderProducts = renderProducts;
+
+let _catalogInfiniteObserver = null;
+function initCatalogInfiniteScroll() {
+    if (typeof window === 'undefined' || !('IntersectionObserver' in window)) return;
+    const pagWrap = document.getElementById('catalogPaginationWrap');
+    if (!pagWrap || pagWrap.dataset.infiniteBound === 'true') return;
+    pagWrap.dataset.infiniteBound = 'true';
+
+    _catalogInfiniteObserver = new IntersectionObserver((entries) => {
+        entries.forEach(entry => {
+            if (entry.isIntersecting) {
+                const loadMoreBtn = document.getElementById('loadMoreBtn');
+                if (loadMoreBtn && loadMoreBtn.style.display !== 'none') {
+                    handleLoadMoreProducts();
+                }
+            }
+        });
+    }, { rootMargin: '600px 0px' });
+
+    _catalogInfiniteObserver.observe(pagWrap);
+}
 
 // ==========================================
 // Cart State & Slide-Over Drawer
@@ -7568,12 +7679,13 @@ function renderProductPageContent(product) {
         }).join('');
 
         if (product.videoUrl) {
+            const optVidUrl = getOptimizedVideoUrl(product.videoUrl);
             galleryHtml += `
-                <div style="width: 80px; height: 100px; border-radius: 8px; cursor: pointer; border: 2px solid transparent; position: relative; background: #000; overflow: hidden; flex-shrink: 0;"
-                     onclick="const main=document.getElementById('pdpMainImg'); const vidEl=document.createElement('video'); vidEl.id='pdpMainImg'; vidEl.src='${product.videoUrl}'; vidEl.autoplay=true; vidEl.muted=true; vidEl.loop=true; vidEl.playsinline=true; vidEl.style=main.getAttribute('style'); main.replaceWith(vidEl); document.querySelectorAll('.pdp-thumb-img').forEach(el=>el.style.borderColor='transparent'); this.style.borderColor='var(--gold-accent)';">
-                    <video src="${product.videoUrl}" style="width: 100%; height: 100%; object-fit: cover;" muted playsinline></video>
-                    <div style="position: absolute; top: 50%; left: 50%; transform: translate(-50%, -50%); color: white; background: rgba(0,0,0,0.5); border-radius: 50%; width: 28px; height: 28px; display: flex; align-items: center; justify-content: center;">
-                        <i class="fa-solid fa-play" style="font-size: 0.75rem;"></i>
+                <div style="width: 80px; height: 100px; border-radius: 8px; cursor: pointer; border: 2px solid transparent; position: relative; background: #181311; overflow: hidden; flex-shrink: 0;"
+                     onclick="const main=document.getElementById('pdpMainImg'); const vidEl=document.createElement('video'); vidEl.id='pdpMainImg'; vidEl.src='${optVidUrl}'; vidEl.autoplay=true; vidEl.muted=true; vidEl.loop=true; vidEl.playsinline=true; vidEl.controls=true; vidEl.style.cssText=main.getAttribute('style')||'width:100%;height:100%;object-fit:contain;'; main.replaceWith(vidEl); document.querySelectorAll('.pdp-thumb-img').forEach(el=>el.style.borderColor='transparent'); this.style.borderColor='var(--gold-accent)';">
+                    <img src="${optPrimary}" alt="Product Video" style="width: 100%; height: 100%; object-fit: cover; opacity: 0.82;" loading="lazy" decoding="async" onerror="this.style.display='none';">
+                    <div style="position: absolute; top: 50%; left: 50%; transform: translate(-50%, -50%); color: white; background: rgba(0,0,0,0.62); border: 1px solid rgba(197,160,89,0.7); border-radius: 50%; width: 30px; height: 30px; display: flex; align-items: center; justify-content: center;">
+                        <i class="fa-solid fa-play" style="font-size: 0.75rem; margin-left: 2px;"></i>
                     </div>
                 </div>
             `;
@@ -7927,14 +8039,14 @@ function renderSimilarProducts(currentProduct) {
         const isWishlisted = (typeof wishlist !== 'undefined' && Array.isArray(wishlist)) && (wishlist.includes(product.id) || wishlist.includes(String(product.id)) || wishlist.includes(product.sku));
         const oos = (typeof isProductOutOfStock === 'function') ? isProductOutOfStock(product) : false;
         const isTop = idx < 4;
-        const priorityAttrs = isTop ? 'loading="eager" fetchpriority="high"' : 'loading="lazy" decoding="async"';
+        const priorityAttrs = isTop ? 'loading="eager" fetchpriority="high" decoding="async"' : 'loading="lazy" decoding="async"';
         const primaryUrl = getOptimizedImgUrl(product.primaryImg);
         const hoverUrl = getOptimizedImgUrl(product.hoverImg);
         return `
             <div class="product-card ${oos ? 'is-out-of-stock' : ''}" data-id="${product.id}" onclick="handleProductCardClick(event, '${product.id}')" style="cursor: pointer;">
                 <div class="product-thumb-wrap ${!hasHover ? 'scale-hover-only' : ''}">
-                    <img class="product-thumb primary-img" src="${primaryUrl}" alt="${escapeHtml(product.name)}" ${priorityAttrs} onerror="this.onerror=null; this.src='assets/placeholder-jewelry.svg';">
-                    ${hasHover ? `<img class="product-thumb hover-img" data-src="${hoverUrl}" alt="${escapeHtml(product.name)}" loading="lazy" decoding="async" onerror="this.style.display='none'; this.parentElement.classList.add('scale-hover-only');">` : ''}
+                    <img class="product-thumb primary-img" src="${primaryUrl}" alt="${escapeHtml(product.name)}" ${priorityAttrs} onload="this.classList.add('is-loaded'); if(this.parentElement) this.parentElement.classList.add('img-loaded');" onerror="this.onerror=null; this.src='assets/placeholder-jewelry.svg'; if(this.parentElement) this.parentElement.classList.add('img-loaded');">
+                    ${hasHover ? `<img class="product-thumb hover-img" data-src="${hoverUrl}" alt="${escapeHtml(product.name)}" loading="lazy" decoding="async" onload="this.classList.add('is-loaded'); if(this.parentElement) this.parentElement.classList.add('hover-ready');" onerror="this.style.display='none'; if(this.parentElement) this.parentElement.classList.add('scale-hover-only');">` : ''}
                     
                     <div class="product-badges">
                         ${oos ? '<span class="product-badge badge-sold-out"><i class="fa-solid fa-ban"></i> OUT OF STOCK</span>' : renderProductBadgeHtml(product.badge)}
@@ -8145,41 +8257,7 @@ function parseUrlAndSetTitle() {
 }
 
 function preventLocalCaching() {
-    // We are on localhost, so prevent aggressive caching on navigation
-    const cacheBuster = "cb=" + new Date().getTime();
-    
-    // Update all a tags
-    document.querySelectorAll('a').forEach(a => {
-        if (a.href && a.href.includes('.html')) {
-            if (a.href.includes('?')) {
-                a.href = a.href + '&' + cacheBuster;
-            } else {
-                a.href = a.href + '?' + cacheBuster;
-            }
-        }
-    });
-
-    // Update all onclick window.location.href
-    document.querySelectorAll('[onclick*="window.location.href"]').forEach(el => {
-        let onclickAttr = el.getAttribute('onclick');
-        if (onclickAttr.includes('.html')) {
-            if (onclickAttr.includes('?')) {
-                onclickAttr = onclickAttr.replace("'", "&" + cacheBuster + "'");
-            } else {
-                onclickAttr = onclickAttr.replace("'", "?" + cacheBuster + "'");
-            }
-            // Just overriding it with a click listener is safer
-            const match = onclickAttr.match(/window\.location\.href='(.*?)'/);
-            if (match && match[1]) {
-                el.removeAttribute('onclick');
-                el.addEventListener('click', () => {
-                    let url = match[1];
-                    url += (url.includes('?') ? '&' : '?') + cacheBuster;
-                    window.location.href = url;
-                });
-            }
-        }
-    });
+    // Disabled: browser cache & IndexedDB ETag synchronization handle instant navigation cleanly
 }
 
 
@@ -8206,7 +8284,7 @@ function renderCuratedBadges() {
     if (!newLaunchTrack && !trendingTrack && !bestsellersTrack) return;
 
     function buildCardsHtml(items, badgeClass, badgeIcon, badgeLabel) {
-        return items.map(p => {
+        return items.map((p, idx) => {
             const priceCurr = typeof formatPrice === 'function' ? formatPrice(p.priceINR) : `₹${p.priceINR.toLocaleString('en-IN')}`;
             const priceOrigHtml = (p.originalPriceINR > p.priceINR) 
                 ? `<span class="curation-price-orig">${typeof formatPrice === 'function' ? formatPrice(p.originalPriceINR) : `₹${p.originalPriceINR.toLocaleString('en-IN')}`}</span>` 
@@ -8215,11 +8293,12 @@ function renderCuratedBadges() {
             const reviews = p.reviews || 16;
             const sub = p.subCategory || (p.category ? p.category.charAt(0).toUpperCase() + p.category.slice(1) : 'Fine Jewellery');
             const isWishlisted = (typeof wishlist !== 'undefined') && (wishlist.includes(p.id) || wishlist.includes(p.sku));
+            const loadAttr = idx < 5 ? 'loading="eager" decoding="async"' : 'loading="lazy" decoding="async"';
 
             return `
                 <div class="curation-card" onclick="handleProductCardClick(event, '${p.id}')" role="button" tabindex="0" aria-label="${p.name}">
                     <div class="curation-media-wrap">
-                        <img class="curation-img" src="${getOptimizedImgUrl(p.primaryImg)}" alt="${p.name}" loading="lazy" decoding="async" onerror="this.onerror=null; this.src='assets/placeholder-jewelry.svg';">
+                        <img class="curation-img" src="${getOptimizedImgUrl(p.primaryImg)}" alt="${p.name}" ${loadAttr} onload="this.classList.add('is-loaded'); if(this.parentElement) this.parentElement.classList.add('img-loaded');" onerror="this.onerror=null; this.src='assets/placeholder-jewelry.svg'; if(this.parentElement) this.parentElement.classList.add('img-loaded');">
                         <div class="product-badges">
                             <span class="product-badge ${badgeClass}">${badgeIcon}${badgeLabel}</span>
                         </div>
