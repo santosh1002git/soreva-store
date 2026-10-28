@@ -2284,16 +2284,17 @@ function matchCategory(p, catKey) {
         return pCat === 'wristwear' || pCat === 'bracelets' || pSub.includes('bangle') || pSub.includes('bracelet');
     }
     if (normCat === 'necklace' || normCat === 'necklaces') {
-        return pCat === 'necklace' || pSub.includes('necklace') || pSub.includes('choker') || pSub.includes('collar');
+        return pCat === 'necklace' || pSub.includes('necklace') || pSub.includes('choker') || pSub.includes('collar') || pSub.includes('aurous');
     }
     if (normCat === 'earrings') {
         return pCat === 'earrings' || pSub.includes('earring') || pSub.includes('jhumka') || pSub.includes('stud') || pSub.includes('tops');
     }
     if (normCat === 'rings' || normCat === 'finger-rings') {
+        if (pCat === 'earrings' || pCat === 'wristwear' || pSub.includes('earring') || pSub.includes('combo')) return false;
         return pCat === 'rings' || pSub.includes('ring') || pName.includes('ring');
     }
     if (normCat === 'pendants') {
-        return pCat === 'pendants' || pSub.includes('pendant') || pName.includes('mangalsutra');
+        return pCat === 'pendants' || pSub.includes('pendant') || pSub.includes('mangalsutra') || pName.includes('mangalsutra');
     }
     if (normCat === 'silver' || normCat === 'silver-jewellery') {
         return pCat === 'silver' || pSub.includes('silver') || pName.includes('silver') || (p.plating && p.plating.toLowerCase().includes('silver'));

@@ -962,7 +962,7 @@ function isRecentlyAdded(item) {
 const MASTER_CATEGORY_SUBCATEGORIES = {
     'necklace': [
         'Necklaces', 'Choker Necklaces', 'Traditional Necklaces', 'Bridal Necklaces',
-        'Classic Necklaces', 'Collar Necklaces', 'Mangalsutra', 'Aurous Collection'
+        'Classic Necklaces', 'Collar Necklaces', 'Aurous Collection'
     ],
     'earrings': [
         'Earrings', 'Jhumka Earrings', 'Big Size Earrings', 'Medium Earrings',
@@ -975,7 +975,7 @@ const MASTER_CATEGORY_SUBCATEGORIES = {
         'Finger Rings', 'CZ Finger Rings'
     ],
     'pendants': [
-        'Pendants', 'CZ Pendant Sets', 'Pendants with Broad Chain', 'Pendants with Medium Chain'
+        'Pendants', 'CZ Pendant Sets', 'Pendants with Broad Chain', 'Pendants with Medium Chain', 'CZ Mangalsutra'
     ]
 };
 
@@ -1009,7 +1009,7 @@ function getDistinctSubCategories(category = 'all', source = 'products') {
         } else if (category === 'earrings') {
             match = itemCat.includes('ear');
         } else if (category === 'rings') {
-            match = itemCat.includes('ring');
+            match = (itemCat === 'rings' || (itemCat.includes('ring') && !itemCat.includes('ear')));
         } else if (category === 'pendants') {
             match = itemCat.includes('pendant');
         } else {
@@ -3963,7 +3963,7 @@ function handleInventoryFilter(resetPage = false) {
             if (cat === 'necklace' && !itemCat.includes('neck')) return false;
             else if (cat === 'wristwear' && !itemCat.includes('wrist') && !itemCat.includes('bracelet')) return false;
             else if (cat === 'earrings' && !itemCat.includes('ear')) return false;
-            else if (cat === 'rings' && !itemCat.includes('ring')) return false;
+            else if (cat === 'rings' && (!itemCat.includes('ring') || itemCat.includes('ear'))) return false;
             else if (cat === 'pendants' && !itemCat.includes('pendant')) return false;
             else if (cat === 'silver' && !itemCat.includes('silver')) return false;
             else if (cat === 'accessories' && !itemCat.includes('access')) return false;

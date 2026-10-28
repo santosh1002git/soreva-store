@@ -4989,16 +4989,16 @@ class SorevaHandler(SimpleHTTPRequestHandler):
                         c.execute("""
                             UPDATE inventory 
                             SET status = 'In Stock', stockQty = CASE WHEN stockQty <= 0 THEN 15 ELSE stockQty END, usdWholesale = ?, lastRefreshed = ?
-                            WHERE id = ? OR sku = ? OR productName = ?
-                        """, (czm_cost, sync_time_iso, item_id, sku, prod_name))
-                        c.execute("UPDATE products SET disabled = 0, active = 1, usdWholesale = ?, priceINR = ?, originalPriceINR = ?, lastRefreshed = ? WHERE id = ? OR name = ?", (czm_cost, retail_inr, orig_inr, sync_time_iso, item_id, prod_name))
+                            WHERE id = ? OR sku = ?
+                        """, (czm_cost, sync_time_iso, item_id, sku))
+                        c.execute("UPDATE products SET disabled = 0, active = 1, usdWholesale = ?, priceINR = ?, originalPriceINR = ?, lastRefreshed = ? WHERE id = ?", (czm_cost, retail_inr, orig_inr, sync_time_iso, item_id))
                     else:
                         c.execute("""
                             UPDATE inventory 
                             SET status = 'In Stock', stockQty = CASE WHEN stockQty <= 0 THEN 15 ELSE stockQty END, lastRefreshed = ?
-                            WHERE id = ? OR sku = ? OR productName = ?
-                        """, (sync_time_iso, item_id, sku, prod_name))
-                        c.execute("UPDATE products SET disabled = 0, active = 1, lastRefreshed = ? WHERE id = ? OR name = ?", (sync_time_iso, item_id, prod_name))
+                            WHERE id = ? OR sku = ?
+                        """, (sync_time_iso, item_id, sku))
+                        c.execute("UPDATE products SET disabled = 0, active = 1, lastRefreshed = ? WHERE id = ?", (sync_time_iso, item_id))
                 else:
                     oos_count += 1
                     oos_ids.add(str(item_id))
@@ -5007,49 +5007,23 @@ class SorevaHandler(SimpleHTTPRequestHandler):
                         c.execute("""
                             UPDATE inventory 
                             SET status = 'Out of Stock', stockQty = 0, usdWholesale = ?, lastRefreshed = ? 
-                            WHERE id = ? OR sku = ? OR productName = ?
-                        """, (czm_cost, sync_time_iso, item_id, sku, prod_name))
-                        c.execute("UPDATE products SET disabled = 1, active = 0, badge = CASE WHEN badge = 'New Launch' THEN '' ELSE badge END, usdWholesale = ?, priceINR = ?, originalPriceINR = ?, lastRefreshed = ? WHERE id = ? OR name = ?", (czm_cost, retail_inr, orig_inr, sync_time_iso, item_id, prod_name))
+                            WHERE id = ? OR sku = ?
+                        """, (czm_cost, sync_time_iso, item_id, sku))
+                        c.execute("UPDATE products SET disabled = 1, active = 0, badge = CASE WHEN badge = 'New Launch' THEN '' ELSE badge END, usdWholesale = ?, priceINR = ?, originalPriceINR = ?, lastRefreshed = ? WHERE id = ?", (czm_cost, retail_inr, orig_inr, sync_time_iso, item_id))
                     else:
                         c.execute("""
                             UPDATE inventory 
                             SET status = 'Out of Stock', stockQty = 0, lastRefreshed = ? 
-                            WHERE id = ? OR sku = ? OR productName = ?
-                        """, (sync_time_iso, item_id, sku, prod_name))
-                        c.execute("UPDATE products SET disabled = 1, active = 0, badge = CASE WHEN badge = 'New Launch' THEN '' ELSE badge END, lastRefreshed = ? WHERE id = ? OR name = ?", (sync_time_iso, item_id, prod_name))
+                            WHERE id = ? OR sku = ?
+                        """, (sync_time_iso, item_id, sku))
+                        c.execute("UPDATE products SET disabled = 1, active = 0, badge = CASE WHEN badge = 'New Launch' THEN '' ELSE badge END, lastRefreshed = ? WHERE id = ?", (sync_time_iso, item_id))
 
                 if czm_plating:
-                    c.execute("UPDATE products SET plating = ? WHERE id = ? OR name = ?", (czm_plating, item_id, prod_name))
+                    c.execute("UPDATE products SET plating = ? WHERE id = ?", (czm_plating, item_id))
 
             # Category scanning for new arrivals & accurate subCategory updates
             new_discovered = []
-            CZM_SCAN_CATEGORIES = [
-                ('necklaces',                     'necklace',    'Necklaces'),
-                ('choker-necklaces',              'necklace',    'Choker Necklaces'),
-                ('traditional-necklaces',         'necklace',    'Traditional Necklaces'),
-                ('bridal-necklaces',              'necklace',    'Bridal Necklaces'),
-                ('classic-necklace',              'necklace',    'Classic Necklaces'),
-                ('collar-necklace',               'necklace',    'Collar Necklaces'),
-                ('mangalsutra',                   'necklace',    'Mangalsutra'),
-                ('aurous-collection',             'necklace',    'Aurous Collection'),
-                ('earrings',                      'earrings',    'Earrings'),
-                ('jhumka-earrings',               'earrings',    'Jhumka Earrings'),
-                ('big-size-earrings',             'earrings',    'Big Size Earrings'),
-                ('medium-earrings',               'earrings',    'Medium Earrings'),
-                ('small-earrings',                'earrings',    'Small Earrings'),
-                ('tops-&-studs',                  'earrings',    'Tops & Studs'),
-                ('finger-rings',                  'rings',       'Finger Rings'),
-                ('cz-finger-rings',               'rings',       'CZ Finger Rings'),
-                ('pendants',                      'pendants',    'Pendants'),
-                ('cz-pendant-set',                'pendants',    'CZ Pendant Sets'),
-                ('pendant-with-broad-chain',      'pendants',    'Pendants with Broad Chain'),
-                ('pendant-with-medium-chain',     'pendants',    'Pendants with Medium Chain'),
-                ('wristwear',                     'wristwear',   'Wristwear'),
-                ('cz-bangles',                    'wristwear',   'CZ Bangles'),
-                ('cz-braclets',                   'wristwear',   'CZ Bangles & Bracelets'),
-                ('cz-bracelets',                  'wristwear',   'CZ Bracelets'),
-                ('bracelets-rings-combo',         'wristwear',   'Bracelets & Rings Combo'),
-            ]
+            from scripts.czm_sync_agent import ALL_CZM_CATEGORIES as CZM_SCAN_CATEGORIES, DATA_CAT_MAP, BYPASS_DATA_CATS
 
             if scan_categories:
                 if canonical_cat and canonical_cat not in ('all', ''):
@@ -5079,11 +5053,19 @@ class SorevaHandler(SimpleHTTPRequestHandler):
                             if not cat_html:
                                 continue
                             cat_slug, cat_default, subcat_name = cat_info
+                            curr_m = re.search(r'var\s+currencyName\s*=\s*[\"\']([A-Z]+)[\"\']', cat_html)
+                            page_curr = curr_m.group(1).upper() if curr_m else "USD"
 
-                            parts = re.split(r'(?=<div[^>]+class=[\"\'][^\"\']*(?:product_list|f-prod))', cat_html)
+                            parts = re.split(r'(?=<div[^>]+class=[\"\'][^\"\']*product_list)', cat_html)
                             for part in parts:
-                                if 'data-model=' not in part and 'data-price=' not in part:
+                                if 'data-model=' not in part or 'data-price=' not in part:
                                     continue
+                                dcat_m = re.search(r'data-cat=[\"\'](\d+)[\"\']', part)
+                                raw_cat_id = dcat_m.group(1).strip() if dcat_m else ""
+                                if raw_cat_id in BYPASS_DATA_CATS:
+                                    continue
+                                resolved_cat, resolved_subcat = DATA_CAT_MAP.get(raw_cat_id, (cat_default, subcat_name))
+
                                 pid_m = re.search(r'product/(\d+)(?:/([^\"\'>\s]+))?', part)
                                 if not pid_m:
                                     continue
@@ -5096,13 +5078,16 @@ class SorevaHandler(SimpleHTTPRequestHandler):
                                 sku = f"SRV-{model_sku}"
 
                                 dp = re.search(r'data-price=[\"\']([0-9.]+)[\"\']', part)
-                                discovered_cost = float(dp.group(1)) if dp else 0.0
+                                raw_card_price = float(dp.group(1)) if dp else 0.0
+                                discovered_cost = round(raw_card_price if page_curr == "INR" else raw_card_price * 85.0, 2)
 
                                 title_m = re.search(r'class=[\"\']product_titles[\"\'][^>]*>[\s\S]*?<a[^>]*>([^<]+)</a>', part)
                                 if not title_m:
                                     title_m = re.search(r'<a[^>]+href=[\"\'][^\"\']*product/\d+[^\"\']*[\"\'][^>]*>([^<]+)</a>', part)
                                 name = title_m.group(1).strip() if title_m else slug.replace('_', ' ').replace('-', ' ').title()
                                 name = name.replace('&amp;', '&').replace('&quot;', '"').replace('&#039;', "'")
+                                if resolved_cat == 'necklace' and 'choker' in name.lower():
+                                    resolved_subcat = 'Choker Necklaces'
 
                                 img_m = re.search(r'<img[^>]+(?:src|data-src)=[\"\']([^\"\']+)[\"\']', part)
                                 img_thumb = img_m.group(1) if img_m else ""
@@ -5120,16 +5105,8 @@ class SorevaHandler(SimpleHTTPRequestHandler):
                                 else:
                                     hover_img = primary_img.replace('.jpg', 'A.jpg') if primary_img else ""
 
-                                video_m = re.search(r'(?:href|src|data-video)=[\"\']([^\"\']+\.mp4)[\"\']', part)
-                                if video_m:
-                                    video_url = video_m.group(1).replace('/product_images/', '/product_videos/')
-                                else:
-                                    video_url = (
-                                        primary_img.replace('/product_images/', '/product_videos/')
-                                                   .replace('/product_medium_images/', '/product_videos/')
-                                                   .replace('/product_small_images/', '/product_videos/')
-                                                   .replace('.jpg', 'V1.mp4')
-                                    ) if primary_img else ""
+                                video_m = re.search(r'(?:data-path|href|src|data-video)=[\"\']([^\"\']+\.mp4)[\"\']', part)
+                                video_url = video_m.group(1).replace('/product_images/', '/product_videos/') if video_m else ""
 
                                 gallery = [primary_img, hover_img] if (hover_img and hover_img != primary_img) else ([primary_img] if primary_img else [])
                                 gallery_json = json.dumps(gallery)
@@ -5137,7 +5114,7 @@ class SorevaHandler(SimpleHTTPRequestHandler):
                                 retail_inr = max(1499, int(round((discovered_cost * profit_markup + profit_flat) / 100) * 100) - 1) if discovered_cost > 0 else 2499
                                 orig_inr = int(round(retail_inr * 1.1 / 100) * 100) - 1
 
-                                existing = c.execute("SELECT id, category, subCategory FROM products WHERE id = ? OR name = ?", (czm_id, name)).fetchone()
+                                existing = c.execute("SELECT id, category, subCategory FROM products WHERE id = ?", (czm_id,)).fetchone()
                                 if existing:
                                     c.execute("""
                                         UPDATE products 
@@ -5148,20 +5125,20 @@ class SorevaHandler(SimpleHTTPRequestHandler):
                                             originalPriceINR = CASE WHEN ? > 0 THEN ? ELSE originalPriceINR END,
                                             primaryImg = CASE WHEN ? != '' THEN ? ELSE primaryImg END,
                                             hoverImg = CASE WHEN ? != '' THEN ? ELSE hoverImg END,
-                                            videoUrl = CASE WHEN ? != '' THEN ? ELSE videoUrl END,
+                                            videoUrl = ?,
                                             gallery = CASE WHEN ? != '[]' THEN ? ELSE gallery END,
                                             disabled = 0, active = 1, lastRefreshed = ?
-                                        WHERE id = ? OR name = ?
+                                        WHERE id = ?
                                     """, (
-                                        cat_default, subcat_name,
+                                        resolved_cat, resolved_subcat,
                                         discovered_cost, discovered_cost,
                                         retail_inr, retail_inr,
                                         orig_inr, orig_inr,
                                         primary_img, primary_img,
                                         hover_img, hover_img,
-                                        video_url, video_url,
+                                        video_url,
                                         gallery_json, gallery_json,
-                                        sync_time_iso, czm_id, name
+                                        sync_time_iso, czm_id
                                     ))
                                     c.execute("""
                                         UPDATE inventory 
@@ -5171,38 +5148,38 @@ class SorevaHandler(SimpleHTTPRequestHandler):
                                             stockQty = CASE WHEN stockQty <= 0 THEN 15 ELSE stockQty END,
                                             usdWholesale = CASE WHEN ? > 0 THEN ? ELSE usdWholesale END,
                                             lastRefreshed = ?
-                                        WHERE id = ? OR sku = ? OR sku = ? OR productName = ?
-                                    """, (cat_default, subcat_name, discovered_cost, discovered_cost, sync_time_iso, czm_id, sku, model_sku, name))
+                                        WHERE id = ? OR sku = ? OR sku = ?
+                                    """, (resolved_cat, resolved_subcat, discovered_cost, discovered_cost, sync_time_iso, czm_id, sku, model_sku))
                                 else:
                                     c.execute("""
                                         INSERT OR IGNORE INTO products (
                                             id, name, category, subCategory, priceINR, originalPriceINR,
                                             primaryImg, hoverImg, videoUrl, gallery, disabled, active, usdWholesale, lastRefreshed, dateAdded, badge
                                         ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, 1, ?, ?, ?, 'New Launch')
-                                    """, (czm_id, name, cat_default, subcat_name, retail_inr, orig_inr, primary_img, hover_img, video_url, gallery_json, discovered_cost, sync_time_iso, sync_time_iso))
+                                    """, (czm_id, name, resolved_cat, resolved_subcat, retail_inr, orig_inr, primary_img, hover_img, video_url, gallery_json, discovered_cost, sync_time_iso, sync_time_iso))
                                     c.execute("""
                                         INSERT OR IGNORE INTO inventory (
                                             id, sku, productName, category, subCategory, stockQty, lowStockThreshold, status, usdWholesale, lastRefreshed, dateAdded
                                         ) VALUES (?, ?, ?, ?, ?, 15, 5, 'In Stock', ?, ?, ?)
-                                    """, (czm_id, sku, name, cat_default, subcat_name, discovered_cost, sync_time_iso, sync_time_iso))
+                                    """, (czm_id, sku, name, resolved_cat, resolved_subcat, discovered_cost, sync_time_iso, sync_time_iso))
                                     new_discovered.append(czm_id)
                         except Exception as e:
                             print(f"[Category scan worker err] {e}")
 
-            # Ensure subCategory is bidirectional-synchronized between products and inventory
+            # Ensure subCategory is bidirectional-synchronized between products and inventory by exact ID
             try:
                 c.execute("""
                     UPDATE inventory 
                     SET subCategory = (
                         SELECT p.subCategory FROM products p 
-                        WHERE (p.id = inventory.id OR p.name = inventory.productName) 
+                        WHERE p.id = inventory.id
                           AND p.subCategory IS NOT NULL AND p.subCategory != ''
                         LIMIT 1
                     )
                     WHERE (subCategory IS NULL OR subCategory = '')
                       AND EXISTS (
                         SELECT 1 FROM products p 
-                        WHERE (p.id = inventory.id OR p.name = inventory.productName) 
+                        WHERE p.id = inventory.id
                           AND p.subCategory IS NOT NULL AND p.subCategory != ''
                       )
                 """)
@@ -5210,14 +5187,14 @@ class SorevaHandler(SimpleHTTPRequestHandler):
                     UPDATE products 
                     SET subCategory = (
                         SELECT i.subCategory FROM inventory i 
-                        WHERE (i.id = products.id OR i.productName = products.name) 
+                        WHERE i.id = products.id
                           AND i.subCategory IS NOT NULL AND i.subCategory != ''
                         LIMIT 1
                     )
                     WHERE (subCategory IS NULL OR subCategory = '')
                       AND EXISTS (
                         SELECT 1 FROM inventory i 
-                        WHERE (i.id = products.id OR i.productName = products.name) 
+                        WHERE i.id = products.id
                           AND i.subCategory IS NOT NULL AND i.subCategory != ''
                       )
                 """)
@@ -5242,31 +5219,23 @@ class SorevaHandler(SimpleHTTPRequestHandler):
             try:
                 sd = get_stored_data() or {}
                 if 'products' in sd and sd['products']:
-                    # Build lookup maps for subCategory and category from DB
+                    # Build lookup maps for subCategory and category from DB strictly by ID
                     db_prod_map = {}
-                    for r in c.execute("SELECT id, name, category, subCategory FROM products WHERE subCategory IS NOT NULL AND subCategory != ''").fetchall():
+                    for r in c.execute("SELECT id, category, subCategory FROM products WHERE subCategory IS NOT NULL AND subCategory != ''").fetchall():
                         db_prod_map[str(r['id'])] = (r['category'], r['subCategory'])
-                        if r['name']:
-                            db_prod_map[str(r['name'])] = (r['category'], r['subCategory'])
-                    for r in c.execute("SELECT id, productName, category, subCategory FROM inventory WHERE subCategory IS NOT NULL AND subCategory != ''").fetchall():
+                    for r in c.execute("SELECT id, category, subCategory FROM inventory WHERE subCategory IS NOT NULL AND subCategory != ''").fetchall():
                         if str(r['id']) not in db_prod_map:
                             db_prod_map[str(r['id'])] = (r['category'], r['subCategory'])
-                        if r['productName'] and str(r['productName']) not in db_prod_map:
-                            db_prod_map[str(r['productName'])] = (r['category'], r['subCategory'])
 
-                    # Build plating lookup map from DB
+                    # Build plating lookup map from DB strictly by ID
                     db_plating_map = {}
-                    for r in c.execute("SELECT id, name, plating FROM products WHERE plating IS NOT NULL AND plating != ''").fetchall():
+                    for r in c.execute("SELECT id, plating FROM products WHERE plating IS NOT NULL AND plating != ''").fetchall():
                         db_plating_map[str(r['id'])] = r['plating']
-                        if r['name']:
-                            db_plating_map[str(r['name'])] = r['plating']
 
-                    # Build media lookup map from DB (primaryImg, hoverImg, videoUrl, gallery)
+                    # Build media lookup map from DB strictly by ID (primaryImg, hoverImg, videoUrl, gallery)
                     db_media_map = {}
-                    for r in c.execute("SELECT id, name, primaryImg, hoverImg, videoUrl, gallery FROM products WHERE primaryImg IS NOT NULL AND primaryImg != ''").fetchall():
+                    for r in c.execute("SELECT id, primaryImg, hoverImg, videoUrl, gallery FROM products WHERE primaryImg IS NOT NULL AND primaryImg != ''").fetchall():
                         db_media_map[str(r['id'])] = (r['primaryImg'], r['hoverImg'], r['videoUrl'], r['gallery'])
-                        if r['name']:
-                            db_media_map[str(r['name'])] = (r['primaryImg'], r['hoverImg'], r['videoUrl'], r['gallery'])
 
                     # Ensure any existing Out of Stock inventory rows are included
                     db_oos_rows = c.execute("SELECT id, sku FROM inventory WHERE status = 'Out of Stock'").fetchall()
@@ -5280,10 +5249,9 @@ class SorevaHandler(SimpleHTTPRequestHandler):
                         p_db_id = str(p.get('dbId', ''))
                         p_sku = str(p.get('sku', '')).replace('CZM-', '')
                         p_full_sku = str(p.get('sku', ''))
-                        p_name = p.get('name', '')
 
                         # Ensure category & subCategory are updated and accurate
-                        cat_info = db_prod_map.get(p_id) or db_prod_map.get(p_db_id) or db_prod_map.get(p_name)
+                        cat_info = db_prod_map.get(p_id) or db_prod_map.get(p_db_id)
                         if cat_info:
                             cat_val, subcat_val = cat_info
                             if cat_val and p.get('category') != cat_val:
@@ -5294,13 +5262,13 @@ class SorevaHandler(SimpleHTTPRequestHandler):
                                 sd_modified = True
 
                         # Ensure plating is updated and accurate
-                        plating_val = db_plating_map.get(p_id) or db_plating_map.get(p_db_id) or db_plating_map.get(p_name)
+                        plating_val = db_plating_map.get(p_id) or db_plating_map.get(p_db_id)
                         if plating_val and p.get('plating') != plating_val:
                             p['plating'] = plating_val
                             sd_modified = True
 
                         # Ensure media mapping (primaryImg, hoverImg, videoUrl, gallery) matches CZMakers exactly
-                        media_info = db_media_map.get(p_id) or db_media_map.get(p_db_id) or db_media_map.get(p_name)
+                        media_info = db_media_map.get(p_id) or db_media_map.get(p_db_id)
                         if media_info:
                             prim_val, hov_val, vid_val, gal_val = media_info
                             if prim_val and p.get('primaryImg') != prim_val:
@@ -5309,7 +5277,7 @@ class SorevaHandler(SimpleHTTPRequestHandler):
                             if hov_val and p.get('hoverImg') != hov_val:
                                 p['hoverImg'] = hov_val
                                 sd_modified = True
-                            if vid_val and p.get('videoUrl') != vid_val:
+                            if vid_val is not None and p.get('videoUrl') != vid_val:
                                 p['videoUrl'] = vid_val
                                 sd_modified = True
                             if gal_val:
