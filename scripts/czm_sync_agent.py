@@ -275,16 +275,31 @@ def normalize_czm_plating(raw_str):
     return 'gold'
 
 
+def convert_czm_usd_to_inr(raw_usd_price):
+    """
+    Convert CZMakers USD price (returned when session is non-India / via proxy)
+    back to the exact CZMakers INR wholesale price.
+    CZMakers computes INR = round(M / 1.11, 2) and USD = round(M / (1.11 * 62), 2) = round(M / 68.82, 2)
+    where M is an integer and 1 USD = 62 INR (0.01612903225-USD).
+    """
+    try:
+        val = float(raw_usd_price or 0.0)
+    except (ValueError, TypeError):
+        return 0.0
+    if val <= 0:
+        return 0.0
+    return round(round(val * 68.82) / 1.11, 2)
+
+
 def calculate_retail_pricing(wholesale_inr, profit_markup=2.2, profit_flat=0):
     """
-    Compute luxury retail price and original strikethrough price from CZM wholesale INR.
-    - Min retail floor: ₹1,499
-    - Retail formula: round to nearest 100 minus 1
-    - Original strikethrough: ~1.1x retail, round to nearest 100 minus 1
+    Compute retail price and original strikethrough price from CZM wholesale INR.
+    - Retail formula: round(wholesale * profit_markup + profit_flat)
+    - Original strikethrough: round(retail * 1.1)
     """
     wholesale = float(wholesale_inr)
-    retail = max(1499, int(round((wholesale * profit_markup + profit_flat) / 100) * 100) - 1)
-    orig = int(round(retail * 1.1 / 100) * 100) - 1
+    retail = int(round(wholesale * profit_markup + profit_flat))
+    orig = int(round(retail * 1.1))
     return retail, orig
 
 
@@ -560,6 +575,131 @@ def verify_customer_order_isolation(conn):
     return ord_count, cust_count
 
 
+# ─── Indo-Italian Portmanteau Luxury Naming Engine ───────────────────
+INDO_ITALIAN_PORTMANTEAUS = [
+    "Millenia", "Constella", "Mesmera", "Sublima", "Hyperbola",
+    "Lucent", "Idyllia", "Imber", "Dextera", "Harmonia",
+    "Stilla", "Vittore", "Florere", "Meteora", "Louison",
+    "Somnia", "Orbita", "Aurelia", "Celestia", "Luminosa",
+    "Mirabella", "Fiorella", "Sorella", "Aviana", "Oriana",
+    "Clarissa", "Rosalia", "Viviana", "Calista", "Selenia",
+    "Astraea", "Seraphina", "Valentina", "Bellagio", "Venezia",
+    "Firenze", "Verona", "Sorrento", "Portofino", "Riviera",
+    "Amalfi", "Solara", "Lumina", "Estella", "Carina",
+    "Lavinia", "Camilla", "Arianna", "Eleonora", "Beatrice",
+    "Ginevra", "Vittoria", "Angelica", "Marcella", "Flaminia",
+    "Cordelia", "Ophelia", "Evangeline", "Genevieve", "Madeleine",
+    "Juliette", "Delphine", "Celeste", "Aurore", "Marguerite",
+    "Elodie", "Solange", "Amelie", "Nadine", "Sabine",
+    "Simone", "Colette", "Giselle", "Corinne", "Fleurette",
+    "Rosalind", "Lysandra", "Cassiopeia", "Andromeda", "Lyra",
+    "Vega", "Nova", "Aria", "Sienna", "Paloma",
+    "Marisol", "Luciana", "Adriana", "Natalia", "Valeria",
+    "Gabriella", "Isabella", "Sofia", "Elena", "Clara",
+    "Stella", "Luna", "Aurora", "Flora", "Bella",
+    "Capri", "Milano", "Siena", "Cortina", "Murano",
+    "Trevi", "Scala", "Duomo", "Como", "Lustro",
+    "Navette", "Briolette", "Rondelle", "Trilliant", "Marquise",
+    "Radiant", "Starburst", "Millefiori", "Velia", "Chiara"
+]
+
+SWAROVSKI_CUT_STYLES = [
+    "Octagon-Cut Pavé", "Marquise Solitaire", "Pear-Cut Halo", "Baguette Cascade",
+    "Cushion-Cut Imperial", "Brilliant Constellation", "Emerald-Cut Regal", "Micro-Pavé Luminaire",
+    "Princess-Cut Atelier", "Trilliant Crystal", "Rondelle Pavé", "Oval-Cut Celestial",
+    "Asscher-Cut Diadem", "Floreale Crystal", "Briolette Solitaire", "Navette Brilliance",
+    "Radiant-Cut Palazzo", "Starburst Pavé", "Millefiori Crystal", "Lustro Solitaire",
+    "Venezia Brilliant", "Milano Facet", "Firenze Pavé", "Verona Halo",
+    "Capri Constellation", "Bellagio Cascade", "Sorrento Crystal", "Trevi Luminaire",
+    "Murano Facet", "Duomo Imperial", "Riviera Solitaire", "Scala Brilliance",
+    "Cortina Pavé", "Portofino Halo", "Como Celestial", "Siena Marquise"
+]
+
+SUBCAT_NOUN_VARIANTS = {
+    "collar necklaces": ["Collar Necklace", "Pavé Collar Necklace", "Halo Collar Necklace", "Crystal Collar Necklace"],
+    "classic necklaces": ["Classic Necklace", "Pavé Necklace", "Solitaire Necklace", "Halo Necklace"],
+    "bridal necklaces": ["Bridal Necklace", "Bridal Necklace Set", "Imperial Bridal Necklace", "Regal Bridal Necklace"],
+    "traditional necklaces": ["Traditional Necklace", "Heritage Necklace", "Royal Necklace", "Palazzo Necklace"],
+    "aurous collection": ["Aurous Gold Necklace", "Sculpted Gold Necklace", "Aurous Collar Necklace", "Aurous Statement Necklace"],
+    "big size earrings": ["Chandelier Earrings", "Statement Drop Earrings", "Cascade Drop Earrings", "Grand Drop Earrings"],
+    "tops & studs": ["Stud Earrings", "Solitaire Stud Earrings", "Pavé Stud Earrings", "Crystal Stud Earrings"],
+    "medium earrings": ["Drop Earrings", "Crystal Drop Earrings", "Pavé Drop Earrings", "Halo Drop Earrings"],
+    "small earrings": ["Petite Drop Earrings", "Dainty Drop Earrings", "Mini Stud Earrings", "Minimal Drop Earrings"],
+    "jhumka earrings": ["Jhumka Earrings", "Royal Jhumka Earrings", "Crystal Jhumka Earrings", "Heritage Jhumka Earrings"],
+    "cz finger rings": ["Solitaire Ring", "Cocktail Ring", "Pavé Finger Ring", "Halo Finger Ring"],
+    "cz pendant sets": ["Pendant Set", "Halo Pendant Set", "Solitaire Pendant Set", "Crystal Pendant Set"],
+    "pendants with medium chain": ["Chain Pendant", "Solitaire Chain Pendant", "Halo Chain Pendant", "Lariat Chain Pendant"],
+    "pendants with broad chain": ["Broad Chain Pendant", "Statement Chain Pendant", "Royal Chain Pendant", "Pavé Chain Pendant"],
+    "cz mangalsutra": ["Crystal Mangalsutra", "Solitaire Mangalsutra", "Pavé Mangalsutra", "Diamond-Cut Mangalsutra"],
+    "cz bracelets": ["Tennis Bracelet", "Cuff Bracelet", "Pavé Bracelet", "Link Bracelet"],
+    "cz bangles": ["Pavé Bangle", "Kada Bangle", "Hinged Bangle", "Crystal Bangle"],
+    "bracelets & rings combo": ["Bracelet & Ring Combo", "Bracelet & Ring Set", "Crystal Bracelet & Ring"],
+}
+
+
+def generate_indo_italian_name(prod_id, category="", sub_category="", plating="gold", stone_color="Full White"):
+    """
+    Deterministically generates a concise 2-3 word luxury Indo-Italian portmanteau name
+    inspired by Swarovski & Italian-Indian haute joaillerie, strictly aligned with the
+    product's category and subCategory.
+    """
+    pid_s = str(prod_id or "0").strip()
+    num_m = re.search(r'(\d+)', pid_s)
+    seed_num = int(num_m.group(1)) if num_m else sum(ord(ch) * (i + 1) for i, ch in enumerate(pid_s))
+
+    p_idx = (seed_num * 37 + 13) % len(INDO_ITALIAN_PORTMANTEAUS)
+    portmanteau = INDO_ITALIAN_PORTMANTEAUS[p_idx]
+
+    sub_l = str(sub_category or "").strip().lower()
+    cat_l = str(category or "").strip().lower()
+
+    if sub_l in SUBCAT_NOUN_VARIANTS:
+        nouns = SUBCAT_NOUN_VARIANTS[sub_l]
+    elif "collar" in sub_l:
+        nouns = SUBCAT_NOUN_VARIANTS["collar necklaces"]
+    elif "classic" in sub_l:
+        nouns = SUBCAT_NOUN_VARIANTS["classic necklaces"]
+    elif "bridal" in sub_l:
+        nouns = SUBCAT_NOUN_VARIANTS["bridal necklaces"]
+    elif "traditional" in sub_l:
+        nouns = SUBCAT_NOUN_VARIANTS["traditional necklaces"]
+    elif "aurous" in sub_l:
+        nouns = SUBCAT_NOUN_VARIANTS["aurous collection"]
+    elif "jhumka" in sub_l:
+        nouns = SUBCAT_NOUN_VARIANTS["jhumka earrings"]
+    elif "tops" in sub_l or "stud" in sub_l:
+        nouns = SUBCAT_NOUN_VARIANTS["tops & studs"]
+    elif "big" in sub_l and "earring" in sub_l:
+        nouns = SUBCAT_NOUN_VARIANTS["big size earrings"]
+    elif "small" in sub_l and "earring" in sub_l:
+        nouns = SUBCAT_NOUN_VARIANTS["small earrings"]
+    elif "earring" in sub_l or cat_l in ("earrings", "earring"):
+        nouns = SUBCAT_NOUN_VARIANTS["medium earrings"]
+    elif "combo" in sub_l:
+        nouns = SUBCAT_NOUN_VARIANTS["bracelets & rings combo"]
+    elif "bangle" in sub_l:
+        nouns = SUBCAT_NOUN_VARIANTS["cz bangles"]
+    elif "bracelet" in sub_l or cat_l in ("wristwear", "bracelets"):
+        nouns = SUBCAT_NOUN_VARIANTS["cz bracelets"]
+    elif "mangalsutra" in sub_l:
+        nouns = SUBCAT_NOUN_VARIANTS["cz mangalsutra"]
+    elif "broad chain" in sub_l:
+        nouns = SUBCAT_NOUN_VARIANTS["pendants with broad chain"]
+    elif "medium chain" in sub_l:
+        nouns = SUBCAT_NOUN_VARIANTS["pendants with medium chain"]
+    elif "pendant" in sub_l or cat_l in ("pendants", "pendant"):
+        nouns = SUBCAT_NOUN_VARIANTS["cz pendant sets"]
+    elif "ring" in sub_l or cat_l in ("rings", "finger-rings", "ring"):
+        nouns = SUBCAT_NOUN_VARIANTS["cz finger rings"]
+    elif cat_l in ("necklace", "necklaces"):
+        nouns = SUBCAT_NOUN_VARIANTS["classic necklaces"]
+    else:
+        nouns = ["Crystal Jewel"]
+
+    noun = nouns[(seed_num * 53 + 7) % len(nouns)]
+    return f"{portmanteau} {noun}"
+
+
 # ─── Unified Product Record Builder & Category Parsers ───────────────
 def build_product_record(
     pid,
@@ -616,10 +756,6 @@ def build_product_record(
     if any(b in title_lower for b in ['925 sterling', 'sterling silver', 'silver temple', 'brooch']):
         return None
 
-    # Refine Choker Necklaces within the necklace category
-    if cat_resolved == 'necklace' and 'choker' in title_lower:
-        subcat_resolved = 'Choker Necklaces'
-
     if wholesale_inr <= 0:
         is_card_oos = True
 
@@ -644,19 +780,83 @@ def build_product_record(
     else:
         plating = 'gold'
 
-    # Stone Colour detection
-    if any(w in title_lower for w in ['ruby', 'red', 'garnet', 'maroon']):
-        stone_color = 'Ruby'
-    elif any(w in title_lower for w in ['emerald', 'green']):
-        stone_color = 'Green'
+    # Stone Colour detection (with authoritative CZMakers filter mapping override)
+    if any(w in title_lower for w in ['ruby', 'garnet', 'maroon']):
+        stone_color, variant_hex = 'Ruby Crimson', '#be123c'
+    elif 'red' in title_lower:
+        stone_color, variant_hex = 'Crimson Red', '#dc2626'
+    elif 'emerald' in title_lower:
+        stone_color, variant_hex = 'Emerald Green', '#047857'
+    elif 'green' in title_lower:
+        stone_color, variant_hex = 'Green', '#16a34a'
     elif any(w in title_lower for w in ['sapphire', 'blue']):
-        stone_color = 'Blue'
+        stone_color, variant_hex = 'Royal Sapphire', '#1d4ed8'
+    elif 'aqua' in title_lower:
+        stone_color, variant_hex = 'Aqua Blue', '#0284c7'
     elif any(w in title_lower for w in ['mint', 'mint green', 'pista']):
-        stone_color = 'Mint Green'
+        stone_color, variant_hex = 'Mint Green', '#14b8a6'
+    elif 'pink' in title_lower:
+        stone_color, variant_hex = 'Rose Pink', '#ec4899'
+    elif 'purple' in title_lower:
+        stone_color, variant_hex = 'Amethyst Purple', '#7e22ce'
+    elif 'yellow' in title_lower:
+        stone_color, variant_hex = 'Citrine Yellow', '#eab308'
+    elif 'champagne' in title_lower:
+        stone_color, variant_hex = 'Champagne Gold', '#d4af37'
+    elif 'black' in title_lower:
+        stone_color, variant_hex = 'Onyx Black', '#1f2937'
     elif any(w in title_lower for w in ['multi', 'rainbow', 'navratna']):
-        stone_color = 'Multi Color'
+        stone_color, variant_hex = 'Multi Color', '#db2777'
     else:
-        stone_color = 'Full White'
+        stone_color, variant_hex = 'Diamond Clear', '#e5e7eb'
+
+    # Authoritative lookup from data/czm-stone-colors.json if available
+    try:
+        if not hasattr(build_product_record, '_czm_color_cache'):
+            color_map_path = os.path.join(PROJECT_DIR, 'data', 'czm-stone-colors.json')
+            if os.path.exists(color_map_path):
+                with open(color_map_path, 'r', encoding='utf-8') as cf:
+                    build_product_record._czm_color_cache = json.load(cf)
+            else:
+                build_product_record._czm_color_cache = {}
+        cmap = build_product_record._czm_color_cache
+        czm_stone = (cmap.get('by_pid', {}).get(str(pid_str)) or cmap.get('by_model', {}).get(str(model_sku)))
+        if isinstance(czm_stone, list):
+            czm_stone = czm_stone[0] if czm_stone else None
+        czm_plat = (cmap.get('plating_by_pid', {}).get(str(pid_str)) or cmap.get('plating_by_model', {}).get(str(model_sku)))
+        if isinstance(czm_plat, list):
+            czm_plat = czm_plat[0] if czm_plat else None
+        _stone_map = {
+            'Pink': ('Rose Pink', '#ec4899'),
+            'Ruby': ('Ruby Crimson', '#be123c'),
+            'Red': ('Crimson Red', '#dc2626'),
+            'Blue': ('Royal Sapphire', '#1d4ed8'),
+            'Aqua': ('Aqua Blue', '#0284c7'),
+            'Mint': ('Mint Green', '#14b8a6'),
+            'Emerald': ('Emerald Green', '#047857'),
+            'Green': ('Green', '#16a34a'),
+            'Purple': ('Amethyst Purple', '#7e22ce'),
+            'Yellow': ('Citrine Yellow', '#eab308'),
+            'Champagne': ('Champagne Gold', '#d4af37'),
+            'Full White': ('Diamond Clear', '#e5e7eb'),
+            'Multi Color': ('Multi Color', '#db2777'),
+            'Black': ('Onyx Black', '#1f2937'),
+            'Rare Colors': ('Coral Peach', '#f97316'),
+        }
+        _plat_map = {
+            'Golden': 'gold',
+            'Full Silver': 'silver',
+            'Two Tone': 'two-tone',
+            'Rose Gold': 'rosegold',
+            'Oxidised': 'oxidised',
+            'Antique (Mehndi)': 'antique',
+        }
+        if czm_stone and czm_stone in _stone_map:
+            stone_color, variant_hex = _stone_map[czm_stone]
+        if czm_plat and czm_plat in _plat_map:
+            plating = _plat_map[czm_plat]
+    except Exception:
+        pass
 
     # Stone Size detection
     if 'big' in subcat_resolved.lower() or 'big' in title_lower:
@@ -678,8 +878,13 @@ def build_product_record(
     else:
         set_contents = 'Solo Piece'
 
+    # Generate deterministic Indo-Italian portmanteau luxury name
+    soreva_name = generate_indo_italian_name(
+        f"czm_{pid_str}", cat_resolved, subcat_resolved, plating, stone_color
+    )
+
     desc = (
-        f"Exquisitely crafted from the Sorèva Haute Joaillerie collection, the {title} features "
+        f"Exquisitely crafted from the Sorèva Haute Joaillerie collection, the {soreva_name} features "
         f"hand-selected diamond-grade Austrian cubic zirconia crystals micro-set in enduring 24K gold plating with "
         f"anti-tarnish protective sealing. Authenticity Reference: SRV-{model_sku}."
     )
@@ -690,6 +895,7 @@ def build_product_record(
         "czmId": pid_str,
         "czmCategoryId": data_cat,
         "czmQuantity": int(czm_qty) if czm_qty is not None else 15,
+        "czmCostINR": wholesale_inr,
         "category": cat_resolved,
         "subCategory": subcat_resolved,
         "plating": plating,
@@ -699,7 +905,6 @@ def build_product_record(
         "material": "AAA+ Austrian Cubic Zirconia",
         "coating": "Micro-Plated Anti-Tarnish Protective Shield",
         "dispatch": "1-3 Business Days",
-        "warranty": "Lifetime Polish & Anti-Tarnish Assurance",
         "origin": "Crafted in India",
     }
     if added_date:
@@ -710,7 +915,7 @@ def build_product_record(
         'id': f"czm_{pid_str}",
         'sku': f"SRV-{model_sku}",
         'modelSku': model_sku,
-        'name': title,
+        'name': soreva_name,
         'category': cat_resolved,
         'subCategory': subcat_resolved,
         'wholesaleINR': wholesale_inr,
@@ -722,6 +927,8 @@ def build_product_record(
         'videoUrl': video_url,
         'gallery': gallery,
         'stoneColor': stone_color,
+        'variantColor': stone_color,
+        'variantHex': variant_hex,
         'stoneSize': stone_size,
         'setContents': set_contents,
         'more_details': more_details,
@@ -761,8 +968,8 @@ def parse_filter_json_products(raw_products, cat_slug, cat_default, subcat_defau
             if login_country == 'india':
                 wholesale_inr = round(raw_price, 2)
             else:
-                # Non-India session returns USD prices; convert to INR using standard 85.0 rate
-                wholesale_inr = round(raw_price * 85.0, 2)
+                # Non-India session returns USD prices; convert to exact CZMakers INR wholesale price
+                wholesale_inr = convert_czm_usd_to_inr(raw_price)
         else:
             wholesale_inr = 0.0
 
@@ -860,7 +1067,7 @@ def parse_category_cards(html, cat_slug, cat_default, subcat_default, profit_mar
             if page_currency == "INR":
                 wholesale_inr = round(raw_price, 2)
             else:
-                wholesale_inr = round(raw_price * 85.0, 2)
+                wholesale_inr = convert_czm_usd_to_inr(raw_price)
         else:
             wholesale_inr = 0.0
 
@@ -1022,164 +1229,84 @@ def fetch_category_page(url, ssl_ctx, retries=2, tracker=None):
 # ─── FIFO New Launch Policy Enforcement ──────────────────────────────
 def enforce_new_launch_fifo(conn, sd_products, new_launch_capacity=30, newly_added_ids=None):
     """
-    Enforce balanced multi-category First-In-First-Out (FIFO) policy for 'New Launch' collection:
-    1. Ensures New Launch showcases a diverse mix of products across all main jewellery categories
-       (Necklaces, Earrings, Rings, Wristwear/Bracelets, Pendants, Silver, Accessories).
-    2. Newly discovered products added during catalog stock refresh are prioritized and distributed
-       proportionately across their respective categories rather than letting a single category dominate.
-    3. If newly discovered pieces don't fill all slots or if certain categories lack new arrivals,
-       remaining slots are backfilled from the newest active in-stock pieces in each category.
-    4. Selected pieces are interleaved in round-robin order across categories so that customers
-       browsing New Launch experience a varied, alternating showcase (e.g. Necklace -> Earrings -> Ring -> Wristwear...).
-    5. Clears 'New Launch' badge for any Out of Stock, disabled, or demoted pieces.
-    6. Synchronizes changes across SQLite products table and in-memory/store-data products.
+    Enforce First-In-First-Out (FIFO) policy for 'New Launch' collection strictly for Collar Necklaces:
+    1. Ensures ONLY Collar Necklaces (subCategory = 'Collar Necklaces') carry the 'New Launch' badge.
+    2. Newly discovered Collar Necklaces are prioritized first, followed by existing New Launch Collar Necklaces,
+       and backfilled from the newest active in-stock Collar Necklaces up to new_launch_capacity.
+    3. Clears 'New Launch' badge from any non-Collar Necklace, Out of Stock, disabled, or demoted pieces.
     """
     c = conn.cursor()
     sync_time_iso = datetime.utcnow().isoformat() + "Z"
 
-    # 1. Clear badge for any Out of Stock or disabled products
+    # 1. Clear New Launch badge for any non-Collar Necklace, Out of Stock, or disabled products
     c.execute("""
         UPDATE products 
         SET badge = '' 
         WHERE (LOWER(badge) LIKE '%new%' OR LOWER(badge) LIKE '%launch%') 
-          AND (disabled = 1 OR active = 0)
+          AND (disabled = 1 OR active = 0 OR COALESCE(subCategory, '') != 'Collar Necklaces')
     """)
 
-    # 2. Discover all active categories in canonical aesthetic order
-    preferred_order = ['necklace', 'earrings', 'rings', 'wristwear', 'pendants']
-    cat_rows = c.execute("""
-        SELECT DISTINCT category 
-        FROM products 
-        WHERE disabled = 0 AND active = 1 AND category IS NOT NULL AND category != ''
-        ORDER BY category ASC
-    """).fetchall()
-    active_cats = [r[0] for r in cat_rows if r[0].lower() not in BYPASS_CATEGORIES]
-
-    ordered_cats = [cat for cat in preferred_order if cat in active_cats] + [cat for cat in active_cats if cat not in preferred_order]
-    if not ordered_cats:
-        ordered_cats = active_cats or ['necklace']
-
-    # 3. Map newly added IDs to their categories
+    # 2. Newly added Collar Necklaces
     newly_added_set = set(str(nid).strip() for nid in (newly_added_ids or []))
-    new_by_cat = {cat: [] for cat in ordered_cats}
+    retained_ids = []
+    retained_set = set()
+
     if newly_added_set:
         placeholders_new = ','.join('?' for _ in newly_added_set)
         new_prod_rows = c.execute(f"""
-            SELECT id, category 
+            SELECT id 
             FROM products 
-            WHERE id IN ({placeholders_new}) AND disabled = 0 AND active = 1
-            ORDER BY rowid DESC
+            WHERE id IN ({placeholders_new})
+              AND disabled = 0 AND active = 1
+              AND subCategory = 'Collar Necklaces'
+            ORDER BY CAST(REPLACE(id, 'czm_', '') AS INTEGER) DESC, rowid DESC
         """, list(newly_added_set)).fetchall()
-        for pid, pcat in new_prod_rows:
-            if pcat in new_by_cat:
-                new_by_cat[pcat].append(pid)
-            elif ordered_cats:
-                new_by_cat[ordered_cats[0]].append(pid)
+        for (pid,) in new_prod_rows:
+            if pid not in retained_set and len(retained_ids) < new_launch_capacity:
+                retained_set.add(pid)
+                retained_ids.append(pid)
 
-    # 4. Existing active products currently tagged New Launch
-    existing_nl_rows = c.execute("""
-        SELECT id, category 
-        FROM products 
-        WHERE (LOWER(badge) LIKE '%new%' OR LOWER(badge) LIKE '%launch%')
-          AND disabled = 0 AND active = 1
-        ORDER BY 
-            CASE WHEN dateAdded IS NOT NULL AND dateAdded != '' THEN dateAdded ELSE lastRefreshed END DESC,
-            rowid DESC
-    """).fetchall()
-    existing_nl_by_cat = {cat: [] for cat in ordered_cats}
-    for pid, pcat in existing_nl_rows:
-        if pid not in newly_added_set:
-            if pcat in existing_nl_by_cat:
-                existing_nl_by_cat[pcat].append(pid)
-
-    # 5. Build candidate pool for each category (new arrivals first, then existing New Launch, then in-stock backfill)
-    cat_pools = {}
-    needed_per_cat = max(1, (new_launch_capacity // len(ordered_cats)) + 2)
-
-    for cat in ordered_cats:
-        pool = []
-        seen_in_pool = set()
-
-        for pid in new_by_cat[cat]:
-            if pid not in seen_in_pool:
-                seen_in_pool.add(pid)
-                pool.append(pid)
-
-        for pid in existing_nl_by_cat[cat]:
-            if pid not in seen_in_pool:
-                seen_in_pool.add(pid)
-                pool.append(pid)
-
-        if len(pool) < needed_per_cat:
-            limit_needed = (needed_per_cat - len(pool)) * 3
-            backfill_rows = c.execute("""
-                SELECT id 
-                FROM products 
-                WHERE category = ? AND disabled = 0 AND active = 1
-                ORDER BY 
-                    CASE WHEN dateAdded IS NOT NULL AND dateAdded != '' THEN dateAdded ELSE lastRefreshed END DESC,
-                    rowid DESC
-                LIMIT ?
-            """, (cat, limit_needed)).fetchall()
-            for (bf_id,) in backfill_rows:
-                if bf_id not in seen_in_pool:
-                    seen_in_pool.add(bf_id)
-                    pool.append(bf_id)
-                    if len(pool) >= needed_per_cat * 2:
-                        break
-
-        cat_pools[cat] = pool
-
-    # 6. Target quota per category
-    num_cats = len(ordered_cats)
-    base_quota = new_launch_capacity // num_cats
-    extra = new_launch_capacity % num_cats
-    category_quotas = {cat: base_quota + (1 if i < extra else 0) for i, cat in enumerate(ordered_cats)}
-
-    # 7. Round-Robin Selection and Interleaving across categories
-    retained_ids = []
-    retained_set = set()
-    max_rounds = max(category_quotas.values()) if category_quotas else 5
-
-    for round_idx in range(max_rounds):
-        for cat in ordered_cats:
-            if len(retained_ids) >= new_launch_capacity:
-                break
-            if round_idx < category_quotas.get(cat, 0):
-                pool = cat_pools.get(cat, [])
-                if round_idx < len(pool):
-                    cand_id = pool[round_idx]
-                    if cand_id not in retained_set:
-                        retained_set.add(cand_id)
-                        retained_ids.append(cand_id)
-
-    # If any slots remain unfilled, fill remaining slots round-robin from spare items
+    # 3. Existing active Collar Necklaces currently tagged New Launch
     if len(retained_ids) < new_launch_capacity:
-        round_idx = max_rounds
-        while len(retained_ids) < new_launch_capacity:
-            added_any = False
-            for cat in ordered_cats:
-                if len(retained_ids) >= new_launch_capacity:
-                    break
-                pool = cat_pools.get(cat, [])
-                if round_idx < len(pool):
-                    cand_id = pool[round_idx]
-                    if cand_id not in retained_set:
-                        retained_set.add(cand_id)
-                        retained_ids.append(cand_id)
-                        added_any = True
-            round_idx += 1
-            if not added_any:
-                break
+        existing_nl_rows = c.execute("""
+            SELECT id 
+            FROM products 
+            WHERE (LOWER(badge) LIKE '%new%' OR LOWER(badge) LIKE '%launch%')
+              AND disabled = 0 AND active = 1
+              AND subCategory = 'Collar Necklaces'
+            ORDER BY 
+                CASE WHEN dateAdded IS NOT NULL AND dateAdded != '' THEN dateAdded ELSE lastRefreshed END DESC,
+                CAST(REPLACE(id, 'czm_', '') AS INTEGER) DESC
+        """).fetchall()
+        for (pid,) in existing_nl_rows:
+            if pid not in retained_set and len(retained_ids) < new_launch_capacity:
+                retained_set.add(pid)
+                retained_ids.append(pid)
 
-    # 8. Identify demoted IDs (pieces that had New Launch badge previously, but were rotated out)
+    # 4. Backfill from newest active Collar Necklaces if needed
+    if len(retained_ids) < new_launch_capacity:
+        backfill_rows = c.execute("""
+            SELECT id 
+            FROM products 
+            WHERE subCategory = 'Collar Necklaces' AND disabled = 0 AND active = 1
+            ORDER BY 
+                CAST(REPLACE(id, 'czm_', '') AS INTEGER) DESC,
+                CASE WHEN dateAdded IS NOT NULL AND dateAdded != '' THEN dateAdded ELSE lastRefreshed END DESC
+            LIMIT ?
+        """, (new_launch_capacity * 2,)).fetchall()
+        for (bf_id,) in backfill_rows:
+            if bf_id not in retained_set and len(retained_ids) < new_launch_capacity:
+                retained_set.add(bf_id)
+                retained_ids.append(bf_id)
+
+    # 5. Identify demoted IDs
     all_prev_nl_rows = c.execute("""
         SELECT id FROM products 
         WHERE (LOWER(badge) LIKE '%new%' OR LOWER(badge) LIKE '%launch%')
     """).fetchall()
     demoted_ids = [r[0] for r in all_prev_nl_rows if r[0] not in retained_set]
 
-    # 9. Update SQLite database with balanced New Launch pieces and timestamps
+    # 6. Update SQLite database
     if retained_ids:
         placeholders_ret = ','.join('?' for _ in retained_ids)
         c.execute(f"""
@@ -1195,14 +1322,15 @@ def enforce_new_launch_fifo(conn, sd_products, new_launch_capacity=30, newly_add
 
     conn.commit()
 
-    # 10. Synchronize in-memory/store-data products dictionary
+    # 7. Synchronize in-memory/store-data products dictionary
     if sd_products:
         for item in sd_products:
             pid = str(item.get('id', '')).strip()
             if pid in retained_set:
                 item['badge'] = 'New Launch'
-            elif pid in demoted_ids:
-                item['badge'] = ''
+            elif pid in demoted_ids or item.get('subCategory') != 'Collar Necklaces':
+                if item.get('badge') and ('new' in item['badge'].lower() or 'launch' in item['badge'].lower()):
+                    item['badge'] = ''
             elif item.get('stockStatus') == 'Out of Stock' or item.get('disabled') == 1 or item.get('active') == 0:
                 if item.get('badge') and ('new' in item['badge'].lower() or 'launch' in item['badge'].lower()):
                     item['badge'] = ''
@@ -1253,7 +1381,7 @@ def run_czm_coworker_agent(mode="full_discovery", max_pages=0, remove_missing=Fa
 
     # Pricing setup
     profit_markup, profit_flat = get_profit_config()
-    tracker.log(f"📊 Pricing Formula: Wholesale INR × {profit_markup} Markup + ₹{profit_flat} Flat (Minimum Retail: ₹1,499)")
+    tracker.log(f"📊 Pricing Formula: Wholesale INR × {profit_markup} Markup + ₹{profit_flat} Flat")
 
     # Connect DB
     conn = sqlite3.connect(DB_PATH)
@@ -1387,7 +1515,6 @@ def run_czm_coworker_agent(mode="full_discovery", max_pages=0, remove_missing=Fa
     }
     effective_target_slug = slug_aliases.get(target_cat, target_cat)
     canonical_cat = cat_aliases.get(target_cat, effective_target_slug)
-    choker_only_filter = (target_cat in ('choker-necklaces', 'choker necklaces'))
 
     if target_cat in BYPASS_CATEGORIES or canonical_cat in BYPASS_CATEGORIES:
         tracker.log(f"🚫 Category '{category}' is BYPASSED (removed from Sorèva store & inventory). No sync performed.")
@@ -1396,10 +1523,7 @@ def run_czm_coworker_agent(mode="full_discovery", max_pages=0, remove_missing=Fa
 
     is_main_family_target = canonical_cat in ('necklace', 'earrings', 'rings', 'wristwear', 'pendants')
 
-    if choker_only_filter:
-        category_list = [c for c in ALL_CZM_CATEGORIES if c[1].lower() == 'necklace']
-        tracker.log(f"🎯 Category-Specific Refresh: Scanning {len(category_list)} necklace subcategories for 'Choker Necklaces'.")
-    elif canonical_cat and canonical_cat not in ('all', ''):
+    if canonical_cat and canonical_cat not in ('all', ''):
         # 1. Match entire category family (e.g. necklace, earrings, rings, wristwear, pendants)
         cat_matches = [c for c in ALL_CZM_CATEGORIES if c[1].lower() == canonical_cat]
         # 2. If not a main family, match specific CZMakers subcategory slug or title
@@ -1497,8 +1621,6 @@ def run_czm_coworker_agent(mode="full_discovery", max_pages=0, remove_missing=Fa
 
                 new_in_page = 0
                 for item in items:
-                    if choker_only_filter and item.get('subCategory') != 'Choker Necklaces':
-                        continue
                     pid = item['pid']
                     if pid not in cat_seen_pids:
                         cat_seen_pids.add(pid)
@@ -1510,7 +1632,7 @@ def run_czm_coworker_agent(mode="full_discovery", max_pages=0, remove_missing=Fa
                 if total_expected is not None and upper_bound_fetched >= total_expected:
                     cat_exhausted = True
                     break
-                if new_in_page == 0 and not choker_only_filter:
+                if new_in_page == 0:
                     cat_exhausted = True
                     break
 
@@ -1542,15 +1664,13 @@ def run_czm_coworker_agent(mode="full_discovery", max_pages=0, remove_missing=Fa
 
                 new_in_page = 0
                 for item in items:
-                    if choker_only_filter and item.get('subCategory') != 'Choker Necklaces':
-                        continue
                     pid = item['pid']
                     if pid not in cat_seen_pids:
                         cat_seen_pids.add(pid)
                         new_in_page += 1
                         cat_items.append(item)
 
-                if new_in_page == 0 and not choker_only_filter:
+                if new_in_page == 0:
                     cat_exhausted = True
                     break
 
@@ -1608,7 +1728,7 @@ def run_czm_coworker_agent(mode="full_discovery", max_pages=0, remove_missing=Fa
                 sd_by_id = {k: v for k, v in sd_by_id.items() if str(v.get('category', '')).lower() not in scanned_cat_names}
                 sd_by_sku = {k: v for k, v in sd_by_sku.items() if str(v.get('category', '')).lower() not in scanned_cat_names}
             else:
-                scanned_subcat_names = {'choker necklaces'} if choker_only_filter else {c[2].lower() for c in category_list}
+                scanned_subcat_names = {c[2].lower() for c in category_list}
                 tracker.log(f"⚠️ SUBCATEGORY REFRESH: Replacing catalog pieces for {scanned_subcat_names} with {len(discovered_products)} freshly discovered pieces...")
                 placeholders_sub = ','.join('?' for _ in scanned_subcat_names)
                 c.execute(f"DELETE FROM products WHERE LOWER(subCategory) IN ({placeholders_sub})", list(scanned_subcat_names))
@@ -1686,12 +1806,12 @@ def run_czm_coworker_agent(mode="full_discovery", max_pages=0, remove_missing=Fa
                 # CZMakers card explicitly marked Out of Stock / Sold Out or invalid price
                 c.execute("""
                     UPDATE products 
-                    SET disabled = 1, active = 0, usdWholesale = ?, priceINR = ?, originalPriceINR = ?,
+                    SET name = ?, disabled = 1, active = 0, usdWholesale = ?, priceINR = ?, originalPriceINR = ?,
                         category = ?,
                         subCategory = ?,
                         lastRefreshed = ?
                     WHERE id = ?
-                """, (p['wholesaleINR'], p['priceINR'], p['originalPriceINR'], p['category'], p['subCategory'], sync_time_iso, matched_id))
+                """, (p['name'], p['wholesaleINR'], p['priceINR'], p['originalPriceINR'], p['category'], p['subCategory'], sync_time_iso, matched_id))
                 if c.rowcount == 0:
                     c.execute("""
                         INSERT OR REPLACE INTO products (
@@ -1711,14 +1831,15 @@ def run_czm_coworker_agent(mode="full_discovery", max_pages=0, remove_missing=Fa
 
                 c.execute("""
                     UPDATE inventory 
-                    SET status = 'Out of Stock', 
+                    SET productName = ?,
+                        status = 'Out of Stock', 
                         stockQty = 0, 
                         usdWholesale = ?,
                         category = ?,
                         subCategory = ?,
                         lastRefreshed = ?
                     WHERE id = ? OR sku = ? OR sku = ?
-                """, (p['wholesaleINR'], p['category'], p['subCategory'], sync_time_iso, matched_id, p['sku'], p['modelSku']))
+                """, (p['name'], p['wholesaleINR'], p['category'], p['subCategory'], sync_time_iso, matched_id, p['sku'], p['modelSku']))
                 if c.rowcount == 0:
                     c.execute("""
                         INSERT OR REPLACE INTO inventory (
@@ -1728,11 +1849,18 @@ def run_czm_coworker_agent(mode="full_discovery", max_pages=0, remove_missing=Fa
 
                 sd_item = sd_by_id.get(matched_id) or sd_by_sku.get(srv_sku) or sd_by_sku.get(model_sku)
                 if sd_item:
+                    if sd_item.get('baseName') and ' — ' in str(sd_item.get('name', '')):
+                        sd_item['name'] = f"{sd_item['baseName']} — {p['stoneColor']}"
+                    else:
+                        sd_item['name'] = p['name']
                     sd_item['priceINR'] = p['priceINR']
                     sd_item['originalPriceINR'] = p['originalPriceINR']
                     sd_item['usdWholesale'] = p['wholesaleINR']
                     if p.get('category'): sd_item['category'] = p['category']
                     if p.get('subCategory'): sd_item['subCategory'] = p['subCategory']
+                    sd_item['stoneColor'] = p['stoneColor']
+                    sd_item['variantColor'] = p.get('variantColor') or p['stoneColor']
+                    sd_item['variantHex'] = p.get('variantHex') or '#e5e7eb'
                     sd_item['disabled'] = 1
                     sd_item['active'] = 0
                     sd_item['stockStatus'] = 'Out of Stock'
@@ -1841,6 +1969,8 @@ def run_czm_coworker_agent(mode="full_discovery", max_pages=0, remove_missing=Fa
                         "description": p['description'],
                         "setContents": p['setContents'],
                         "stoneColor": p['stoneColor'],
+                        "variantColor": p.get('variantColor') or p['stoneColor'],
+                        "variantHex": p.get('variantHex') or '#e5e7eb',
                         "stoneSize": p['stoneSize'],
                         "more_details": p['more_details'],
                         "lastRefreshed": sync_time_iso,
@@ -1851,7 +1981,10 @@ def run_czm_coworker_agent(mode="full_discovery", max_pages=0, remove_missing=Fa
                     if srv_sku: sd_by_sku[srv_sku] = sd_item
                     if model_sku: sd_by_sku[model_sku] = sd_item
                 else:
-                    sd_item['name'] = p['name']
+                    if sd_item.get('baseName') and ' — ' in str(sd_item.get('name', '')):
+                        sd_item['name'] = f"{sd_item['baseName']} — {p['stoneColor']}"
+                    else:
+                        sd_item['name'] = p['name']
                     sd_item['priceINR'] = p['priceINR']
                     sd_item['originalPriceINR'] = p['originalPriceINR']
                     sd_item['usdWholesale'] = p['wholesaleINR']
@@ -1867,6 +2000,8 @@ def run_czm_coworker_agent(mode="full_discovery", max_pages=0, remove_missing=Fa
                     sd_item['description'] = p['description']
                     sd_item['setContents'] = p['setContents']
                     sd_item['stoneColor'] = p['stoneColor']
+                    sd_item['variantColor'] = p.get('variantColor') or p['stoneColor']
+                    sd_item['variantHex'] = p.get('variantHex') or '#e5e7eb'
                     sd_item['stoneSize'] = p['stoneSize']
                     sd_item['more_details'] = p['more_details']
                     sd_item['disabled'] = 0
@@ -1928,6 +2063,8 @@ def run_czm_coworker_agent(mode="full_discovery", max_pages=0, remove_missing=Fa
                 "description": p['description'],
                 "setContents": p['setContents'],
                 "stoneColor": p['stoneColor'],
+                "variantColor": p.get('variantColor') or p['stoneColor'],
+                "variantHex": p.get('variantHex') or '#e5e7eb',
                 "stoneSize": p['stoneSize'],
                 "more_details": p['more_details'],
                 "lastRefreshed": sync_time_iso,
@@ -2007,6 +2144,8 @@ def run_czm_coworker_agent(mode="full_discovery", max_pages=0, remove_missing=Fa
                 "description": p['description'],
                 "setContents": p['setContents'],
                 "stoneColor": p['stoneColor'],
+                "variantColor": p.get('variantColor') or p['stoneColor'],
+                "variantHex": p.get('variantHex') or '#e5e7eb',
                 "stoneSize": p['stoneSize'],
                 "more_details": p['more_details'],
                 "lastRefreshed": sync_time_iso,
@@ -2071,7 +2210,7 @@ def run_czm_coworker_agent(mode="full_discovery", max_pages=0, remove_missing=Fa
                 )
             ]
         else:
-            scanned_subcat_defs = {'choker necklaces'} if choker_only_filter else {c[2].lower() for c in category_list}
+            scanned_subcat_defs = {c[2].lower() for c in category_list}
             unmatched_db_ids = [
                 db_id for db_id in canonical_existing_ids
                 if not is_id_matched(db_id)

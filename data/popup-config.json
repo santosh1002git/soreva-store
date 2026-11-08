@@ -2,8 +2,8 @@
   "enabled": true,
   "headline1": "Big Diwali Sale 🪔",
   "headline2": "Flat 20% Off Everything!",
-  "description": "Sign up & be the first to shop 500+ new festive-ready styles with ready to ship.",
-  "imageUrl": "assets/festive-offer-banner.webp",
+  "description": "Sign up & be the first to shop 2000+ new festive-ready styles with ready to ship.",
+  "imageUrl": "assets/uploads/popup_5F024B0E-D3BE-412C-9337-A6106C3516F5_1793300528.webp",
   "offerCode": "DIWALI20",
   "discountPercent": 20,
   "discountText": "Flat 20% Off Everything!",
@@ -14,5 +14,5 @@
   "emailBody": "Thank you for joining the Sorèva family! To celebrate this grand festive season, here is your exclusive VIP discount voucher for Flat 20% Off across our entire collection of handcrafted luxury jewellery.",
   "emailSupportSender": "support@soreva.in",
   "autoApply": true,
-  "delaySeconds": 2
+  "delaySeconds": 5
 }

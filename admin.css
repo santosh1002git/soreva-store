@@ -130,9 +130,11 @@ body {
     align-items: center;
 }
 
-.input-with-icon i:first-child {
+.input-with-icon > i:first-child {
     position: absolute;
     left: 14px;
+    top: 50%;
+    transform: translateY(-50%);
     color: var(--admin-text-muted);
     font-size: 0.95rem;
     pointer-events: none;
@@ -158,12 +160,23 @@ body {
 .btn-toggle-pw {
     position: absolute;
     right: 12px;
+    top: 50%;
+    transform: translateY(-50%);
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
     background: none;
     border: none;
     color: var(--admin-text-muted);
     cursor: pointer;
     font-size: 1rem;
     padding: 4px;
+    line-height: 1;
+}
+
+.btn-toggle-pw i {
+    position: static;
+    pointer-events: none;
 }
 
 .btn-toggle-pw:hover {
@@ -1243,7 +1256,7 @@ body {
     gap: 16px;
 }
 
-.admin-input, .admin-select, .admin-textarea {
+.admin-input, .admin-select, .admin-textarea, .form-control {
     width: 100%;
     padding: 10px 14px;
     background: var(--admin-surface-light);
@@ -1256,7 +1269,7 @@ body {
     transition: border-color var(--transition-fast), box-shadow var(--transition-fast);
 }
 
-.admin-input:focus, .admin-select:focus, .admin-textarea:focus {
+.admin-input:focus, .admin-select:focus, .admin-textarea:focus, .form-control:focus {
     border-color: var(--admin-border-focus);
     box-shadow: 0 0 0 3px var(--gold-glow);
 }

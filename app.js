@@ -19,8 +19,13 @@ let currentCurrency = 'INR';
 function getOptimizedImgUrl(url) {
     if (!url || typeof url !== 'string') return '';
     if (url.startsWith('/api/img/')) return url;
-    if (url.startsWith('assets/')) return '/' + url;
-    if (url.startsWith('/assets/')) return url;
+    if (url.startsWith('assets/') || url.startsWith('/assets/')) {
+        let normalized = url.startsWith('assets/') ? '/' + url : url;
+        if (/^\/assets\/uploads\/(hero_|category_|boutique_|popup_)[^?]+\.(png|jpe?g)(\?.*)?$/i.test(normalized)) {
+            normalized = normalized.replace(/\.(png|jpe?g)(\?.*)?$/i, '.webp$2');
+        }
+        return normalized;
+    }
     if (url.includes('/api/img/')) {
         return url.substring(url.indexOf('/api/img/'));
     }
@@ -51,14 +56,120 @@ function getOptimizedVideoUrl(url) {
 }
 window.getOptimizedVideoUrl = getOptimizedVideoUrl;
 
+const _warmedVideoUrls = new Set();
+function warmProductVideo(rawUrl) {
+    if (!rawUrl || typeof rawUrl !== 'string') return;
+    const optUrl = getOptimizedVideoUrl(rawUrl);
+    if (!optUrl || _warmedVideoUrls.has(optUrl)) return;
+    _warmedVideoUrls.add(optUrl);
+    if (optUrl.startsWith('/api/video/proxy')) {
+        try {
+            fetch(`${optUrl}&warm=1`, { priority: 'low', keepalive: true }).catch(() => {});
+        } catch (e) {}
+    }
+}
+window.warmProductVideo = warmProductVideo;
+
+function preparePdpVideoPreload(optVidUrl, posterUrl) {
+    if (!optVidUrl || typeof document === 'undefined') return null;
+    warmProductVideo(optVidUrl);
+    let vidEl = window._pdpPreloadedVideo;
+    if (!vidEl || vidEl.dataset.vidSrc !== optVidUrl) {
+        vidEl = document.createElement('video');
+        vidEl.dataset.vidSrc = optVidUrl;
+        vidEl.preload = 'auto';
+        vidEl.muted = true;
+        vidEl.defaultMuted = true;
+        vidEl.loop = true;
+        vidEl.playsInline = true;
+        vidEl.controls = true;
+        vidEl.setAttribute('playsinline', '');
+        vidEl.setAttribute('webkit-playsinline', '');
+        vidEl.setAttribute('preload', 'auto');
+        if (posterUrl) vidEl.poster = posterUrl;
+        vidEl.src = optVidUrl;
+        try { vidEl.load(); } catch (e) {}
+        window._pdpPreloadedVideo = vidEl;
+    } else if (posterUrl && !vidEl.poster) {
+        vidEl.poster = posterUrl;
+    }
+    return vidEl;
+}
+window.preparePdpVideoPreload = preparePdpVideoPreload;
+
+function playPdpVideo(thumbEl, optVidUrl, posterUrl) {
+    const main = document.getElementById('pdpMainImg');
+    if (!main) return;
+    const vidEl = preparePdpVideoPreload(optVidUrl, posterUrl) || document.createElement('video');
+    const prevStyle = main.getAttribute('style') || 'width: 100%; border-radius: 12px; aspect-ratio: 1/1; max-height: 520px; object-fit: contain; padding: 12px; background: #ffffff; border: 1px solid var(--border-color);';
+    vidEl.id = 'pdpMainImg';
+    vidEl.autoplay = true;
+    vidEl.muted = true;
+    vidEl.defaultMuted = true;
+    vidEl.loop = true;
+    vidEl.playsInline = true;
+    vidEl.controls = true;
+    vidEl.style.cssText = prevStyle;
+    if (main !== vidEl) {
+        main.replaceWith(vidEl);
+    }
+    const playPromise = vidEl.play();
+    if (playPromise && typeof playPromise.catch === 'function') {
+        playPromise.catch(() => {
+            vidEl.muted = true;
+            try { vidEl.play().catch(() => {}); } catch (e) {}
+        });
+    }
+    document.querySelectorAll('.pdp-thumb-img, .pdp-video-thumb').forEach(el => {
+        el.style.borderColor = 'transparent';
+    });
+    if (thumbEl && thumbEl.style) {
+        thumbEl.style.borderColor = 'var(--gold-accent)';
+    }
+}
+window.playPdpVideo = playPdpVideo;
+
+function switchPdpMainImage(thumbEl, optImg) {
+    const main = document.getElementById('pdpMainImg');
+    if (!main) return;
+    if (main.tagName && main.tagName.toUpperCase() === 'VIDEO') {
+        try { main.pause(); } catch (e) {}
+        window._pdpPreloadedVideo = main;
+        const imgEl = document.createElement('img');
+        imgEl.id = 'pdpMainImg';
+        imgEl.src = optImg;
+        imgEl.style.cssText = main.getAttribute('style') || '';
+        imgEl.onerror = function() { this.onerror = null; this.src = 'assets/placeholder-jewelry.svg'; };
+        main.replaceWith(imgEl);
+    } else {
+        main.src = optImg;
+        main.onerror = function() { this.onerror = null; this.src = 'assets/placeholder-jewelry.svg'; };
+    }
+    document.querySelectorAll('.pdp-thumb-img, .pdp-video-thumb').forEach(el => {
+        el.style.borderColor = 'transparent';
+    });
+    if (thumbEl && thumbEl.style) {
+        thumbEl.style.borderColor = 'var(--gold-accent)';
+    }
+}
+window.switchPdpMainImage = switchPdpMainImage;
+
 // Lazy-load hover images on user intent (mouse over / touch start / pointer enter)
 if (typeof document !== 'undefined') {
     document.addEventListener('pointerenter', function(e) {
         const card = e.target && e.target.closest ? e.target.closest('.product-card') : null;
         if (!card) return;
+        const pid = card.getAttribute('data-id');
+        if (pid && typeof findProductById === 'function') {
+            const p = findProductById(pid);
+            if (p && p.videoUrl) warmProductVideo(p.videoUrl);
+        }
+        const thumbWrap = card.querySelector('.product-thumb-wrap');
+        if (thumbWrap && thumbWrap.classList.contains('scale-hover-only')) return;
         const hoverImg = card.querySelector('img.hover-img[data-src]');
         if (hoverImg && !hoverImg.src) {
             hoverImg.onload = function() {
+                if (this.parentElement && this.parentElement.classList.contains('scale-hover-only')) return;
                 this.classList.add('is-loaded');
                 if (this.parentElement) this.parentElement.classList.add('hover-ready');
             };
@@ -74,7 +185,7 @@ let PRODUCTS = [
     {
         id: "czm_41673",
         sku: "CZM-41673",
-        name: "Traditional Royal CZ Choker",
+        name: "Venezia Traditional Necklace",
         category: "necklace",
         subCategory: "Traditional Necklaces",
         priceINR: 6599,
@@ -96,12 +207,12 @@ let PRODUCTS = [
             "https://indian-jewellery.com/core/thumb_images/product_images/412512AQ10CV92119.jpg",
             "https://indian-jewellery.com/core/thumb_images/product_images/412512AQ10CV92119A.jpg"
         ],
-        description: "Exquisitely handcrafted royal CZ choker necklace from Sorèva collection. Features premium AAA+ cubic zirconia crystals in an anti-tarnish micro-plated finish."
+        description: "Exquisitely crafted from the Sorèva Haute Joaillerie collection, the Venezia Traditional Necklace features hand-set AAA+ Austrian Cubic Zirconia crystals in a hypoallergenic anti-tarnish 24K Gold finish."
     },
     {
         id: "czm_51860",
         sku: "CZM-51860",
-        name: "Celeste Diamond-Cut Zircon Drops",
+        name: "Bellagio Grand Drop Earrings",
         category: "earrings",
         subCategory: "Big Size Earrings",
         priceINR: 2349,
@@ -110,7 +221,7 @@ let PRODUCTS = [
         reviews: 24,
         plating: "silver",
         availableFinishes: ["Rhodium Silver", "24K Gold"],
-        badge: "Trending",
+        badge: "Bestseller",
         launchOffer: false,
         disabled: false,
         active: true,
@@ -122,21 +233,21 @@ let PRODUCTS = [
         gallery: [
             "https://indian-jewellery.com/core/thumb_images/product_images/571196DN10CD75382.jpg"
         ],
-        description: "Cascading multi-faceted cubic zirconia chandelier drops with brilliant diamond-cut sparkle."
+        description: "Exquisitely crafted from the Sorèva Haute Joaillerie collection, the Bellagio Grand Drop Earrings features hand-set AAA+ Austrian Cubic Zirconia crystals in a hypoallergenic anti-tarnish Rhodium Silver finish."
     },
     {
         id: "czm_46520",
         sku: "CZM-46520",
-        name: "Dulhan Shine Bridal Bracelet",
-        category: "bracelets",
-        subCategory: "Bracelets Rings Combo",
+        name: "Elena Crystal Bracelet & Ring",
+        category: "wristwear",
+        subCategory: "Bracelets & Rings Combo",
         priceINR: 2599,
         originalPriceINR: 3499,
         rating: 4.9,
         reviews: 19,
         plating: "gold",
         availableFinishes: ["24K Gold", "Rhodium Silver"],
-        badge: "Bridal Pick",
+        badge: "Bestseller",
         launchOffer: false,
         disabled: false,
         active: true,
@@ -148,21 +259,21 @@ let PRODUCTS = [
         gallery: [
             "https://indian-jewellery.com/core/thumb_images/product_images/49938CP12CU68939.jpg"
         ],
-        description: "Grand bridal wristwear set with hand-faceted cubic zirconia and secure double safety clasp."
+        description: "Exquisitely crafted from the Sorèva Haute Joaillerie collection, the Elena Crystal Bracelet & Ring features hand-set AAA+ Austrian Cubic Zirconia crystals in a hypoallergenic anti-tarnish 24K Gold finish."
     },
     {
         id: "czm_51132",
         sku: "CZM-51132",
-        name: "Brilliant Princess Solitaire Ring",
+        name: "Aurora Halo Finger Ring",
         category: "rings",
-        subCategory: "Finger Rings",
+        subCategory: "CZ Finger Rings",
         priceINR: 1199,
         originalPriceINR: 1599,
         rating: 5.0,
         reviews: 28,
         plating: "silver",
         availableFinishes: ["Rhodium Silver", "24K Gold", "Rose Gold"],
-        badge: "Popular",
+        badge: "Bestseller",
         launchOffer: false,
         disabled: false,
         active: true,
@@ -174,12 +285,12 @@ let PRODUCTS = [
         gallery: [
             "https://indian-jewellery.com/core/thumb_images/product_images/56518NC12CI45512.jpg"
         ],
-        description: "Crown-cut solitaire center stone with micro-pave encrusted shoulders."
+        description: "Exquisitely crafted from the Sorèva Haute Joaillerie collection, the Aurora Halo Finger Ring features hand-set AAA+ Austrian Cubic Zirconia crystals in a hypoallergenic anti-tarnish Rhodium Silver finish."
     },
     {
         id: "czm_50550",
         sku: "CZM-50550",
-        name: "Diamond Replica Halo Pendant",
+        name: "Estella Halo Pendant Set",
         category: "pendants",
         subCategory: "CZ Pendant Sets",
         priceINR: 1199,
@@ -188,7 +299,7 @@ let PRODUCTS = [
         reviews: 15,
         plating: "gold",
         availableFinishes: ["24K Gold", "Rhodium Silver"],
-        badge: "Classic",
+        badge: "Bestseller",
         launchOffer: false,
         disabled: false,
         active: true,
@@ -200,12 +311,12 @@ let PRODUCTS = [
         gallery: [
             "https://indian-jewellery.com/core/thumb_images/product_images/55252BF12CP10120.jpg"
         ],
-        description: "Delicate floating solitaire pendant set in micro-halo setting on an adjustable fine chain."
+        description: "Exquisitely crafted from the Sorèva Haute Joaillerie collection, the Estella Halo Pendant Set features hand-set AAA+ Austrian Cubic Zirconia crystals in a hypoallergenic anti-tarnish 24K Gold finish."
     },
     {
         id: "czm_41674",
         sku: "CZM-41674",
-        name: "Grand Empress Bridal CZ Choker",
+        name: "Colette Heritage Necklace",
         category: "necklace",
         subCategory: "Traditional Necklaces",
         priceINR: 6449,
@@ -214,7 +325,7 @@ let PRODUCTS = [
         reviews: 31,
         plating: "gold",
         availableFinishes: ["24K Gold", "Rhodium Silver"],
-        badge: "Royal Edition",
+        badge: "Bestseller",
         launchOffer: false,
         disabled: false,
         active: true,
@@ -226,12 +337,12 @@ let PRODUCTS = [
         gallery: [
             "https://indian-jewellery.com/core/thumb_images/product_images/413800AQ10CV92120.jpg"
         ],
-        description: "An opulent heirloom statement choker layered with brilliant cut round and baguette stones."
+        description: "Exquisitely crafted from the Sorèva Haute Joaillerie collection, the Colette Heritage Necklace features hand-set AAA+ Austrian Cubic Zirconia crystals in a hypoallergenic anti-tarnish 24K Gold finish."
     },
     {
-        id: "czm_51696",
-        sku: "CZM-51696",
-        name: "Imperial Cascading CZ Drops",
+        id: "czm_52675",
+        sku: "CZM-52675",
+        name: "Nadine Cascade Drop Earrings",
         category: "earrings",
         subCategory: "Big Size Earrings",
         priceINR: 2349,
@@ -240,26 +351,26 @@ let PRODUCTS = [
         reviews: 22,
         plating: "gold",
         availableFinishes: ["24K Gold", "Rhodium Silver"],
-        badge: "Festive Pick",
+        badge: "Bestseller",
         launchOffer: false,
         disabled: false,
         active: true,
         stockStatus: "In Stock",
         stockQty: 15,
-        primaryImg: "https://indian-jewellery.com/core/thumb_images/product_images/571230DN12CP75345.jpg",
-        hoverImg: "https://indian-jewellery.com/core/thumb_images/product_images/571230DN12CP75345A.jpg",
-        videoUrl: "https://indian-jewellery.com/core/thumb_images/product_videos/571230DN12CP75345V1.mp4",
+        primaryImg: "https://indian-jewellery.com/core/thumb_images/product_images/581738DN10CD75556.jpg",
+        hoverImg: "https://indian-jewellery.com/core/thumb_images/product_images/581738DN10CD75556A.jpg",
+        videoUrl: "",
         gallery: [
-            "https://indian-jewellery.com/core/thumb_images/product_images/571230DN12CP75345.jpg"
+            "https://indian-jewellery.com/core/thumb_images/product_images/581738DN10CD75556.jpg"
         ],
-        description: "Intricately clustered AAA+ grade Austrian Cubic Zirconia in high-polish finish."
+        description: "Exquisitely crafted from the Sorèva Haute Joaillerie collection, the Nadine Cascade Drop Earrings features hand-set AAA+ Austrian Cubic Zirconia crystals in a hypoallergenic anti-tarnish 24K Gold finish."
     },
     {
         id: "czm_46519",
         sku: "CZM-46519",
-        name: "Shagun Spark CZ Tennis Bracelet",
-        category: "bracelets",
-        subCategory: "Bracelets Rings Combo",
+        name: "Ophelia Bracelet & Ring Combo",
+        category: "wristwear",
+        subCategory: "Bracelets & Rings Combo",
         priceINR: 2199,
         originalPriceINR: 2999,
         rating: 4.9,
@@ -278,7 +389,7 @@ let PRODUCTS = [
         gallery: [
             "https://indian-jewellery.com/core/thumb_images/product_images/49938CP12CU68937.jpg"
         ],
-        description: "Continuous fire of handset round brilliant stones. Flexible, feather-light, and flawlessly secure."
+        description: "Exquisitely crafted from the Sorèva Haute Joaillerie collection, the Ophelia Bracelet & Ring Combo features hand-set AAA+ Austrian Cubic Zirconia crystals in a hypoallergenic anti-tarnish 24K Gold finish."
     }
 ];
 
@@ -291,107 +402,107 @@ PRODUCTS.forEach(p => {
 const DEFAULT_HERO_SLIDES = [
     {
         id: 1,
-        tag: "01 / 08 • ROYAL CHOKER EDIT",
-        headline: "Where Timeless <em>Brilliance</em> Thrives",
-        subtitle: "Handcrafted with Austrian AAA+ Cubic Zirconia crystals and 24K gold micro-finish. Designed for regal celebrations.",
-        image: "assets/hero/hero-slide-1.jpg",
-        name: "Aurelia Pavé Heritage Collar Necklace",
+        tag: "THE GRAND ENTRANCE",
+        headline: "An Entrance Worth <em>Remembering</em>",
+        subtitle: "A striking red centre and shimmering details add the finishing touch to your most dressed-up looks.",
+        image: "assets/uploads/hero_IMG_1011_1793295629.webp",
+        name: "Natalia Solitaire Necklace — Crimson Red",
         finish: "24K Gold Plated",
-        productId: "czm_41673",
-        ctaText: "Explore Catalog",
-        ctaLink: "product.html?id=czm_41673",
-        linkUrl: "product.html?id=czm_41673"
-    },
-    {
-        id: 2,
-        tag: "02 / 08 • CELESTE DROPS EDIT",
-        headline: "The Fiery <em>Brilliance</em> of Pure Light",
-        subtitle: "Diamond-cut multi-faceted cascading teardrops in Rhodium Silver finish with fiery diamond dispersion.",
-        image: "assets/hero/hero-slide-2.jpg",
-        name: "Isabella Graduated Cascading Crystal Earrings",
-        finish: "Rhodium Silver",
-        productId: "czm_51860",
-        ctaText: "Explore Catalog",
-        ctaLink: "product.html?id=czm_51860",
-        linkUrl: "product.html?id=czm_51860"
-    },
-    {
-        id: 3,
-        tag: "03 / 08 • BRIDAL EMPRESS EDIT",
-        headline: "Grandeur Reimagined for <em>Every Queen</em>",
-        subtitle: "An opulent heirloom statement choker layered with brilliant cut round and baguette stones.",
-        image: "assets/hero/hero-slide-3.jpg",
-        name: "Primavera Baguette Royal Heritage Collar",
-        finish: "24K Gold Plated",
-        productId: "czm_41674",
-        ctaText: "Explore Catalog",
-        ctaLink: "product.html?id=czm_41674",
-        linkUrl: "product.html?id=czm_41674"
-    },
-    {
-        id: 4,
-        tag: "04 / 08 • SIGNATURE RINGS EDIT",
-        headline: "Subtle Luxury at <em>Your Fingertips</em>",
-        subtitle: "Crown-cut solitary center stone with micro-pave encrusted shoulders for effortless everyday glamour.",
-        image: "assets/hero/hero-slide-4.jpg",
-        name: "Floriana Sculpted Blossom Pavé Ring",
-        finish: "Rhodium Silver",
-        productId: "czm_51132",
-        ctaText: "Explore Catalog",
-        ctaLink: "product.html?id=czm_51132",
-        linkUrl: "product.html?id=czm_51132"
+        productId: "czm_52095",
+        ctaText: "Shop the Necklace",
+        ctaLink: "product.html?id=czm_52095",
+        linkUrl: "product.html?id=czm_52095"
     },
     {
         id: 5,
-        tag: "05 / 08 • WRISTWEAR ICON EDIT",
-        headline: "Fluid Elegance Around <em>Your Wrist</em>",
-        subtitle: "Continuous fire of handset round brilliant stones. Flexible, feather-light, and flawlessly secure.",
-        image: "assets/hero/hero-slide-5.jpg",
-        name: "Honoria Flawless Hathphool Bangle & Ring Suite",
+        tag: "THE ROSELLE EDIT",
+        headline: "Pretty in Pink, <em>Impossible to Miss</em>",
+        subtitle: "Delicate pink drops and sparkling details come together in earrings that bring a little romance to your look.",
+        image: "assets/uploads/hero_694B8BB6-436A-476D-A2F8-428A2BDEA48E_1793282911.webp",
+        name: "Riviera Statement Drop Earrings — Rose Pink",
         finish: "24K Gold Plated",
-        productId: "czm_46519",
+        productId: "czm_51698",
         ctaText: "Explore Catalog",
-        ctaLink: "product.html?id=czm_46519",
-        linkUrl: "product.html?id=czm_46519"
+        ctaLink: "product.html?id=czm_51698",
+        linkUrl: "product.html?id=czm_51698"
     },
     {
-        id: 6,
-        tag: "06 / 08 • HALO SOLITAIRE EDIT",
-        headline: "Everyday Grace with <em>Luminous Depth</em>",
-        subtitle: "Delicate floating solitaire pendant set in micro-halo setting on an adjustable fine chain.",
-        image: "assets/hero/hero-slide-6.jpg",
-        name: "Novella Pear-Cut Teardrop Pendant & Earrings Set",
+        id: 3,
+        tag: "THE HERITAGE EDIT",
+        headline: "Tradition in <em>Every Detail</em>",
+        subtitle: "An intricate necklace set to add a rich finishing touch to your festive look.",
+        image: "assets/uploads/hero_892EBCFB-E4CE-4CD6-BDBE-47798CFE11CF_1793289393.webp",
+        name: "Verona Halo Collar Necklace — Green",
         finish: "24K Gold Plated",
-        productId: "czm_50550",
-        ctaText: "Explore Catalog",
-        ctaLink: "product.html?id=czm_50550",
-        linkUrl: "product.html?id=czm_50550"
+        productId: "czm_50825",
+        ctaText: "Shop the Necklace",
+        ctaLink: "product.html?id=czm_50825",
+        linkUrl: "product.html?id=czm_50825"
     },
     {
-        id: 7,
-        tag: "07 / 08 • IMPERIAL JHUMKA EDIT",
-        headline: "Heritage Craftsmanship <em>Modern Silhouette</em>",
-        subtitle: "Filigree bells encrusted with pave crystals and delicate pearl drops for regal festive evenings.",
-        image: "assets/hero/hero-slide-7.jpg",
-        name: "Zephyrina Floral Statement Chandelier Drops",
-        finish: "24K Gold Plated",
-        productId: "czm_51696",
-        ctaText: "Explore Catalog",
-        ctaLink: "product.html?id=czm_51696",
-        linkUrl: "product.html?id=czm_51696"
+        id: 4,
+        tag: "PRETTY IN PINK",
+        headline: "Pink Has <em>Entered the Room</em>",
+        subtitle: "A little colour, a lot of sparkle, and every reason to dress up.",
+        image: "assets/uploads/hero_571EC6DB-B390-448D-B8A1-519FF61B0C45_1793300218.webp",
+        name: "Calista Halo Collar Necklace — Rose Pink",
+        finish: "Rhodium Silver",
+        productId: "czm_52755",
+        ctaText: "Shop the Necklace",
+        ctaLink: "product.html?id=czm_52755",
+        linkUrl: "product.html?id=czm_52755"
     },
     {
         id: 8,
-        tag: "08 / 08 • DULHAN SHINE EDIT",
-        headline: "Radiance That Captures <em>Every Gaze</em>",
-        subtitle: "Grand bridal combo wristwear set with hand-faceted cubic zirconia and safety clasp.",
-        image: "assets/hero/hero-slide-8.jpg",
-        name: "Querida Dainty Hand-Harness Crystal Parure",
+        tag: "A HINT OF BLUE",
+        headline: "Let Your Wrist <em>Do the Talking</em>",
+        subtitle: "A sweep of clear stones meets three deep-blue drops in a bracelet that’s ready to dress up your day.",
+        image: "assets/uploads/hero_4EFED2BC-B823-4203-A8A6-29DF710593CF_1793299660.webp",
+        name: "Mirabella Pavé Bracelet",
         finish: "24K Gold Plated",
-        productId: "czm_46520",
-        ctaText: "Explore Catalog",
-        ctaLink: "product.html?id=czm_46520",
-        linkUrl: "product.html?id=czm_46520"
+        productId: "czm_50971",
+        ctaText: "Shop the Bracelet",
+        ctaLink: "product.html?id=czm_50971",
+        linkUrl: "product.html?id=czm_50971"
+    },
+    {
+        id: 2,
+        tag: "EMERALD AFTER DARK",
+        headline: "The Spotlight Has <em>Found You</em>",
+        subtitle: "The Spotlight Has <em>Found You</em>",
+        image: "assets/uploads/hero_51DDE93C-C31C-4457-B2D1-964786154BD7_1793298307.webp",
+        name: "Firenze Statement Drop Earrings — Emerald Green",
+        finish: "Rhodium Silver",
+        productId: "czm_48888",
+        ctaText: "Shop the Earrings",
+        ctaLink: "product.html?id=czm_48888",
+        linkUrl: "product.html?id=czm_48888"
+    },
+    {
+        id: 6,
+        tag: "A LITTLE SOMETHING LOVELY",
+        headline: "Flowers for Your <em>Every Day</em>",
+        subtitle: "From your first coffee to your last plan of the day, the Luxe Spark Tennis Bracelet is ready to come along.",
+        image: "assets/uploads/hero_A1BEB0AC-0880-442E-B813-F6246C6951C9_1793300748.webp",
+        name: "Meteora Link Bracelet — Diamond Clear (Silver)",
+        finish: "24K Gold Plated",
+        productId: "czm_25800",
+        ctaText: "Shop the Bracelet",
+        ctaLink: "product.html?id=czm_25800",
+        linkUrl: "product.html?id=czm_25800"
+    },
+    {
+        id: 7,
+        tag: "A SHADE OF VIOLET",
+        headline: "A Little Colour, <em>A Lot of Character</em>",
+        subtitle: "Deep violet stone and intricate sparkling details come together in a ring that adds personality to any look.",
+        image: "assets/uploads/hero_4EE97FE3-5848-43C5-A06D-81279C810201_1793302910.webp",
+        name: "Calista Pavé Finger Ring — Amethyst Purple",
+        finish: "24K Gold Plated",
+        productId: "czm_43281",
+        ctaText: "Shop the Ring",
+        ctaLink: "product.html?id=czm_43281",
+        linkUrl: "product.html?id=czm_43281"
     }
 ];
 let HERO_SLIDES = [...DEFAULT_HERO_SLIDES];
@@ -656,15 +767,21 @@ const SET_CONTENTS_OPTIONS = [
 ];
 
 const STONE_COLOR_OPTIONS = [
-    { key: 'Full White', label: 'Full White', swatchClass: 'full-white' },
-    { key: 'Ruby', label: 'Ruby', swatchClass: 'ruby' },
+    { key: 'Diamond Clear', label: 'Diamond Clear', swatchClass: 'diamond-clear' },
+    { key: 'Royal Sapphire', label: 'Royal Sapphire', swatchClass: 'royal-sapphire' },
+    { key: 'Champagne Gold', label: 'Champagne Gold', swatchClass: 'champagne-gold' },
+    { key: 'Ruby Crimson', label: 'Ruby Crimson', swatchClass: 'ruby-crimson' },
+    { key: 'Emerald Green', label: 'Emerald Green', swatchClass: 'emerald-green' },
+    { key: 'Crimson Red', label: 'Crimson Red', swatchClass: 'crimson-red' },
     { key: 'Green', label: 'Green', swatchClass: 'green' },
-    { key: 'Blue', label: 'Blue', swatchClass: 'blue' },
-    { key: 'Mint Green', label: 'Mint Green', swatchClass: 'mint-green' },
     { key: 'Multi Color', label: 'Multi Color', swatchClass: 'multi-color' },
-    { key: 'Pink', label: 'Pink', swatchClass: 'pink' },
-    { key: 'Yellow', label: 'Yellow', swatchClass: 'yellow' },
-    { key: 'Red', label: 'Red', swatchClass: 'red' }
+    { key: 'Rose Pink', label: 'Rose Pink', swatchClass: 'rose-pink' },
+    { key: 'Aqua Blue', label: 'Aqua Blue', swatchClass: 'aqua-blue' },
+    { key: 'Citrine Yellow', label: 'Citrine Yellow', swatchClass: 'citrine-yellow' },
+    { key: 'Onyx Black', label: 'Onyx Black', swatchClass: 'onyx-black' },
+    { key: 'Amethyst Purple', label: 'Amethyst Purple', swatchClass: 'amethyst-purple' },
+    { key: 'Mint Green', label: 'Mint Green', swatchClass: 'mint-green' },
+    { key: 'Coral Peach', label: 'Coral Peach', swatchClass: 'coral-peach' }
 ];
 
 const STONE_SIZE_OPTIONS = [
@@ -736,21 +853,41 @@ function renderCategories(categories) {
     const container = document.getElementById('categoryGrid');
     if (!container || !categories || !categories.length) return;
     const fallbackMap = {
-        'wristwear': 'assets/uploads/category_focus_1792570221.jpeg',
-        'necklace': 'assets/uploads/category_Gemini_Generated_Image_9lfkoo9lfkoo9lfk_1792569510.jpeg',
-        'earrings': 'assets/uploads/category_ear_1792569584.jpeg',
-        'rings': 'assets/uploads/category_ring_1792568855.jpeg',
-        'pendants': 'assets/uploads/category_Gemini_Generated_Image_clctxdclctxdclct_1792568195.jpeg'
+        'wristwear': 'assets/uploads/category_3952A751-BC25-49DD-A1B6-0DA052186355_1793296087.webp',
+        'necklace': 'assets/uploads/category_96D11CA2-6F22-49EB-82CA-9B8FA806592E_1793296981.webp',
+        'earrings': 'assets/uploads/category_2B9CEF1E-BDA3-4F0B-8E00-5AE58E5F93B2_1793296733.webp',
+        'rings': 'assets/uploads/category_D4A0968D-9A2C-41BB-8976-F2B2C431F6CB_1793296280.webp',
+        'pendants': 'assets/uploads/category_34560A54-F191-486A-8F70-F0E62330BE19_1793297326.webp'
     };
 
-    const generateCardsHtml = (isClone = false) => categories.map((cat, idx) => {
-        const fallback = fallbackMap[cat.slug] || '/assets/categories/necklaces.jpg';
+    const normalizeImgPath = (u) => String(u || '').replace(/^\/+/, '').split('?')[0];
+    const targetUrls = categories.map(cat => {
+        const fallback = fallbackMap[cat.slug] || '/assets/categories/necklaces.webp';
         const rawImg = cat.image || fallback;
-        const imgUrl = (typeof getOptimizedImgUrl === 'function') ? getOptimizedImgUrl(rawImg) : rawImg;
+        return (typeof getOptimizedImgUrl === 'function') ? getOptimizedImgUrl(rawImg) : rawImg;
+    });
+
+    // Avoid destroying and re-fetching already rendered category <img> nodes if identical
+    const existingSet1Imgs = container.querySelectorAll('.category-cards-set:first-child img.category-img');
+    if (existingSet1Imgs.length === categories.length) {
+        const allSame = Array.from(existingSet1Imgs).every((imgEl, i) =>
+            normalizeImgPath(imgEl.getAttribute('src')) === normalizeImgPath(targetUrls[i])
+        );
+        if (allSame) {
+            if (!categoryMarqueeState.rafId) {
+                initCategoryMarquee();
+            }
+            return;
+        }
+    }
+
+    const generateCardsHtml = (isClone = false) => categories.map((cat, idx) => {
+        const fallback = fallbackMap[cat.slug] || '/assets/categories/necklaces.webp';
+        const imgUrl = targetUrls[idx];
         return `
         <a href="catalog.html?cat=${encodeURIComponent(cat.slug)}" class="category-card" aria-label="${cat.name}" ${isClone ? 'tabindex="-1" aria-hidden="true"' : ''}>
             <div class="category-img-wrap">
-                <img class="category-img" src="${imgUrl}" alt="${cat.name}" loading="lazy" onerror="this.onerror=null; this.src='${fallback}';">
+                <img class="category-img" src="${imgUrl}" alt="${cat.name}" loading="${isClone ? 'lazy' : 'eager'}" decoding="async" onerror="this.onerror=null; this.src='${fallback}';">
                 <div class="category-overlay-gradient"></div>
                 <span class="category-number-badge">${String((idx % categories.length) + 1).padStart(2, '0')}</span>
             </div>
@@ -788,6 +925,7 @@ let categoryMarqueeState = {
     isHovered: false,
     isDragging: false,
     isInteracting: false,
+    isInView: true,
     setWidth: 0
 };
 
@@ -856,6 +994,11 @@ function initCategoryMarquee() {
             measureSetWidth();
         }
 
+        if (!categoryMarqueeState.isInView) {
+            categoryMarqueeState.rafId = null;
+            return;
+        }
+
         // Auto-scroll when not hovered, dragging, or actively interacting with manual controls
         if (!categoryMarqueeState.isHovered && !categoryMarqueeState.isDragging && !categoryMarqueeState.isInteracting) {
             categoryMarqueeState.targetX -= categoryMarqueeState.speed;
@@ -901,34 +1044,67 @@ function initCategoryMarquee() {
             categoryMarqueeState.isHovered = false;
         });
 
-        // Touch gestures
+        // Touch gestures (only drag horizontally; never block vertical page scroll)
         let lastTouchX = 0;
+        let lastTouchY = 0;
+        let touchGestureAxis = null; // 'x' | 'y' | null
         let touchResumeTimer = null;
 
         hoverTarget.addEventListener('touchstart', (e) => {
             if (!e.touches || !e.touches[0]) return;
             if (touchResumeTimer) clearTimeout(touchResumeTimer);
-            categoryMarqueeState.isDragging = true;
+            touchGestureAxis = null;
+            categoryMarqueeState.isDragging = false;
             categoryMarqueeState.isHovered = true;
             lastTouchX = e.touches[0].clientX;
+            lastTouchY = e.touches[0].clientY;
         }, { passive: true });
 
         hoverTarget.addEventListener('touchmove', (e) => {
-            if (!categoryMarqueeState.isDragging || !e.touches || !e.touches[0]) return;
+            if (!e.touches || !e.touches[0]) return;
             const clientX = e.touches[0].clientX;
+            const clientY = e.touches[0].clientY;
             const deltaX = clientX - lastTouchX;
+            const deltaY = clientY - lastTouchY;
+
+            if (!touchGestureAxis) {
+                if (Math.abs(deltaX) < 4 && Math.abs(deltaY) < 4) return;
+                touchGestureAxis = Math.abs(deltaX) > Math.abs(deltaY) * 1.2 ? 'x' : 'y';
+            }
+
             lastTouchX = clientX;
-            categoryMarqueeState.targetX += deltaX;
-            categoryMarqueeState.currentX += deltaX;
+            lastTouchY = clientY;
+
+            if (touchGestureAxis === 'x') {
+                categoryMarqueeState.isDragging = true;
+                categoryMarqueeState.targetX += deltaX;
+                categoryMarqueeState.currentX += deltaX;
+            } else {
+                categoryMarqueeState.isDragging = false;
+            }
         }, { passive: true });
 
         hoverTarget.addEventListener('touchend', () => {
             categoryMarqueeState.isDragging = false;
+            touchGestureAxis = null;
             if (touchResumeTimer) clearTimeout(touchResumeTimer);
             touchResumeTimer = setTimeout(() => {
                 categoryMarqueeState.isHovered = false;
-            }, 2000);
+            }, 1200);
         }, { passive: true });
+
+        if ('IntersectionObserver' in window && !hoverTarget.dataset.marqueeObserverBound) {
+            hoverTarget.dataset.marqueeObserverBound = 'true';
+            const marqueeObs = new IntersectionObserver((entries) => {
+                entries.forEach(entry => {
+                    categoryMarqueeState.isInView = entry.isIntersecting;
+                    if (entry.isIntersecting && !categoryMarqueeState.rafId) {
+                        categoryMarqueeState.rafId = requestAnimationFrame(step);
+                    }
+                });
+            }, { rootMargin: '150px 0px' });
+            marqueeObs.observe(hoverTarget);
+        }
 
         window.addEventListener('resize', () => {
             measureSetWidth();
@@ -1148,9 +1324,18 @@ function renderSocialFeed(instagram, handle = 'soreva_jewels') {
     const container = document.getElementById('socialGrid');
     if (!container) return;
 
-    currentInstagramReels = SOREVA_LOCAL_REELS;
+    const validSynced = Array.isArray(instagram)
+        ? instagram.filter(r => r && r.videoUrl && !r.videoUrl.includes('fbcdn.net') && !r.videoUrl.includes('cdninstagram.com'))
+        : [];
+    currentInstagramReels = (validSynced.length > 0 ? validSynced : SOREVA_LOCAL_REELS).slice(0, 6);
 
-    container.innerHTML = SOREVA_LOCAL_REELS.map((item, idx) => {
+    const sig = currentInstagramReels.map(r => `${r.id || ''}:${r.videoUrl || ''}`).join('|') + `@${handle}`;
+    if (container.dataset.renderedSig === sig && container.children.length > 0) {
+        return;
+    }
+    container.dataset.renderedSig = sig;
+
+    container.innerHTML = currentInstagramReels.map((item, idx) => {
         const videoSrc = item.videoUrl;
         const posterSrc = item.thumbnail;
         const permalink = item.permalink || `https://www.instagram.com/${handle}`;
@@ -1172,7 +1357,7 @@ function renderSocialFeed(instagram, handle = 'soreva_jewels') {
                    muted 
                    playsinline 
                    webkit-playsinline
-                   preload="auto">
+                   preload="metadata">
             </video>
             
             <div class="reel-top-bar">
@@ -1505,6 +1690,9 @@ function renderSettings(settings) {
         }
     }
     if (settings.contactPhone) {
+        if (String(settings.contactPhone).includes('98200')) {
+            settings.contactPhone = '+91 97411 18940';
+        }
         const phoneLink = document.getElementById('footerContactPhone');
         if (phoneLink) {
             phoneLink.textContent = settings.contactPhone;
@@ -1560,9 +1748,9 @@ function applyStoreData(data) {
         renderCurrencyDropdown();
     }
     if (data.products && data.products.length) {
-        // Defensive check: NEVER overwrite larger in-memory catalog with a smaller slice
-        if (typeof PRODUCTS !== 'undefined' && Array.isArray(PRODUCTS) && PRODUCTS.length > data.products.length) {
-            console.warn(`[applyStoreData] Ignored smaller incoming catalog: existing (${PRODUCTS.length}) > incoming (${data.products.length})`);
+        // Defensive check: NEVER overwrite full in-memory catalog with a tiny fallback slice (< 500 items)
+        if (typeof PRODUCTS !== 'undefined' && Array.isArray(PRODUCTS) && PRODUCTS.length > 1000 && data.products.length < 500) {
+            console.warn(`[applyStoreData] Ignored truncated incoming catalog: existing (${PRODUCTS.length}) > incoming (${data.products.length})`);
             return;
         }
         data.products.forEach(p => {
@@ -1631,7 +1819,7 @@ function applyStoreData(data) {
 }
 
 // IndexedDB Full Catalog Cache for instant page transitions without 5MB localStorage limits
-const CATALOG_IDB_NAME = 'SorevaCatalogDB';
+const CATALOG_IDB_NAME = 'SorevaCatalogDB_v17';
 const CATALOG_IDB_STORE = 'storeData';
 
 function openCatalogIdb() {
@@ -1669,74 +1857,151 @@ async function getIdbCachedStoreData() {
     }
 }
 
-async function setIdbCachedStoreData(data, etag = null) {
-    try {
-        const db = await openCatalogIdb();
-        if (!db) return;
-        if (etag) data._etag = etag;
-        const tx = db.transaction(CATALOG_IDB_STORE, 'readwrite');
-        const store = tx.objectStore(CATALOG_IDB_STORE);
-        store.put(data, 'latest');
-    } catch (e) {}
+let _idbSaveTimer = null;
+function setIdbCachedStoreData(data, etag = null) {
+    if (!data) return;
+    if (etag) data._etag = etag;
+    if (_idbSaveTimer) clearTimeout(_idbSaveTimer);
+    const persistFn = async () => {
+        try {
+            const db = await openCatalogIdb();
+            if (!db) return;
+            const tx = db.transaction(CATALOG_IDB_STORE, 'readwrite');
+            const store = tx.objectStore(CATALOG_IDB_STORE);
+            store.put(data, 'latest');
+        } catch (e) {}
+    };
+    _idbSaveTimer = setTimeout(() => {
+        if (typeof window !== 'undefined' && typeof window.requestIdleCallback === 'function') {
+            window.requestIdleCallback(() => persistFn(), { timeout: 4000 });
+        } else {
+            persistFn();
+        }
+    }, 1500);
 }
 
 // Load Store Data from API with IndexedDB instant fallback and ETag 304 zero-flicker synchronization
 async function loadStoreDataAndInit() {
-    // 1. Immediately purge any legacy truncated soreva_store_data from localStorage
+    // 1. Immediately purge any legacy truncated soreva_store_data from localStorage and legacy IndexedDB
     try {
         localStorage.removeItem('soreva_store_data');
+        if (typeof window !== 'undefined' && window.indexedDB) {
+            ['SorevaCatalogDB', 'SorevaCatalogDB_v4', 'SorevaCatalogDB_v5', 'SorevaCatalogDB_v6', 'SorevaCatalogDB_v7', 'SorevaCatalogDB_v8', 'SorevaCatalogDB_v9', 'SorevaCatalogDB_v10', 'SorevaCatalogDB_v11', 'SorevaCatalogDB_v12', 'SorevaCatalogDB_v13', 'SorevaCatalogDB_v14', 'SorevaCatalogDB_v15', 'SorevaCatalogDB_v16'].forEach(dbName => {
+                try { window.indexedDB.deleteDatabase(dbName); } catch (e) {}
+            });
+        }
     } catch (e) {}
 
-    // 2. Instant-render from IndexedDB cache if available
+    // Helper to always fetch canonical Hero Slides & Categories immediately (bypasses 304 / IndexedDB staleness)
+    const refreshLiveHeroSlides = async (baseObj = null) => {
+        try {
+            const hResp = await fetch(`/api/hero-slides?t=${Date.now()}`, { cache: 'no-store' });
+            if (hResp.ok) {
+                const hJson = await hResp.json();
+                if (hJson && Array.isArray(hJson.heroSlides) && hJson.heroSlides.length > 0) {
+                    HERO_SLIDES = hJson.heroSlides;
+                    if (currentHeroIndex >= HERO_SLIDES.length) currentHeroIndex = 0;
+                    initPatreonHero();
+                    if (baseObj && typeof baseObj === 'object') {
+                        baseObj.heroSlides = hJson.heroSlides;
+                    }
+                }
+                if (hJson && Array.isArray(hJson.categories) && hJson.categories.length > 0) {
+                    CATEGORIES = hJson.categories;
+                    renderCategories(hJson.categories);
+                    if (baseObj && typeof baseObj === 'object') {
+                        baseObj.categories = hJson.categories;
+                    }
+                }
+                if (baseObj && typeof baseObj === 'object') {
+                    setIdbCachedStoreData(baseObj, baseObj._etag || null);
+                }
+            }
+        } catch (e) {}
+    };
+
+    // 2. Instant-render from IndexedDB cache if available and has valid color variants
     let cached = null;
     let renderedFromCache = false;
     let cachedEtag = null;
     try {
         cached = await getIdbCachedStoreData();
-        if (cached && cached.products && cached.products.length > 500) {
+        const hasValidColorVariants = cached && Array.isArray(cached.products) && cached.products.length > 500 && cached.products.some(p => p && p.variantColor);
+        if (hasValidColorVariants) {
             cachedEtag = cached._etag || null;
             applyStoreData(cached);
             renderedFromCache = true;
         }
     } catch (e) {}
 
-    // 3. Validate or fetch latest canonical store-data from backend server (with ETag 304 support)
-    try {
-        const fetchOpts = cachedEtag ? { headers: { 'If-None-Match': cachedEtag } } : {};
-        const resp = await fetch('/api/store-data', fetchOpts);
-        if (resp.status === 304 && renderedFromCache) {
-            return;
-        }
-        if (resp.ok) {
-            const newEtag = resp.headers.get('ETag') || null;
-            const serverData = await resp.json();
-            if (serverData && serverData.products && serverData.products.length > 0) {
-                const isIdentical = renderedFromCache &&
-                    cached &&
-                    cached.products &&
-                    cached.products.length === serverData.products.length &&
-                    cached.lastUpdated &&
-                    cached.lastUpdated === serverData.lastUpdated;
-
-                if (!isIdentical) {
-                    applyStoreData(serverData);
+    // 2b. Fast-path for Homepage & Info Pages (no #productsGrid): fetch ~20KB /api/home-data first if cache cold
+    const isCatalogOrPdp = Boolean(document.getElementById('productsGrid') || document.getElementById('pdpTitle'));
+    let renderedFromHomeSlice = false;
+    if (!renderedFromCache && !isCatalogOrPdp) {
+        try {
+            const homeResp = await fetch('/api/home-data?v=fast_v19');
+            if (homeResp.ok) {
+                const homeData = await homeResp.json();
+                if (homeData && Array.isArray(homeData.products) && homeData.products.length > 0) {
+                    applyStoreData(homeData);
+                    renderedFromHomeSlice = true;
                 }
-                setIdbCachedStoreData(serverData, newEtag);
-                return;
             }
-        }
-    } catch (err) {
-        console.warn("API /api/store-data fetch failed:", err);
+        } catch (e) {}
     }
 
-    if (renderedFromCache) return;
+    // Always kick off live hero slides check in parallel (unless already hydrated by /api/home-data)
+    const heroPromise = renderedFromHomeSlice ? Promise.resolve() : refreshLiveHeroSlides(cached);
+
+    // 3. Validate or fetch latest canonical store-data from backend server (with ETag 304 support)
+    const fetchFullCatalog = async () => {
+        try {
+            const fetchOpts = cachedEtag ? { headers: { 'If-None-Match': cachedEtag } } : {};
+            const resp = await fetch('/api/store-data?v=soreva_prices_v17', fetchOpts);
+            if (resp.status === 304 && renderedFromCache) {
+                await heroPromise;
+                return true;
+            }
+            if (resp.ok) {
+                const newEtag = resp.headers.get('ETag') || null;
+                const serverData = await resp.json();
+                if (serverData && serverData.products && serverData.products.length > 0) {
+                    await heroPromise;
+                    if (HERO_SLIDES && HERO_SLIDES.length > 0) {
+                        serverData.heroSlides = HERO_SLIDES;
+                    }
+                    applyStoreData(serverData);
+                    setIdbCachedStoreData(serverData, newEtag);
+                    return true;
+                }
+            }
+        } catch (err) {
+            console.warn("API /api/store-data fetch failed:", err);
+        }
+        return false;
+    };
+
+    if (renderedFromHomeSlice) {
+        setTimeout(() => { fetchFullCatalog(); }, 900);
+        return;
+    }
+
+    const fullOk = await fetchFullCatalog();
+    if (fullOk || renderedFromCache) {
+        await heroPromise;
+        return;
+    }
 
     // 4. Fallback to static store-data.json
     try {
-        const staticResp = await fetch('/data/store-data.json');
+        const staticResp = await fetch('/data/store-data.json?v=soreva_prices_v17');
         if (staticResp.ok) {
             const staticData = await staticResp.json();
             if (staticData && staticData.products && staticData.products.length > 0) {
+                await heroPromise;
+                if (HERO_SLIDES && HERO_SLIDES.length > 0) {
+                    staticData.heroSlides = HERO_SLIDES;
+                }
                 applyStoreData(staticData);
                 setIdbCachedStoreData(staticData);
             }
@@ -1871,11 +2136,11 @@ function initMobileNav() {
                     </button>
                     <div class="mobile-nav-acc-body">
                         <a href="catalog.html?cat=earrings" class="mobile-nav-sub-link" onclick="closeMobileNavDrawer()">All Earrings</a>
-                        <a href="catalog.html?cat=earrings&sub=Jhumka%20Earrings" class="mobile-nav-sub-link" onclick="closeMobileNavDrawer()">Royal Jhumkas</a>
-                        <a href="catalog.html?cat=earrings&sub=Big%20Size%20Earrings" class="mobile-nav-sub-link" onclick="closeMobileNavDrawer()">Statement Earrings</a>
-                        <a href="catalog.html?cat=earrings&sub=Medium%20Earrings" class="mobile-nav-sub-link" onclick="closeMobileNavDrawer()">Elegant Drops</a>
+                        <a href="catalog.html?cat=earrings&sub=Jhumka%20Earrings" class="mobile-nav-sub-link" onclick="closeMobileNavDrawer()">Jhumka Earrings</a>
+                        <a href="catalog.html?cat=earrings&sub=Big%20Size%20Earrings" class="mobile-nav-sub-link" onclick="closeMobileNavDrawer()">Big Size Earrings</a>
+                        <a href="catalog.html?cat=earrings&sub=Medium%20Earrings" class="mobile-nav-sub-link" onclick="closeMobileNavDrawer()">Medium Earrings</a>
                         <a href="catalog.html?cat=earrings&sub=Tops%20%26%20Studs" class="mobile-nav-sub-link" onclick="closeMobileNavDrawer()">Tops &amp; Studs</a>
-                        <a href="catalog.html?cat=earrings&sub=Small%20Earrings" class="mobile-nav-sub-link" onclick="closeMobileNavDrawer()">Minimal Earrings</a>
+                        <a href="catalog.html?cat=earrings&sub=Small%20Earrings" class="mobile-nav-sub-link" onclick="closeMobileNavDrawer()">Small Earrings</a>
                     </div>
                 </div>
 
@@ -1891,8 +2156,7 @@ function initMobileNav() {
                         </span>
                     </button>
                     <div class="mobile-nav-acc-body">
-                        <a href="catalog.html?cat=rings" class="mobile-nav-sub-link" onclick="closeMobileNavDrawer()">All Finger Rings</a>
-                        <a href="catalog.html?cat=rings&sub=CZ%20Finger%20Rings" class="mobile-nav-sub-link" onclick="closeMobileNavDrawer()">CZ Statement Rings</a>
+                        <a href="catalog.html?cat=rings&sub=CZ%20Finger%20Rings" class="mobile-nav-sub-link" onclick="closeMobileNavDrawer()">CZ Finger Rings</a>
                     </div>
                 </div>
 
@@ -2232,46 +2496,7 @@ function formatPlating(plating) {
 window.formatPlating = formatPlating;
 
 function renderPlatingBadgeHtml(plating) {
-    const raw = (plating || 'gold').toLowerCase().trim();
-    let label = '24K Gold Plated';
-    let icon = 'fa-coins';
-    let bg = 'rgba(197, 160, 89, 0.12)';
-    let color = '#967537';
-    let border = 'rgba(197, 160, 89, 0.35)';
-
-    if (raw === 'silver' || raw.includes('silver') || raw.includes('rhodium')) {
-        label = 'Rhodium Silver';
-        icon = 'fa-gem';
-        bg = 'rgba(148, 163, 184, 0.14)';
-        color = '#475569';
-        border = 'rgba(148, 163, 184, 0.35)';
-    } else if (raw === 'rosegold' || raw.includes('rose')) {
-        label = 'Rose Gold Plated';
-        icon = 'fa-sparkles';
-        bg = 'rgba(244, 114, 182, 0.14)';
-        color = '#be185d';
-        border = 'rgba(244, 114, 182, 0.35)';
-    } else if (raw === 'two-tone' || raw.includes('tone')) {
-        label = 'Two-Tone Plated';
-        icon = 'fa-circle-half-stroke';
-        bg = 'rgba(168, 85, 247, 0.14)';
-        color = '#7e22ce';
-        border = 'rgba(168, 85, 247, 0.35)';
-    } else if (raw === 'oxidised' || raw.includes('oxidi')) {
-        label = 'Oxidised Silver';
-        icon = 'fa-moon';
-        bg = 'rgba(100, 116, 139, 0.16)';
-        color = '#334155';
-        border = 'rgba(100, 116, 139, 0.35)';
-    } else if (raw === 'antique' || raw.includes('antique') || raw.includes('mehndi')) {
-        label = 'Antique Mehndi Plated';
-        icon = 'fa-sun';
-        bg = 'rgba(217, 119, 6, 0.14)';
-        color = '#b45309';
-        border = 'rgba(217, 119, 6, 0.35)';
-    }
-
-    return `<span class="product-plating-badge" style="background: ${bg}; color: ${color}; border: 1px solid ${border};"><i class="fa-solid ${icon}"></i> ${label}</span>`;
+    return '';
 }
 window.renderPlatingBadgeHtml = renderPlatingBadgeHtml;
 
@@ -2313,29 +2538,21 @@ function matchCategory(p, catKey) {
     const normCat = String(catKey).toLowerCase().trim();
     const pCat = String(p.category || '').toLowerCase().trim();
     const pSub = String(p.subCategory || '').toLowerCase().trim();
-    const pName = String(p.name || '').toLowerCase();
 
     if (normCat === 'wristwear' || normCat === 'bracelets') {
-        return pCat === 'wristwear' || pCat === 'bracelets' || pSub.includes('bangle') || pSub.includes('bracelet');
+        return pCat === 'wristwear' || pCat === 'bracelets';
     }
     if (normCat === 'necklace' || normCat === 'necklaces') {
-        return pCat === 'necklace' || pSub.includes('necklace') || pSub.includes('choker') || pSub.includes('collar') || pSub.includes('aurous');
+        return pCat === 'necklace' || pCat === 'necklaces';
     }
-    if (normCat === 'earrings') {
-        return pCat === 'earrings' || pSub.includes('earring') || pSub.includes('jhumka') || pSub.includes('stud') || pSub.includes('tops');
+    if (normCat === 'earrings' || normCat === 'earring') {
+        return pCat === 'earrings' || pCat === 'earring';
     }
-    if (normCat === 'rings' || normCat === 'finger-rings') {
-        if (pCat === 'earrings' || pCat === 'wristwear' || pSub.includes('earring') || pSub.includes('combo')) return false;
-        return pCat === 'rings' || pSub.includes('ring') || pName.includes('ring');
+    if (normCat === 'rings' || normCat === 'finger-rings' || normCat === 'ring') {
+        return pCat === 'rings' || pCat === 'finger-rings' || pSub === 'cz finger rings';
     }
-    if (normCat === 'pendants') {
-        return pCat === 'pendants' || pSub.includes('pendant') || pSub.includes('mangalsutra') || pName.includes('mangalsutra');
-    }
-    if (normCat === 'silver' || normCat === 'silver-jewellery') {
-        return pCat === 'silver' || pSub.includes('silver') || pName.includes('silver') || (p.plating && p.plating.toLowerCase().includes('silver'));
-    }
-    if (normCat === 'accessories') {
-        return pCat === 'accessories' || pSub.includes('brooch') || pSub.includes('mangtika') || pSub.includes('tikka') || pSub.includes('accessory');
+    if (normCat === 'pendants' || normCat === 'pendant') {
+        return pCat === 'pendants' || pCat === 'pendant';
     }
     return pCat === normCat;
 }
@@ -2356,8 +2573,8 @@ function normalizeSubCategoryName(text) {
 const SUBCATEGORY_SYNONYMS = {
     'mangtika': ['cz maang tikka', 'maang tikka', 'royal maang tikka', 'mangtika', 'tikka', 'tika'],
     'cz brooch': ['cz brooch', 'cz brooches', 'artisanal brooches', 'brooch', 'brooches'],
-    'finger ring': ['finger ring', 'cz finger ring', 'statement ring', 'ring'],
-    'cz finger ring': ['finger ring', 'cz finger ring', 'statement ring', 'ring'],
+    'finger ring': ['finger ring', 'cz finger ring', 'statement ring', 'cz statement ring'],
+    'cz finger ring': ['finger ring', 'cz finger ring', 'statement ring', 'cz statement ring'],
     '925 sterling finger ring': ['925 sterling silver ring', 'sterling silver ring', '925 sterling finger ring', 'silver ring'],
     '925 sterling silver pendant': ['925 sterling silver pendant', 'sterling silver pendant', 'silver pendant'],
     '925 sterling silver earring': ['925 sterling silver earring', 'sterling silver earring', 'silver earring'],
@@ -2368,7 +2585,7 @@ const SUBCATEGORY_SYNONYMS = {
     'jhumka earring': ['jhumka earring', 'royal jhumka', 'jhumka'],
     'traditional necklace': ['traditional necklace', 'traditional set'],
     'cz accessory': ['cz accessory', 'cz accessories', 'hair and couture accessories', 'hair accessories', 'couture accessories', 'accessories'],
-    'bracelet and ring combo': ['bracelet and ring combo', 'bracelet ring combo', 'bracelets rings combo', 'hathphool'],
+    'bracelet and ring combo': ['bracelet and ring combo', 'bracelet ring combo', 'bracelets rings combo', 'hathphool', 'hathphool and ring combo'],
     'pendant with broad chain': ['pendant with broad chain', 'pendants with broad chain'],
     'pendant with medium chain': ['pendant with medium chain', 'pendants with medium chain'],
     'cz mangalsutra': ['cz mangalsutra', 'mangalsutra']
@@ -2376,28 +2593,20 @@ const SUBCATEGORY_SYNONYMS = {
 
 function matchProductSubCategory(prodSub, targetSub, prodName = '') {
     if (!targetSub) return true;
-    if (prodSub && prodSub === targetSub) return true;
+    if (!prodSub) return false;
+    if (prodSub === targetSub) return true;
 
     const pNorm = normalizeSubCategoryName(prodSub);
     const tNorm = normalizeSubCategoryName(targetSub);
-    const nNorm = normalizeSubCategoryName(prodName);
+    if (!pNorm || !tNorm) return false;
 
-    if (pNorm && tNorm && (pNorm === tNorm || pNorm.includes(tNorm) || tNorm.includes(pNorm))) {
-        return true;
-    }
-
-    if (tNorm.includes('mangalsutra') && nNorm.includes('mangalsutra')) {
-        return true;
-    }
+    if (pNorm === tNorm) return true;
 
     for (const [canon, syns] of Object.entries(SUBCATEGORY_SYNONYMS)) {
         const cNorm = normalizeSubCategoryName(canon);
         const allNorms = [cNorm, ...syns.map(normalizeSubCategoryName)];
-        const targetMatches = allNorms.some(s => s === tNorm || tNorm.includes(s));
-        if (targetMatches) {
-            const prodMatches = allNorms.some(s => s === pNorm || pNorm.includes(s));
-            if (prodMatches) return true;
-            if (tNorm.includes('mangalsutra') && nNorm.includes('mangalsutra')) return true;
+        if (allNorms.includes(tNorm) && allNorms.includes(pNorm)) {
+            return true;
         }
     }
     return false;
@@ -2482,8 +2691,10 @@ function renderFilterSidebar() {
                 const scKey = p.setContents.toLowerCase();
                 setCounts[scKey] = (setCounts[scKey] || 0) + 1;
             }
-            if (p.stoneColor) {
-                const stColKey = p.stoneColor.toLowerCase();
+            const rawStoneCol = p.stoneColor || extractVariantColorLabel(p);
+            if (rawStoneCol) {
+                const resolvedStoneCol = String(rawStoneCol).replace(/\s*\([^)]+\)\s*$/, '').trim();
+                const stColKey = (resolvedStoneCol.toLowerCase() === 'full white' ? 'diamond clear' : resolvedStoneCol.toLowerCase());
                 stoneColCounts[stColKey] = (stoneColCounts[stColKey] || 0) + 1;
             }
             if (p.stoneSize) {
@@ -2700,6 +2911,11 @@ function removeFilterChip(group, val) {
     if (group === 'stoneSize') selectedStoneSizes.delete(val);
 
     catalogCurrentPage = 1;
+    updateCatalogTitleDesc(
+        selectedCategory,
+        selectedSubCategories.size === 1 ? [...selectedSubCategories][0] : null,
+        activeBadgeFilter
+    );
     renderProducts();
     updateFilterUrl();
 }
@@ -2763,19 +2979,19 @@ function selectCategoryFilter(catKey) {
 window.selectCategoryFilter = selectCategoryFilter;
 
 function toggleSubCategoryFilter(sub) {
-    let matchedExisting = null;
-    for (const existing of selectedSubCategories) {
-        if (existing === sub || matchProductSubCategory(existing, sub)) {
-            matchedExisting = existing;
-            break;
-        }
-    }
-    if (matchedExisting) {
-        selectedSubCategories.delete(matchedExisting);
-    } else {
+    const wasSelected = Array.from(selectedSubCategories).some(
+        existing => existing === sub || matchProductSubCategory(existing, sub)
+    );
+    selectedSubCategories.clear();
+    if (!wasSelected) {
         selectedSubCategories.add(sub);
     }
     catalogCurrentPage = 1;
+    updateCatalogTitleDesc(
+        selectedCategory,
+        selectedSubCategories.size === 1 ? [...selectedSubCategories][0] : null,
+        activeBadgeFilter
+    );
     renderProducts();
     updateFilterUrl();
 }
@@ -2951,6 +3167,275 @@ function initFilters() {
 }
 window.initFilters = initFilters;
 
+// ==========================================
+// Design Family & Color Variant Clubbing Engine (Option B)
+// ==========================================
+let clubColorVariants = true;
+let _designGroupCache = null;
+let _designGroupCacheLen = 0;
+
+const VARIANT_COLOR_HEX_MAP = {
+    'ruby crimson': '#be123c',
+    'crimson red': '#dc2626',
+    'ruby': '#be123c',
+    'red': '#dc2626',
+    'rose pink': '#ec4899',
+    'pink': '#ec4899',
+    'coral peach': '#f97316',
+    'peach': '#f97316',
+    'champagne gold': '#d4af37',
+    'citrine yellow': '#eab308',
+    'yellow': '#eab308',
+    'emerald green': '#047857',
+    'mint green': '#14b8a6',
+    'mint aqua': '#14b8a6',
+    'green': '#16a34a',
+    'aqua blue': '#0284c7',
+    'turquoise blue': '#0284c7',
+    'aqua': '#0284c7',
+    'royal sapphire': '#1d4ed8',
+    'sapphire': '#1d4ed8',
+    'blue': '#1d4ed8',
+    'amethyst purple': '#7e22ce',
+    'purple': '#7e22ce',
+    'onyx black': '#1f2937',
+    'black': '#1f2937',
+    'multi color': '#db2777',
+    'diamond clear (silver)': '#cbd5e1',
+    'diamond clear (gold)': '#f5d77f',
+    'diamond clear (two tone)': '#e2d6b5',
+    'diamond clear (rose gold)': '#f3cfc6',
+    'diamond clear': '#e5e7eb',
+    'full white': '#e5e7eb',
+    'antique pearl': '#e7e5e4'
+};
+
+const FALLBACK_VARIANT_PALETTE = [
+    'Ruby Crimson',
+    'Champagne Gold',
+    'Rose Pink',
+    'Royal Sapphire',
+    'Coral Peach',
+    'Emerald Green',
+    'Diamond Clear',
+    'Amethyst Purple',
+    'Aqua Blue',
+    'Mint Green',
+    'Citrine Yellow',
+    'Crimson Red',
+    'Green',
+    'Multi Color',
+    'Onyx Black'
+];
+
+function getDesignGroupKey(p) {
+    if (!p) return '';
+    if (p.designGroup) return String(p.designGroup);
+    const img = String(p.primaryImg || '').split('/').pop().split('?')[0].replace(/\.(jpg|jpeg|png|webp)$/i, '').trim();
+    const m = img.match(/^([0-9]+[A-Za-z]{2}[0-9]{2}[A-Za-z]{2,3})([0-9]+)$/);
+    if (m) return `${p.category || 'jewellery'}_${m[1].toUpperCase()}`;
+    return `${p.category || 'jewellery'}_${p.id || img}`;
+}
+window.getDesignGroupKey = getDesignGroupKey;
+
+function extractVariantColorLabel(p) {
+    if (!p) return 'Diamond Clear';
+    if (p.variantColor && String(p.variantColor).trim().toLowerCase() !== 'full white') {
+        return String(p.variantColor).trim();
+    }
+    const nm = String(p.name || '');
+    if (nm.includes(' — ')) {
+        const tail = nm.split(' — ').pop().trim();
+        if (tail && tail.toLowerCase() !== 'full white') return tail;
+    }
+    if (p.stoneColor && String(p.stoneColor).trim().toLowerCase() !== 'full white') {
+        return String(p.stoneColor).trim();
+    }
+    if (p.variantColor && String(p.variantColor).trim().toLowerCase() === 'full white') {
+        return 'Diamond Clear';
+    }
+    if (p.stoneColor && String(p.stoneColor).trim().toLowerCase() === 'full white') {
+        return 'Diamond Clear';
+    }
+    if (p.variantColor) return String(p.variantColor).trim();
+    if (p.stoneColor) return String(p.stoneColor).trim();
+    return 'Diamond Clear';
+}
+window.extractVariantColorLabel = extractVariantColorLabel;
+
+function getVariantHexColor(p) {
+    if (!p) return '#d4af37';
+    if (p.variantHex) return String(p.variantHex);
+    const lbl = extractVariantColorLabel(p).toLowerCase();
+    for (const [k, hx] of Object.entries(VARIANT_COLOR_HEX_MAP)) {
+        if (lbl.includes(k)) return hx;
+    }
+    return '#d4af37';
+}
+window.getVariantHexColor = getVariantHexColor;
+
+function getDesignGroupMap() {
+    if (typeof PRODUCTS === 'undefined' || !Array.isArray(PRODUCTS)) return new Map();
+    if (_designGroupCache && _designGroupCacheLen === PRODUCTS.length) {
+        return _designGroupCache;
+    }
+    const map = new Map();
+    for (let i = 0; i < PRODUCTS.length; i++) {
+        const p = PRODUCTS[i];
+        if (!p || p.disabled || p.active === false || p.active === 0 || p.stockStatus === 'Disabled') continue;
+        const gk = getDesignGroupKey(p);
+        if (!map.has(gk)) map.set(gk, []);
+        map.get(gk).push(p);
+    }
+    _designGroupCache = map;
+    _designGroupCacheLen = PRODUCTS.length;
+    return map;
+}
+
+function getProductVariants(product) {
+    if (!product) return [];
+    const gk = getDesignGroupKey(product);
+    const map = getDesignGroupMap();
+    const list = map.get(gk);
+    if (list && list.length > 1) {
+        return list;
+    }
+    if (Array.isArray(product.variants) && product.variants.length > 1) {
+        return product.variants;
+    }
+    if (list && list.length > 0) {
+        return list;
+    }
+    if (Array.isArray(product.variants) && product.variants.length > 0) {
+        return product.variants;
+    }
+    return [product];
+}
+window.getProductVariants = getProductVariants;
+
+function toggleClubColorVariants() {
+    clubColorVariants = !clubColorVariants;
+    catalogCurrentPage = 1;
+    renderProducts(false);
+}
+window.toggleClubColorVariants = toggleClubColorVariants;
+
+function renderCardVariantSwatchesHtml(product) {
+    const variants = getProductVariants(product);
+    if (!variants || variants.length <= 1) return '';
+    const dotsHtml = variants.slice(0, 7).map(v => {
+        const isCurrent = String(v.id) === String(product.id);
+        const colorName = extractVariantColorLabel(v);
+        const hex = getVariantHexColor(v);
+        const vOos = isProductOutOfStock(v);
+        return `<button type="button" class="card-color-swatch-dot ${isCurrent ? 'active' : ''}" data-variant-id="${v.id}" title="${escapeHtml(colorName)}${vOos ? ' (Out of Stock)' : ''}" onclick="switchCardVariant(event, this, '${v.id}')" style="width: 16px; height: 16px; border-radius: 50%; background: ${hex}; border: ${isCurrent ? '2px solid #241e1d' : '1px solid rgba(0,0,0,0.25)'}; box-shadow: ${isCurrent ? '0 0 0 2px #c5a059' : 'inset 0 1px 2px rgba(0,0,0,0.18)'}; cursor: pointer; padding: 0; opacity: ${vOos ? '0.45' : '1'}; transition: transform 0.15s, box-shadow 0.15s;"></button>`;
+    }).join('');
+    const extraCount = variants.length > 7 ? `<span style="font-size: 0.7rem; color: var(--text-muted); font-weight: 600;">+${variants.length - 7}</span>` : '';
+    return `
+        <div class="card-variant-swatches" onclick="event.stopPropagation();" style="display: flex; align-items: center; justify-content: space-between; gap: 6px; margin: 5px 0 6px; padding: 4px 8px; background: rgba(197,160,89,0.07); border-radius: 16px; border: 1px solid rgba(197,160,89,0.2);">
+            <div style="display: flex; align-items: center; gap: 5px; flex-wrap: wrap;">
+                ${dotsHtml}
+                ${extraCount}
+            </div>
+            <span class="card-variant-label" style="font-size: 0.7rem; color: #7c6230; font-weight: 600; white-space: nowrap;">${variants.length} Colors</span>
+        </div>
+    `;
+}
+window.renderCardVariantSwatchesHtml = renderCardVariantSwatchesHtml;
+
+function switchCardVariant(evt, dotEl, variantId) {
+    if (evt) {
+        evt.preventDefault();
+        evt.stopPropagation();
+    }
+    let vProd = (typeof findProductById === 'function') ? findProductById(variantId) : null;
+    if (!vProd && window.currentPdpProduct && Array.isArray(window.currentPdpProduct.variants)) {
+        vProd = window.currentPdpProduct.variants.find(v => String(v.id) === String(variantId));
+    }
+    if (!vProd) return;
+    const card = dotEl ? dotEl.closest('.product-card, .curation-card') : null;
+    if (!card) return;
+
+    card.setAttribute('data-id', vProd.id);
+    card.setAttribute('onclick', `handleProductCardClick(event, '${vProd.id}')`);
+
+    const primaryUrl = getOptimizedImgUrl(vProd.primaryImg);
+    const imgEl = card.querySelector('.primary-img, .curation-img');
+    if (imgEl && primaryUrl) {
+        imgEl.src = primaryUrl;
+        imgEl.alt = vProd.name || '';
+        imgEl.style.opacity = '1';
+    }
+    const hoverImgEl = card.querySelector('.hover-img');
+    if (hoverImgEl) {
+        hoverImgEl.removeAttribute('data-src');
+        if (primaryUrl) hoverImgEl.src = primaryUrl;
+        hoverImgEl.alt = vProd.name || '';
+        hoverImgEl.style.opacity = '0';
+        hoverImgEl.style.display = 'none';
+    }
+    const thumbWrap = card.querySelector('.product-thumb-wrap');
+    if (thumbWrap) {
+        thumbWrap.classList.remove('hover-ready');
+        thumbWrap.classList.add('scale-hover-only');
+    }
+
+    const titleEl = card.querySelector('.product-title, .curation-title');
+    if (titleEl) {
+        titleEl.textContent = vProd.name || '';
+        titleEl.title = vProd.name || '';
+    }
+    const priceEl = card.querySelector('.price-current, .curation-price-now');
+    if (priceEl) {
+        priceEl.textContent = formatPrice(vProd.priceINR);
+    }
+    const origPriceEl = card.querySelector('.price-original, .curation-price-orig');
+    if (origPriceEl) {
+        if (vProd.originalPriceINR && vProd.originalPriceINR > vProd.priceINR) {
+            origPriceEl.textContent = formatPrice(vProd.originalPriceINR);
+            origPriceEl.style.display = '';
+        } else {
+            origPriceEl.style.display = 'none';
+        }
+    }
+    const qvBtn = card.querySelector('.btn-quick-view, .curation-quick-btn');
+    if (qvBtn) {
+        qvBtn.setAttribute('onclick', `event.stopPropagation(); openQuickView('${vProd.id}', event);`);
+        qvBtn.setAttribute('ontouchend', `event.stopPropagation(); openQuickView('${vProd.id}', event);`);
+    }
+    const wishBtn = card.querySelector('.btn-wishlist');
+    if (wishBtn) {
+        wishBtn.setAttribute('data-id', vProd.id);
+        wishBtn.setAttribute('onclick', `event.stopPropagation(); toggleWishlist('${vProd.id}');`);
+        const isWishlisted = (typeof wishlist !== 'undefined' && Array.isArray(wishlist)) && (wishlist.includes(vProd.id) || wishlist.includes(String(vProd.id)) || wishlist.includes(vProd.sku));
+        wishBtn.classList.toggle('active', isWishlisted);
+        const icon = wishBtn.querySelector('i');
+        if (icon) icon.className = `${isWishlisted ? 'fa-solid' : 'fa-regular'} fa-heart`;
+    }
+    const addBtn = card.querySelector('.curation-add-cart-btn');
+    const vOos = isProductOutOfStock(vProd);
+    card.classList.toggle('is-out-of-stock', vOos);
+    if (addBtn) {
+        if (vOos) {
+            addBtn.disabled = true;
+            addBtn.classList.add('btn-out-of-stock');
+            addBtn.innerHTML = '<i class="fa-solid fa-ban"></i> Out of Stock';
+        } else {
+            addBtn.disabled = false;
+            addBtn.classList.remove('btn-out-of-stock');
+            addBtn.setAttribute('onclick', `event.stopPropagation(); addToCart('${vProd.id}');`);
+            addBtn.innerHTML = '<i class="fa-solid fa-cart-shopping"></i> Add to Cart';
+        }
+    }
+    card.querySelectorAll('.card-color-swatch-dot').forEach(btn => {
+        const active = btn.getAttribute('data-variant-id') === String(vProd.id);
+        btn.classList.toggle('active', active);
+        btn.style.border = active ? '2px solid #241e1d' : '1px solid rgba(0,0,0,0.25)';
+        btn.style.boxShadow = active ? '0 0 0 2px #c5a059' : 'inset 0 1px 2px rgba(0,0,0,0.18)';
+    });
+}
+window.switchCardVariant = switchCardVariant;
+
 // Primary Products Render Engine
 function renderProducts(isLoadMore = false) {
     const grid = document.getElementById('productsGrid');
@@ -2978,38 +3463,35 @@ function renderProducts(isLoadMore = false) {
 
     // 2. Badge Filter
     if (activeBadgeFilter) {
-        items = items.filter(p => {
-            if (!p.badge) return false;
-            const b = p.badge.toLowerCase();
-            if (activeBadgeFilter.includes('new') || activeBadgeFilter.includes('launch')) {
-                return b.includes('new') || b.includes('launch');
-            }
-            if (activeBadgeFilter.includes('trend')) {
-                return b.includes('trend');
-            }
-            if (activeBadgeFilter.includes('best') || activeBadgeFilter.includes('seller')) {
-                return b.includes('best') || b.includes('seller');
-            }
-            return b.includes(activeBadgeFilter);
-        });
-
-        // If viewing New Launch with default featured sort, interleave categories for a diverse showcase
-        if ((activeBadgeFilter.includes('new') || activeBadgeFilter.includes('launch')) && (!catalogSort || catalogSort === 'featured')) {
-            const catMap = {};
-            items.forEach(p => {
-                const c = (p.category || 'other').toLowerCase();
-                if (!catMap[c]) catMap[c] = [];
-                catMap[c].push(p);
+        if (activeBadgeFilter.includes('new') || activeBadgeFilter.includes('launch')) {
+            let collarNl = items.filter(p => {
+                const sub = String(p.subCategory || '').toLowerCase();
+                const b = String(p.badge || '').toLowerCase();
+                return sub.includes('collar') && (b.includes('new') || b.includes('launch'));
             });
-            const cats = Object.keys(catMap);
-            const mixed = [];
-            const maxLen = Math.max(...cats.map(c => catMap[c].length), 0);
-            for (let i = 0; i < maxLen; i++) {
-                cats.forEach(c => {
-                    if (i < catMap[c].length) mixed.push(catMap[c][i]);
-                });
+            if (collarNl.length === 0) {
+                collarNl = items.filter(p => String(p.subCategory || '').toLowerCase().includes('collar')).slice(0, 30);
             }
-            items = mixed;
+            items = collarNl;
+        } else if (activeBadgeFilter.includes('trend')) {
+            let classicTr = items.filter(p => {
+                const sub = String(p.subCategory || '').toLowerCase();
+                const b = String(p.badge || '').toLowerCase();
+                return sub.includes('classic') && b.includes('trend');
+            });
+            if (classicTr.length === 0) {
+                classicTr = items.filter(p => String(p.subCategory || '').toLowerCase().includes('classic')).slice(0, 30);
+            }
+            items = classicTr;
+        } else {
+            items = items.filter(p => {
+                if (!p.badge) return false;
+                const b = p.badge.toLowerCase();
+                if (activeBadgeFilter.includes('best') || activeBadgeFilter.includes('seller')) {
+                    return b.includes('best') || b.includes('seller');
+                }
+                return b.includes(activeBadgeFilter);
+            });
         }
     }
 
@@ -3040,12 +3522,39 @@ function renderProducts(isLoadMore = false) {
 
     // 7. Stone Colour Multi-Select Filter
     if (selectedStoneColors.size > 0) {
-        items = items.filter(p => p.stoneColor && selectedStoneColors.has(p.stoneColor));
+        items = items.filter(p => {
+            const rawSc = p.stoneColor || extractVariantColorLabel(p) || '';
+            const baseSc = String(rawSc).replace(/\s*\([^)]+\)\s*$/, '').trim();
+            const normSc = (baseSc.toLowerCase() === 'full white') ? 'Diamond Clear' : baseSc;
+            return normSc && (selectedStoneColors.has(normSc) || selectedStoneColors.has(extractVariantColorLabel(p)));
+        });
     }
 
     // 8. Stone Size Multi-Select Filter
     if (selectedStoneSizes.size > 0) {
         items = items.filter(p => p.stoneSize && selectedStoneSizes.has(p.stoneSize));
+    }
+
+    // 8b. Club Color Variants of the Same Design (Option B E-Commerce Grouping)
+    const totalIndividualPieces = items.length;
+    if (clubColorVariants && !activeSearchQuery && selectedStoneColors.size === 0) {
+        const seenGroups = new Map();
+        const clubbed = [];
+        for (let i = 0; i < items.length; i++) {
+            const p = items[i];
+            const gk = getDesignGroupKey(p);
+            if (!seenGroups.has(gk)) {
+                seenGroups.set(gk, clubbed.length);
+                clubbed.push(p);
+            } else {
+                // Prefer an in-stock variant as the primary card representative
+                const existingIdx = seenGroups.get(gk);
+                if (isProductOutOfStock(clubbed[existingIdx]) && !isProductOutOfStock(p)) {
+                    clubbed[existingIdx] = p;
+                }
+            }
+        }
+        items = clubbed;
     }
 
     // 9. Sorting
@@ -3073,6 +3582,7 @@ function renderProducts(isLoadMore = false) {
         const primaryUrl = getOptimizedImgUrl(product.primaryImg);
         const hoverUrl = getOptimizedImgUrl(product.hoverImg);
         const oos = isProductOutOfStock(product);
+        const swatchesHtml = renderCardVariantSwatchesHtml(product);
         return `
         <div class="product-card ${oos ? 'is-out-of-stock' : ''}" data-id="${product.id}" onclick="handleProductCardClick(event, '${product.id}')" style="cursor: pointer;">
             <div class="product-thumb-wrap ${!hasHover ? 'scale-hover-only' : ''}">
@@ -3098,13 +3608,21 @@ function renderProducts(isLoadMore = false) {
             <div class="product-details">
                 <div style="display: flex; justify-content: space-between; align-items: center; gap: 6px; margin-bottom: 4px;">
                     <span class="product-category-sub" style="margin-bottom: 0;">${escapeHtml(product.subCategory || product.category)}</span>
-                    <span class="product-finish-pill" title="Crafted Finish">${formatPlating(product.plating)}</span>
                 </div>
-                <h3 class="product-title">${escapeHtml(product.name)}</h3>
+                <h3 class="product-title" title="${escapeHtml(product.name)}">${escapeHtml(product.name)}</h3>
+                ${swatchesHtml}
+                <div class="curation-rating">
+                    <span class="curation-stars">★★★★★</span>
+                    <span class="curation-score">${product.rating || 4.9}</span>
+                    <span class="curation-count">(${product.reviews || 16})</span>
+                </div>
                 <div class="product-price-row">
                     <span class="price-current">${formatPrice(product.priceINR)}</span>
                     ${product.originalPriceINR > product.priceINR ? `<span class="price-original">${formatPrice(product.originalPriceINR)}</span>` : ''}
                 </div>
+                <button type="button" class="curation-add-cart-btn ${oos ? 'btn-out-of-stock' : ''}" ${oos ? 'disabled' : `onclick="event.stopPropagation(); addToCart('${product.id}');"`}>
+                    ${oos ? '<i class="fa-solid fa-ban"></i> Out of Stock' : '<i class="fa-solid fa-cart-shopping"></i> Add to Cart'}
+                </button>
             </div>
         </div>
         `;
@@ -3134,10 +3652,16 @@ function renderProducts(isLoadMore = false) {
         grid.innerHTML = paginatedItems.map((product, idx) => buildCardHtml(product, idx)).join('');
     }
 
-    // Update Top Results Count
+    // Update Top Results Count + Clubbing Toggle Button
     const resCountEl = document.getElementById('catalogResultsCount');
     if (resCountEl) {
-        resCountEl.innerHTML = `Showing <strong>${paginatedItems.length.toLocaleString()}</strong> of <strong>${totalMatching.toLocaleString()}</strong> pieces`;
+        const clubToggleBtn = `
+            <button type="button" onclick="toggleClubColorVariants()" style="margin-left: 10px; padding: 4px 10px; font-size: 0.76rem; font-weight: 600; border-radius: 14px; cursor: pointer; border: 1px solid #c5a059; background: ${clubColorVariants ? 'rgba(197,160,89,0.16)' : 'transparent'}; color: #5a4622; display: inline-flex; align-items: center; gap: 5px;">
+                <i class="fa-solid fa-palette" style="color: #c5a059;"></i>
+                ${clubColorVariants ? `Colors Clubbed (${totalIndividualPieces.toLocaleString()} total variants)` : 'Club Color Variants'}
+            </button>
+        `;
+        resCountEl.innerHTML = `Showing <strong>${paginatedItems.length.toLocaleString()}</strong> of <strong>${totalMatching.toLocaleString()}</strong> ${clubColorVariants ? 'designs' : 'pieces'} ${clubToggleBtn}`;
     }
 
     // Update Pagination Progress & Load More Button
@@ -3269,6 +3793,7 @@ function initCartDrawer() {
             }
 
             const couponList = (COUPONS && COUPONS.length) ? COUPONS : [
+                { code: 'WELCOME15', discountPercent: 15, minSpendINR: 0, active: true, description: '15% OFF on your first order (The Sorèva Circle)' },
                 { code: 'DIWALI20', discountPercent: 20, minSpendINR: 0, active: true, description: 'Flat 20% Off Everything (Diwali Festive Offer)' },
                 { code: 'FLAT200', discountAmountINR: 200, discountPercent: 0, minSpendINR: 0, active: true, description: 'FLAT ₹200 OFF on your first luxury order' },
                 { code: 'LAUNCH15', discountPercent: 15, minSpendINR: 0, active: true },
@@ -3358,41 +3883,41 @@ function ensureCheckoutModalInDOM() {
                         <form id="checkoutOrderForm" onsubmit="handlePlaceOrder(event)">
                             <div style="margin-bottom: 14px;">
                                 <label style="display: block; font-size: 0.82rem; margin-bottom: 5px; color: rgba(251,248,245,0.8);">Full Name *</label>
-                                <input type="text" id="chkCustName" required placeholder="e.g. Radhika Merchant" style="width: 100%; box-sizing: border-box; padding: 10px 14px; background: rgba(255,255,255,0.06); border: 1px solid rgba(197,160,89,0.3); border-radius: 8px; color: #fff; font-size: 0.9rem;">
+                                <input type="text" id="chkCustName" required placeholder="" style="width: 100%; box-sizing: border-box; padding: 10px 14px; background: rgba(255,255,255,0.06); border: 1px solid rgba(197,160,89,0.3); border-radius: 8px; color: #fff; font-size: 0.9rem;">
                             </div>
 
                             <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin-bottom: 14px;">
                                 <div>
                                     <label style="display: block; font-size: 0.82rem; margin-bottom: 5px; color: rgba(251,248,245,0.8);">Email *</label>
-                                    <input type="email" id="chkCustEmail" required placeholder="radhika@example.com" style="width: 100%; box-sizing: border-box; padding: 10px 14px; background: rgba(255,255,255,0.06); border: 1px solid rgba(197,160,89,0.3); border-radius: 8px; color: #fff; font-size: 0.9rem;">
+                                    <input type="email" id="chkCustEmail" required placeholder="" style="width: 100%; box-sizing: border-box; padding: 10px 14px; background: rgba(255,255,255,0.06); border: 1px solid rgba(197,160,89,0.3); border-radius: 8px; color: #fff; font-size: 0.9rem;">
                                 </div>
                                 <div>
                                     <label style="display: block; font-size: 0.82rem; margin-bottom: 5px; color: rgba(251,248,245,0.8);">Phone Number *</label>
-                                    <input type="tel" id="chkCustPhone" required placeholder="+91 97411 18940" style="width: 100%; box-sizing: border-box; padding: 10px 14px; background: rgba(255,255,255,0.06); border: 1px solid rgba(197,160,89,0.3); border-radius: 8px; color: #fff; font-size: 0.9rem;">
+                                    <input type="tel" id="chkCustPhone" required placeholder="" style="width: 100%; box-sizing: border-box; padding: 10px 14px; background: rgba(255,255,255,0.06); border: 1px solid rgba(197,160,89,0.3); border-radius: 8px; color: #fff; font-size: 0.9rem;">
                                 </div>
                             </div>
 
                             <!-- ADDRESS LINE 1: FLAT / BUILDING / STREET -->
                             <div style="margin-bottom: 12px;">
                                 <label style="display: block; font-size: 0.82rem; margin-bottom: 5px; color: rgba(251,248,245,0.85); font-weight: 500;">Flat, House No., Building, Apartment *</label>
-                                <input type="text" id="chkCustAddress" required placeholder="e.g. Penthouse 8B, Imperial Towers, 4th Cross" style="width: 100%; box-sizing: border-box; padding: 10px 14px; background: rgba(255,255,255,0.06); border: 1px solid rgba(197,160,89,0.3); border-radius: 8px; color: #fff; font-size: 0.9rem;">
+                                <input type="text" id="chkCustAddress" required placeholder="" style="width: 100%; box-sizing: border-box; padding: 10px 14px; background: rgba(255,255,255,0.06); border: 1px solid rgba(197,160,89,0.3); border-radius: 8px; color: #fff; font-size: 0.9rem;">
                             </div>
 
                             <!-- ADDRESS LINE 2: AREA / LANDMARK / SECTOR -->
                             <div style="margin-bottom: 12px;">
                                 <label style="display: block; font-size: 0.82rem; margin-bottom: 5px; color: rgba(251,248,245,0.85); font-weight: 500;">Area, Street, Landmark / Sector</label>
-                                <input type="text" id="chkCustAddressLine2" placeholder="e.g. Near Palladium Mall, High Street Phoenix" style="width: 100%; box-sizing: border-box; padding: 10px 14px; background: rgba(255,255,255,0.06); border: 1px solid rgba(197,160,89,0.3); border-radius: 8px; color: #fff; font-size: 0.9rem;">
+                                <input type="text" id="chkCustAddressLine2" placeholder="" style="width: 100%; box-sizing: border-box; padding: 10px 14px; background: rgba(255,255,255,0.06); border: 1px solid rgba(197,160,89,0.3); border-radius: 8px; color: #fff; font-size: 0.9rem;">
                             </div>
 
                             <!-- CITY & STATE -->
                             <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin-bottom: 12px;">
                                 <div>
                                     <label style="display: block; font-size: 0.82rem; margin-bottom: 5px; color: rgba(251,248,245,0.85); font-weight: 500;">Town / City *</label>
-                                    <input type="text" id="chkCustCity" required placeholder="e.g. Mumbai" value="Mumbai" style="width: 100%; box-sizing: border-box; padding: 10px 14px; background: rgba(255,255,255,0.06); border: 1px solid rgba(197,160,89,0.3); border-radius: 8px; color: #fff; font-size: 0.9rem;">
+                                    <input type="text" id="chkCustCity" required placeholder="" style="width: 100%; box-sizing: border-box; padding: 10px 14px; background: rgba(255,255,255,0.06); border: 1px solid rgba(197,160,89,0.3); border-radius: 8px; color: #fff; font-size: 0.9rem;">
                                 </div>
                                 <div>
                                     <label style="display: block; font-size: 0.82rem; margin-bottom: 5px; color: rgba(251,248,245,0.85); font-weight: 500;">State *</label>
-                                    <input type="text" id="chkCustState" required placeholder="e.g. Maharashtra" value="Maharashtra" style="width: 100%; box-sizing: border-box; padding: 10px 14px; background: rgba(255,255,255,0.06); border: 1px solid rgba(197,160,89,0.3); border-radius: 8px; color: #fff; font-size: 0.9rem;">
+                                    <input type="text" id="chkCustState" required placeholder="" style="width: 100%; box-sizing: border-box; padding: 10px 14px; background: rgba(255,255,255,0.06); border: 1px solid rgba(197,160,89,0.3); border-radius: 8px; color: #fff; font-size: 0.9rem;">
                                 </div>
                             </div>
 
@@ -3400,11 +3925,89 @@ function ensureCheckoutModalInDOM() {
                             <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin-bottom: 12px;">
                                 <div>
                                     <label style="display: block; font-size: 0.82rem; margin-bottom: 5px; color: rgba(251,248,245,0.85); font-weight: 500;">Postal / PIN Code *</label>
-                                    <input type="text" id="chkCustPincode" required placeholder="e.g. 400013" maxlength="10" style="width: 100%; box-sizing: border-box; padding: 10px 14px; background: rgba(255,255,255,0.06); border: 1px solid rgba(197,160,89,0.3); border-radius: 8px; color: #fff; font-size: 0.9rem;">
+                                    <input type="text" id="chkCustPincode" required placeholder="" maxlength="10" style="width: 100%; box-sizing: border-box; padding: 10px 14px; background: rgba(255,255,255,0.06); border: 1px solid rgba(197,160,89,0.3); border-radius: 8px; color: #fff; font-size: 0.9rem;">
                                 </div>
                                 <div>
                                     <label style="display: block; font-size: 0.82rem; margin-bottom: 5px; color: rgba(251,248,245,0.85); font-weight: 500;">Country</label>
-                                    <input type="text" id="chkCustCountry" readonly value="India" style="width: 100%; box-sizing: border-box; padding: 10px 14px; background: rgba(255,255,255,0.03); border: 1px solid rgba(255,255,255,0.1); border-radius: 8px; color: #c5a059; font-weight: 600; font-size: 0.9rem;">
+                                    <select id="chkCustCountry" required style="width: 100%; box-sizing: border-box; padding: 10px 14px; background: rgba(255,255,255,0.06); border: 1px solid rgba(197,160,89,0.3); border-radius: 8px; color: #c5a059; font-weight: 600; font-size: 0.9rem; cursor: pointer;">
+                                        <option value="India" selected style="background: #1c1614; color: #fff;">India</option>
+                                        <option value="United Arab Emirates" style="background: #1c1614; color: #fff;">United Arab Emirates</option>
+                                        <option value="United States" style="background: #1c1614; color: #fff;">United States</option>
+                                        <option value="United Kingdom" style="background: #1c1614; color: #fff;">United Kingdom</option>
+                                        <option value="Canada" style="background: #1c1614; color: #fff;">Canada</option>
+                                        <option value="Australia" style="background: #1c1614; color: #fff;">Australia</option>
+                                        <option value="Singapore" style="background: #1c1614; color: #fff;">Singapore</option>
+                                        <option value="Malaysia" style="background: #1c1614; color: #fff;">Malaysia</option>
+                                        <option value="Germany" style="background: #1c1614; color: #fff;">Germany</option>
+                                        <option value="France" style="background: #1c1614; color: #fff;">France</option>
+                                        <option value="Saudi Arabia" style="background: #1c1614; color: #fff;">Saudi Arabia</option>
+                                        <option value="Qatar" style="background: #1c1614; color: #fff;">Qatar</option>
+                                        <option value="Kuwait" style="background: #1c1614; color: #fff;">Kuwait</option>
+                                        <option value="Oman" style="background: #1c1614; color: #fff;">Oman</option>
+                                        <option value="Bahrain" style="background: #1c1614; color: #fff;">Bahrain</option>
+                                        <option value="New Zealand" style="background: #1c1614; color: #fff;">New Zealand</option>
+                                        <option value="South Africa" style="background: #1c1614; color: #fff;">South Africa</option>
+                                        <option value="Mauritius" style="background: #1c1614; color: #fff;">Mauritius</option>
+                                        <option value="Nepal" style="background: #1c1614; color: #fff;">Nepal</option>
+                                        <option value="Sri Lanka" style="background: #1c1614; color: #fff;">Sri Lanka</option>
+                                        <option value="Bangladesh" style="background: #1c1614; color: #fff;">Bangladesh</option>
+                                        <option value="Italy" style="background: #1c1614; color: #fff;">Italy</option>
+                                        <option value="Spain" style="background: #1c1614; color: #fff;">Spain</option>
+                                        <option value="Netherlands" style="background: #1c1614; color: #fff;">Netherlands</option>
+                                        <option value="Switzerland" style="background: #1c1614; color: #fff;">Switzerland</option>
+                                        <option value="Belgium" style="background: #1c1614; color: #fff;">Belgium</option>
+                                        <option value="Sweden" style="background: #1c1614; color: #fff;">Sweden</option>
+                                        <option value="Norway" style="background: #1c1614; color: #fff;">Norway</option>
+                                        <option value="Denmark" style="background: #1c1614; color: #fff;">Denmark</option>
+                                        <option value="Ireland" style="background: #1c1614; color: #fff;">Ireland</option>
+                                        <option value="Austria" style="background: #1c1614; color: #fff;">Austria</option>
+                                        <option value="Portugal" style="background: #1c1614; color: #fff;">Portugal</option>
+                                        <option value="Greece" style="background: #1c1614; color: #fff;">Greece</option>
+                                        <option value="Poland" style="background: #1c1614; color: #fff;">Poland</option>
+                                        <option value="Japan" style="background: #1c1614; color: #fff;">Japan</option>
+                                        <option value="South Korea" style="background: #1c1614; color: #fff;">South Korea</option>
+                                        <option value="Hong Kong" style="background: #1c1614; color: #fff;">Hong Kong</option>
+                                        <option value="Thailand" style="background: #1c1614; color: #fff;">Thailand</option>
+                                        <option value="Indonesia" style="background: #1c1614; color: #fff;">Indonesia</option>
+                                        <option value="Philippines" style="background: #1c1614; color: #fff;">Philippines</option>
+                                        <option value="Vietnam" style="background: #1c1614; color: #fff;">Vietnam</option>
+                                        <option value="Maldives" style="background: #1c1614; color: #fff;">Maldives</option>
+                                        <option value="Kenya" style="background: #1c1614; color: #fff;">Kenya</option>
+                                        <option value="Nigeria" style="background: #1c1614; color: #fff;">Nigeria</option>
+                                        <option value="Egypt" style="background: #1c1614; color: #fff;">Egypt</option>
+                                        <option value="Brazil" style="background: #1c1614; color: #fff;">Brazil</option>
+                                        <option value="Mexico" style="background: #1c1614; color: #fff;">Mexico</option>
+                                        <option value="Other" style="background: #1c1614; color: #fff;">Other</option>
+                                    </select>
+                                </div>
+                            </div>
+
+                            <!-- COMMERCIAL / B2B GST CUSTOMER OPTION -->
+                            <div id="chkCommercialOrderSection" style="margin-bottom: 14px; background: rgba(197,160,89,0.08); border: 1px dashed rgba(197,160,89,0.4); border-radius: 10px; padding: 12px 14px;">
+                                <label for="chkIsCommercialOrder" style="display: flex; align-items: center; gap: 10px; cursor: pointer; user-select: none; margin: 0;">
+                                    <input type="checkbox" id="chkIsCommercialOrder" onchange="toggleCheckoutGstFields(this.checked)" style="width: 17px; height: 17px; accent-color: #c5a059; cursor: pointer;">
+                                    <span style="font-size: 0.86rem; font-weight: 600; color: #dfbd7c;">
+                                        <i class="fa-solid fa-building-columns" style="margin-right: 5px; color: #c5a059;"></i> Commercial / Business Order (Add Customer GSTIN for Input Tax Credit)
+                                    </span>
+                                </label>
+                                <div id="chkCommercialGstWrap" style="display: none; margin-top: 12px; padding-top: 12px; border-top: 1px solid rgba(197,160,89,0.22);">
+                                    <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-bottom: 10px;">
+                                        <div>
+                                            <label for="chkCustGstin" style="display: block; font-size: 0.78rem; margin-bottom: 4px; color: rgba(251,248,245,0.85); font-weight: 500;">Customer 15-Digit GSTIN *</label>
+                                            <input type="text" id="chkCustGstin" maxlength="15" placeholder="" oninput="handleCustGstinInput(this)" style="width: 100%; box-sizing: border-box; padding: 9px 12px; background: rgba(0,0,0,0.35); border: 1px solid rgba(197,160,89,0.4); border-radius: 7px; color: #fff; font-size: 0.86rem; text-transform: uppercase; font-family: monospace; letter-spacing: 0.5px;">
+                                        </div>
+                                        <div>
+                                            <label for="chkCompanyName" style="display: block; font-size: 0.78rem; margin-bottom: 4px; color: rgba(251,248,245,0.85); font-weight: 500;">Business / Trade Name *</label>
+                                            <input type="text" id="chkCompanyName" placeholder="" style="width: 100%; box-sizing: border-box; padding: 9px 12px; background: rgba(0,0,0,0.35); border: 1px solid rgba(197,160,89,0.4); border-radius: 7px; color: #fff; font-size: 0.86rem;">
+                                        </div>
+                                    </div>
+                                    <div>
+                                        <label for="chkBillingAddress" style="display: block; font-size: 0.78rem; margin-bottom: 4px; color: rgba(251,248,245,0.8); font-weight: 500;">Registered GST Billing Address (Optional — leave blank if same as shipping)</label>
+                                        <input type="text" id="chkBillingAddress" placeholder="" style="width: 100%; box-sizing: border-box; padding: 9px 12px; background: rgba(0,0,0,0.35); border: 1px solid rgba(197,160,89,0.3); border-radius: 7px; color: #fff; font-size: 0.84rem;">
+                                    </div>
+                                    <div id="chkGstinLiveHint" style="font-size: 0.74rem; color: rgba(251,248,245,0.65); margin-top: 6px;">
+                                        <i class="fa-solid fa-circle-info" style="color: #c5a059;"></i> Your GSTIN &amp; Business Name will be printed on the HSN 711319 Tax Invoice for B2B GSTR-1 / ITC filing.
+                                    </div>
                                 </div>
                             </div>
 
@@ -3454,7 +4057,7 @@ function ensureCheckoutModalInDOM() {
                             <!-- CHECKOUT PROMO COUPON CODE SECTION -->
                             <div id="chkCouponContainer" style="margin-bottom: 16px; border-top: 1px dashed rgba(197,160,89,0.25); padding-top: 14px;">
                                 <div id="chkCouponInputWrap" style="display: flex; gap: 8px;">
-                                    <input type="text" id="chkCouponCodeInput" placeholder="Coupon Code (e.g. LAUNCH15)" style="flex: 1; min-width: 0; background: rgba(0,0,0,0.4); border: 1px solid rgba(197,160,89,0.35); border-radius: 6px; padding: 10px 12px; color: #fff; font-size: 0.85rem; text-transform: uppercase; font-family: inherit; outline: none; transition: border-color 0.2s;" onkeydown="if(event.key==='Enter'){event.preventDefault();handleCheckoutApplyCoupon();}" onfocus="this.style.borderColor='#c5a059';" onblur="this.style.borderColor='rgba(197,160,89,0.35)';">
+                                    <input type="text" id="chkCouponCodeInput" placeholder="" style="flex: 1; min-width: 0; background: rgba(0,0,0,0.4); border: 1px solid rgba(197,160,89,0.35); border-radius: 6px; padding: 10px 12px; color: #fff; font-size: 0.85rem; text-transform: uppercase; font-family: inherit; outline: none; transition: border-color 0.2s;" onkeydown="if(event.key==='Enter'){event.preventDefault();handleCheckoutApplyCoupon();}" onfocus="this.style.borderColor='#c5a059';" onblur="this.style.borderColor='rgba(197,160,89,0.35)';">
                                     <button type="button" id="chkApplyCouponBtn" onclick="handleCheckoutApplyCoupon()" style="background: linear-gradient(135deg, #c5a059, #967537); color: #120e0d; border: none; border-radius: 6px; padding: 0 16px; font-weight: 700; font-size: 0.82rem; cursor: pointer; text-transform: uppercase; letter-spacing: 0.5px; transition: transform 0.15s, opacity 0.15s; white-space: nowrap;" onmouseover="this.style.transform='translateY(-1px)';" onmouseout="this.style.transform='none';">
                                         Apply
                                     </button>
@@ -3482,7 +4085,7 @@ function ensureCheckoutModalInDOM() {
                                 <span id="chkDiscount">₹0</span>
                             </div>
                             <div style="display: flex; justify-content: space-between; margin-bottom: 12px; font-size: 0.9rem; color: #81c784;">
-                                <span>Complimentary Insured Shipping</span>
+                                <span>Complimentary Shipping</span>
                                 <span>Free</span>
                             </div>
                             <div style="display: flex; justify-content: space-between; font-size: 1.25rem; font-weight: 700; color: #dfbd7c; border-top: 1px dashed rgba(197,160,89,0.3); padding-top: 10px;">
@@ -3504,10 +4107,18 @@ function ensureCheckoutModalInDOM() {
                     Thank you, <strong id="successCustName" style="color: #fff;"></strong>! Your bespoke jewellery order has been received and routed into our atelier queue.
                 </p>
 
-                <div style="background: rgba(197,160,89,0.12); border: 1px solid #c5a059; border-radius: 12px; max-width: 440px; margin: 0 auto 24px; padding: 18px 24px; text-align: left;">
+                <div style="background: rgba(197,160,89,0.12); border: 1px solid #c5a059; border-radius: 12px; max-width: 440px; margin: 0 auto 18px; padding: 18px 24px; text-align: left;">
                     <div style="display: flex; justify-content: space-between; margin-bottom: 8px;">
                         <span style="color: rgba(251,248,245,0.7); font-size: 0.88rem;">Order Number</span>
                         <strong style="font-family: monospace; font-size: 1.05rem; color: #c5a059;" id="successOrderNum">SRV-2026-1085</strong>
+                    </div>
+                    <div style="display: flex; justify-content: space-between; margin-bottom: 8px;">
+                        <span style="color: rgba(251,248,245,0.7); font-size: 0.88rem;">Tax Invoice (GST HSN 7113)</span>
+                        <strong style="font-family: monospace; font-size: 0.95rem; color: #81c784;" id="successInvoiceNum">INV-2026-1085</strong>
+                    </div>
+                    <div id="successCustGstinRow" style="display: none; justify-content: space-between; margin-bottom: 8px;">
+                        <span style="color: rgba(251,248,245,0.7); font-size: 0.88rem;">Customer GSTIN (B2B)</span>
+                        <strong style="font-family: monospace; font-size: 0.9rem; color: #dfbd7c;" id="successCustGstin">—</strong>
                     </div>
                     <div style="display: flex; justify-content: space-between; margin-bottom: 8px;">
                         <span style="color: rgba(251,248,245,0.7); font-size: 0.88rem;">Payment Method</span>
@@ -3527,8 +4138,22 @@ function ensureCheckoutModalInDOM() {
                     </div>
                 </div>
 
-                <div style="display: flex; gap: 14px; justify-content: center;">
-                    <button class="btn-primary" onclick="closeCheckoutModal()" style="padding: 12px 28px; background: #c5a059; color: #120e0d; border: none; border-radius: 6px; font-weight: 600; cursor: pointer;">
+                <div style="font-size: 0.84rem; color: #81c784; margin-bottom: 16px; line-height: 1.5;">
+                    <div><i class="fa-solid fa-envelope-circle-check"></i> Official Tax Invoice retained in your Order Details &amp; dispatched to your email.</div>
+                    <div id="successWaStatusNote" style="margin-top: 4px; color: #4ade80;"><i class="fa-brands fa-whatsapp"></i> WhatsApp Order Confirmation dispatched to your mobile.</div>
+                </div>
+
+                <div style="display: flex; gap: 12px; justify-content: center; flex-wrap: wrap;">
+                    <a id="successWhatsappBtn" href="#" target="_blank" rel="noopener" class="btn-primary" style="padding: 12px 20px; background: #25D366; color: #0b141a; border: 1px solid #25D366; border-radius: 6px; font-weight: 700; text-decoration: none; display: inline-flex; align-items: center; gap: 8px;">
+                        <i class="fa-brands fa-whatsapp"></i> WhatsApp Confirmation
+                    </a>
+                    <a id="successInvoiceBtn" href="#" target="_blank" class="btn-primary" style="padding: 12px 20px; background: transparent; color: #dfbd7c; border: 1px solid #c5a059; border-radius: 6px; font-weight: 600; text-decoration: none; display: inline-flex; align-items: center; gap: 8px;">
+                        <i class="fa-solid fa-file-invoice-dollar"></i> View &amp; Print Tax Invoice
+                    </a>
+                    <button type="button" class="btn-primary" onclick="closeCheckoutModal(); openCustomerOrdersModal();" style="padding: 12px 20px; background: rgba(197,160,89,0.16); color: #f5f2eb; border: 1px solid rgba(197,160,89,0.45); border-radius: 6px; font-weight: 600; cursor: pointer; display: inline-flex; align-items: center; gap: 8px;">
+                        <i class="fa-solid fa-receipt"></i> My Orders &amp; Invoices
+                    </button>
+                    <button class="btn-primary" onclick="closeCheckoutModal()" style="padding: 12px 24px; background: #c5a059; color: #120e0d; border: none; border-radius: 6px; font-weight: 600; cursor: pointer;">
                         <i class="fa-solid fa-gem"></i> Continue Shopping
                     </button>
                 </div>
@@ -3620,7 +4245,8 @@ function getGstSettings() {
     const enabled = (s.gstEnabled !== undefined) ? Boolean(s.gstEnabled) : true;
     return {
         rate: isNaN(rate) ? 3.0 : rate,
-        enabled: enabled
+        enabled: enabled,
+        gstin: s.gstin || '29AFZFS8289K1ZF'
     };
 }
 window.getGstSettings = getGstSettings;
@@ -3739,6 +4365,7 @@ function handleCheckoutApplyCoupon() {
     }
 
     const couponList = (COUPONS && COUPONS.length) ? COUPONS : [
+        { code: 'WELCOME15', discountPercent: 15, minSpendINR: 0, active: true, description: '15% OFF on your first order (The Sorèva Circle)' },
         { code: 'DIWALI20', discountPercent: 20, minSpendINR: 0, active: true, description: 'Flat 20% Off Everything (Diwali Festive Offer)' },
         { code: 'FLAT200', discountAmountINR: 200, discountPercent: 0, minSpendINR: 0, active: true, description: 'FLAT ₹200 OFF on your first luxury order' },
         { code: 'LAUNCH15', discountPercent: 15, minSpendINR: 0, active: true },
@@ -3822,8 +4449,112 @@ function handleCheckoutRemoveCoupon() {
 }
 window.handleCheckoutRemoveCoupon = handleCheckoutRemoveCoupon;
 
+function toggleCheckoutGstFields(checked) {
+    const wrap = document.getElementById('chkCommercialGstWrap');
+    if (wrap) {
+        wrap.style.display = checked ? 'block' : 'none';
+    }
+    const gstInput = document.getElementById('chkCustGstin');
+    if (checked && gstInput && !gstInput.value) {
+        setTimeout(() => gstInput.focus(), 60);
+    }
+}
+window.toggleCheckoutGstFields = toggleCheckoutGstFields;
+
+function handleCustGstinInput(el) {
+    if (!el) return;
+    const clean = el.value.toUpperCase().replace(/[^0-9A-Z]/g, '').slice(0, 15);
+    if (el.value !== clean) el.value = clean;
+    const hint = document.getElementById('chkGstinLiveHint');
+    if (!hint) return;
+    const gstRegex = /^[0-9]{2}[A-Z]{5}[0-9]{4}[A-Z]{1}[1-9A-Z]{1}Z[0-9A-Z]{1}$/;
+    if (!clean) {
+        hint.innerHTML = `<i class="fa-solid fa-circle-info" style="color: #c5a059;"></i> Your GSTIN &amp; Business Name will be printed on the HSN 711319 Tax Invoice for B2B GSTR-1 / ITC filing.`;
+        hint.style.color = 'rgba(251,248,245,0.65)';
+    } else if (clean.length === 15 && gstRegex.test(clean)) {
+        hint.innerHTML = `<i class="fa-solid fa-circle-check" style="color: #81c784;"></i> Valid 15-Digit India GSTIN (${clean}) — B2B Tax Invoice enabled.`;
+        hint.style.color = '#81c784';
+    } else {
+        hint.innerHTML = `<i class="fa-solid fa-keyboard" style="color: #ffb74d;"></i> Enter 15-character GSTIN (${clean.length}/15 characters, e.g. 27AAECS1234F1Z5).`;
+        hint.style.color = '#ffb74d';
+    }
+}
+window.handleCustGstinInput = handleCustGstinInput;
+
+function ensureCommercialGstFieldsInCheckoutForm() {
+    const form = document.getElementById('checkoutOrderForm');
+    if (!form) return;
+    if (!document.getElementById('chkCommercialOrderSection')) {
+        const section = document.createElement('div');
+        section.id = 'chkCommercialOrderSection';
+        section.style.cssText = 'margin-bottom: 14px; background: rgba(197,160,89,0.08); border: 1px dashed rgba(197,160,89,0.4); border-radius: 10px; padding: 12px 14px;';
+        section.innerHTML = `
+            <label for="chkIsCommercialOrder" style="display: flex; align-items: center; gap: 10px; cursor: pointer; user-select: none; margin: 0;">
+                <input type="checkbox" id="chkIsCommercialOrder" onchange="toggleCheckoutGstFields(this.checked)" style="width: 17px; height: 17px; accent-color: #c5a059; cursor: pointer;">
+                <span style="font-size: 0.86rem; font-weight: 600; color: #dfbd7c;">
+                    <i class="fa-solid fa-building-columns" style="margin-right: 5px; color: #c5a059;"></i> Commercial / Business Order (Add Customer GSTIN for Input Tax Credit)
+                </span>
+            </label>
+            <div id="chkCommercialGstWrap" style="display: none; margin-top: 12px; padding-top: 12px; border-top: 1px solid rgba(197,160,89,0.22);">
+                <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-bottom: 10px;">
+                    <div>
+                        <label for="chkCustGstin" style="display: block; font-size: 0.78rem; margin-bottom: 4px; color: rgba(251,248,245,0.85); font-weight: 500;">Customer 15-Digit GSTIN *</label>
+                        <input type="text" id="chkCustGstin" maxlength="15" placeholder="" oninput="handleCustGstinInput(this)" style="width: 100%; box-sizing: border-box; padding: 9px 12px; background: rgba(0,0,0,0.35); border: 1px solid rgba(197,160,89,0.4); border-radius: 7px; color: #fff; font-size: 0.86rem; text-transform: uppercase; font-family: monospace; letter-spacing: 0.5px;">
+                    </div>
+                    <div>
+                        <label for="chkCompanyName" style="display: block; font-size: 0.78rem; margin-bottom: 4px; color: rgba(251,248,245,0.85); font-weight: 500;">Business / Trade Name *</label>
+                        <input type="text" id="chkCompanyName" placeholder="" style="width: 100%; box-sizing: border-box; padding: 9px 12px; background: rgba(0,0,0,0.35); border: 1px solid rgba(197,160,89,0.4); border-radius: 7px; color: #fff; font-size: 0.86rem;">
+                    </div>
+                </div>
+                <div>
+                    <label for="chkBillingAddress" style="display: block; font-size: 0.78rem; margin-bottom: 4px; color: rgba(251,248,245,0.8); font-weight: 500;">Registered GST Billing Address (Optional — leave blank if same as shipping)</label>
+                    <input type="text" id="chkBillingAddress" placeholder="" style="width: 100%; box-sizing: border-box; padding: 9px 12px; background: rgba(0,0,0,0.35); border: 1px solid rgba(197,160,89,0.3); border-radius: 7px; color: #fff; font-size: 0.84rem;">
+                </div>
+                <div id="chkGstinLiveHint" style="font-size: 0.74rem; color: rgba(251,248,245,0.65); margin-top: 6px;">
+                    <i class="fa-solid fa-circle-info" style="color: #c5a059;"></i> Your GSTIN &amp; Business Name will be printed on the HSN 711319 Tax Invoice for B2B GSTR-1 / ITC filing.
+                </div>
+            </div>
+        `;
+        const payWrap = document.getElementById('lblPayRazorpay') ? document.getElementById('lblPayRazorpay').parentElement : document.getElementById('btnSubmitOrder');
+        if (payWrap && payWrap.parentNode === form) {
+            form.insertBefore(section, payWrap);
+        } else {
+            form.appendChild(section);
+        }
+    }
+
+    // Also ensure successCustGstinRow exists in checkoutSuccessView
+    const invRow = document.getElementById('successInvoiceNum') ? document.getElementById('successInvoiceNum').parentElement : null;
+    if (invRow && !document.getElementById('successCustGstinRow')) {
+        const gstRow = document.createElement('div');
+        gstRow.id = 'successCustGstinRow';
+        gstRow.style.cssText = 'display: none; justify-content: space-between; margin-bottom: 8px;';
+        gstRow.innerHTML = `
+            <span style="color: rgba(251,248,245,0.7); font-size: 0.88rem;">Customer GSTIN (B2B)</span>
+            <strong style="font-family: monospace; font-size: 0.9rem; color: #dfbd7c;" id="successCustGstin">—</strong>
+        `;
+        invRow.insertAdjacentElement('afterend', gstRow);
+    }
+
+    // Restore saved B2B GST details if available
+    try {
+        const savedGstRaw = localStorage.getItem('sorevaSavedB2bGst');
+        if (savedGstRaw) {
+            const saved = JSON.parse(savedGstRaw);
+            const gstInp = document.getElementById('chkCustGstin');
+            const compInp = document.getElementById('chkCompanyName');
+            const billInp = document.getElementById('chkBillingAddress');
+            if (gstInp && !gstInp.value && saved.customerGstin) gstInp.value = saved.customerGstin;
+            if (compInp && !compInp.value && saved.companyName) compInp.value = saved.companyName;
+            if (billInp && !billInp.value && saved.billingAddress) billInp.value = saved.billingAddress;
+        }
+    } catch (e) {}
+}
+window.ensureCommercialGstFieldsInCheckoutForm = ensureCommercialGstFieldsInCheckoutForm;
+
 function openCheckoutModal() {
     ensureCheckoutModalInDOM();
+    ensureCommercialGstFieldsInCheckoutForm();
     const backdrop = document.getElementById('checkoutModalBackdrop');
     const formView = document.getElementById('checkoutFormView');
     const successView = document.getElementById('checkoutSuccessView');
@@ -3963,6 +4694,8 @@ function finalizeSuccessfulOrder(res, name, finalAmount, paymentId = null) {
     const orderNumEl = document.getElementById('successOrderNum');
     const invNumEl = document.getElementById('successInvoiceNum');
     const invBtnEl = document.getElementById('successInvoiceBtn');
+    const waBtnEl = document.getElementById('successWhatsappBtn');
+    const waNoteEl = document.getElementById('successWaStatusNote');
     const totalAmtEl = document.getElementById('successTotalAmt');
     const payMethodEl = document.getElementById('successPaymentMethod');
     const payIdRow = document.getElementById('successPaymentIdRow');
@@ -3972,10 +4705,46 @@ function finalizeSuccessfulOrder(res, name, finalAmount, paymentId = null) {
     if (orderNumEl) orderNumEl.textContent = res.orderNumber || 'SRV-2026-1085';
 
     const invNum = res.invoiceNumber || ('INV-' + (res.orderNumber || '').replace('SRV-', ''));
+    const invUrlPath = res.invoiceUrl || `/api/orders/invoice?id=${res.orderId || ''}`;
     if (invNumEl) invNumEl.textContent = invNum;
     if (invBtnEl) {
-        invBtnEl.href = res.invoiceUrl || `/api/orders/invoice?id=${res.orderId || ''}`;
+        invBtnEl.href = invUrlPath;
     }
+
+    const custGstinRow = document.getElementById('successCustGstinRow');
+    const custGstinEl = document.getElementById('successCustGstin');
+    const finalGstin = (res.customerGstin || (document.getElementById('chkIsCommercialOrder')?.checked ? document.getElementById('chkCustGstin')?.value : '') || '').trim().toUpperCase();
+    if (custGstinRow && custGstinEl) {
+        if (finalGstin) {
+            custGstinRow.style.display = 'flex';
+            custGstinEl.textContent = finalGstin;
+        } else {
+            custGstinRow.style.display = 'none';
+        }
+    }
+
+    const custPhoneRaw = (res.customerPhone || document.getElementById('chkPhone')?.value || '').trim();
+    const digitsOnly = custPhoneRaw.replace(/\D/g, '').replace(/^0+/, '');
+    const cleanPhone = digitsOnly.length === 10 ? ('91' + digitsOnly) : (digitsOnly || '919741118940');
+    const fallbackWaMsg = `✨ *SORÈVA ATELIER — ORDER CONFIRMED*\n\nDear *${name}*,\n\nThank you for shopping with Sorèva! Your order has been confirmed.\n\n*Order Number:* ${res.orderNumber || ''}\n*Tax Invoice:* ${invNum}\n*Items:* ${res.itemsSummary || 'Sorèva Luxury Jewellery'}\n*Total Charged:* ${formatPrice(finalAmount)}\n\n📄 *Tax Invoice:* ${window.location.origin}${invUrlPath}\n\nWarm regards,\n*Sorèva Concierge*`;
+    const waHref = res.whatsappUrl || `https://api.whatsapp.com/send?phone=${cleanPhone}&text=${encodeURIComponent(fallbackWaMsg)}`;
+
+    if (waBtnEl) {
+        waBtnEl.href = waHref;
+        waBtnEl.style.display = (res.whatsappEnabled === false) ? 'none' : 'inline-flex';
+    }
+    if (waNoteEl) {
+        waNoteEl.style.display = (res.whatsappEnabled === false) ? 'none' : 'block';
+        if (custPhoneRaw) {
+            waNoteEl.innerHTML = `<i class="fa-brands fa-whatsapp"></i> WhatsApp Order Confirmation dispatched to <strong>${escapeHtml(custPhoneRaw)}</strong>.`;
+        }
+    }
+
+    try {
+        const custEmail = res.customerEmail || document.getElementById('chkEmail')?.value?.trim() || (currentUser && currentUser.email) || '';
+        if (custEmail) localStorage.setItem('sorevaLastOrderEmail', custEmail);
+        if (res.orderNumber) localStorage.setItem('sorevaLastOrderNumber', res.orderNumber);
+    } catch (e) {}
 
     if (totalAmtEl) totalAmtEl.textContent = formatPrice(finalAmount);
 
@@ -3984,20 +4753,22 @@ function finalizeSuccessfulOrder(res, name, finalAmount, paymentId = null) {
         if (payIdRow) payIdRow.style.display = 'flex';
         if (payIdEl) payIdEl.textContent = paymentId;
     } else {
-        if (payMethodEl) payMethodEl.textContent = 'Cash on Delivery (Insured)';
+        if (payMethodEl) payMethodEl.textContent = 'Cash on Delivery';
         if (payIdRow) payIdRow.style.display = 'none';
     }
 
     document.getElementById('checkoutFormView').style.display = 'none';
     document.getElementById('checkoutSuccessView').style.display = 'block';
 
-    showToast(`Order ${res.orderNumber} confirmed!`);
+    showToast(`Order ${res.orderNumber} confirmed! WhatsApp & Invoice ready.`);
 }
 
 // Indian Postal PIN Code Auto-Lookup & Checkout Validation
 let pincodeLookupTimer = null;
 async function handlePincodeLookup(pincode) {
     if (!pincode) return;
+    const countryEl = document.getElementById('chkCustCountry');
+    if (countryEl && countryEl.value && countryEl.value !== 'India') return;
     const cleanPin = String(pincode).replace(/\D/g, '');
     if (cleanPin.length === 6) {
         clearTimeout(pincodeLookupTimer);
@@ -4089,6 +4860,31 @@ async function handlePlaceOrder(e) {
     if (!state) {
         showCheckoutError('chkCustState', "Please enter your state / province.");
         return;
+    }
+
+    const isCommercialOrder = Boolean(document.getElementById('chkIsCommercialOrder') && document.getElementById('chkIsCommercialOrder').checked);
+    const rawCustGstin = (document.getElementById('chkCustGstin') ? document.getElementById('chkCustGstin').value.trim().toUpperCase() : '');
+    const companyName = isCommercialOrder && document.getElementById('chkCompanyName') ? document.getElementById('chkCompanyName').value.trim() : '';
+    const billingAddress = isCommercialOrder && document.getElementById('chkBillingAddress') ? document.getElementById('chkBillingAddress').value.trim() : '';
+    const customerGstin = isCommercialOrder ? rawCustGstin : '';
+
+    if (isCommercialOrder) {
+        const gstRegex = /^[0-9]{2}[A-Z]{5}[0-9]{4}[A-Z]{1}[1-9A-Z]{1}Z[0-9A-Z]{1}$/;
+        if (!customerGstin || !gstRegex.test(customerGstin)) {
+            showCheckoutError('chkCustGstin', "Please enter a valid 15-character Indian GSTIN (e.g. 27AAECS1234F1Z5) for Commercial Order.");
+            return;
+        }
+        if (!companyName) {
+            showCheckoutError('chkCompanyName', "Please enter your Registered Business / Company Name for the GST Invoice.");
+            return;
+        }
+        try {
+            localStorage.setItem('sorevaSavedB2bGst', JSON.stringify({
+                customerGstin: customerGstin,
+                companyName: companyName,
+                billingAddress: billingAddress
+            }));
+        } catch (e) {}
     }
 
     if (!cart || cart.length === 0) {
@@ -4188,6 +4984,9 @@ async function handlePlaceOrder(e) {
                                     pincode: pincode,
                                     country: country,
                                     orderNotes: orderNotes,
+                                    customerGstin: customerGstin,
+                                    companyName: companyName,
+                                    billingAddress: billingAddress,
                                     subtotalAmount: subtotalINR,
                                     discountAmount: discountINR,
                                     gstAmount: gstAmountINR,
@@ -4261,8 +5060,13 @@ async function handlePlaceOrder(e) {
                         pincode: pincode,
                         country: country,
                         orderNotes: orderNotes,
+                        customerGstin: customerGstin,
+                        companyName: companyName,
+                        billingAddress: billingAddress,
                         subtotalAmount: subtotalINR,
                         discountAmount: discountINR,
+                        gstAmount: gstAmountINR,
+                        gstRate: gstConfig.rate,
                         couponCode: (appliedCoupon ? appliedCoupon.code : ''),
                         items: orderItems,
                         totalAmount: finalAmount
@@ -4306,8 +5110,13 @@ async function handlePlaceOrder(e) {
                 pincode: pincode,
                 country: country,
                 orderNotes: orderNotes,
+                customerGstin: customerGstin,
+                companyName: companyName,
+                billingAddress: billingAddress,
                 subtotalAmount: subtotalINR,
                 discountAmount: discountINR,
+                gstAmount: gstAmountINR,
+                gstRate: gstConfig.rate,
                 couponCode: (appliedCoupon ? appliedCoupon.code : ''),
                 paymentMethod: paymentMethod,
                 items: orderItems,
@@ -4429,8 +5238,95 @@ function escapeHtml(str) {
         .replace(/'/g, "&#039;");
 }
 
+function getResetPasswordFormHtml() {
+    return `
+                <!-- Reset Password via Email Form -->
+                <form id="resetPasswordForm" style="display: none;" onsubmit="handleConfirmPasswordReset(event)">
+                    <div class="auth-form-group">
+                        <label class="auth-form-label" for="resetEmailInput">Registered Email Address</label>
+                        <div class="auth-input-wrapper">
+                            <i class="fa-regular fa-envelope auth-input-icon"></i>
+                            <input type="email" id="resetEmailInput" class="auth-input" placeholder="" required autocomplete="email">
+                        </div>
+                    </div>
+
+                    <div id="resetStep1Actions">
+                        <button type="button" class="auth-submit-btn" id="btnSendResetCode" onclick="handleSendPasswordResetCode(event)">
+                            <span>Send Verification Code to Email</span>
+                            <i class="fa-regular fa-paper-plane"></i>
+                        </button>
+                    </div>
+
+                    <div id="resetStep2Wrap" style="display: none; margin-top: 14px; padding-top: 14px; border-top: 1px dashed rgba(197,160,89,0.35);">
+                        <div class="auth-form-group">
+                            <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 6px;">
+                                <label class="auth-form-label" for="resetCodeInput" style="margin-bottom: 0;">6-Digit Code Sent to Email</label>
+                                <a href="javascript:void(0)" onclick="handleSendPasswordResetCode(event, true)" style="font-size: 0.76rem; color: #b58d3d; font-weight: 600; text-decoration: underline;">Resend Code</a>
+                            </div>
+                            <div class="auth-input-wrapper">
+                                <i class="fa-solid fa-key auth-input-icon"></i>
+                                <input type="text" id="resetCodeInput" class="auth-input" placeholder="" maxlength="6" inputmode="numeric" style="letter-spacing: 4px; font-weight: 700; font-family: monospace;">
+                            </div>
+                        </div>
+                        <div class="auth-form-group">
+                            <label class="auth-form-label" for="resetNewPassword">New Password</label>
+                            <div class="auth-input-wrapper">
+                                <i class="fa-solid fa-lock auth-input-icon"></i>
+                                <input type="password" id="resetNewPassword" class="auth-input" placeholder="" minlength="6" autocomplete="new-password">
+                                <button type="button" class="auth-password-toggle" onclick="toggleAuthPasswordVisibility('resetNewPassword', this)">
+                                    <i class="fa-regular fa-eye"></i>
+                                </button>
+                            </div>
+                        </div>
+                        <div class="auth-form-group">
+                            <label class="auth-form-label" for="resetConfirmPassword">Confirm New Password</label>
+                            <div class="auth-input-wrapper">
+                                <i class="fa-solid fa-lock auth-input-icon"></i>
+                                <input type="password" id="resetConfirmPassword" class="auth-input" placeholder="" minlength="6" autocomplete="new-password">
+                                <button type="button" class="auth-password-toggle" onclick="toggleAuthPasswordVisibility('resetConfirmPassword', this)">
+                                    <i class="fa-regular fa-eye"></i>
+                                </button>
+                            </div>
+                        </div>
+                        <button type="submit" class="auth-submit-btn" id="btnConfirmResetPassword">
+                            <span>Reset Password &amp; Sign In</span>
+                            <i class="fa-solid fa-check"></i>
+                        </button>
+                    </div>
+
+                    <div class="auth-footer-notes" style="margin-top: 14px;">
+                        <span>Remembered your password? </span>
+                        <a href="javascript:void(0)" onclick="switchAuthTab('signin')">Back to Sign In</a>
+                    </div>
+                </form>
+    `;
+}
+
 function ensureAuthModalInDOM() {
-    if (document.getElementById('authModalBackdrop')) return;
+    const existingBackdrop = document.getElementById('authModalBackdrop');
+    if (existingBackdrop) {
+        // Ensure Forgot Password link and resetPasswordForm exist in static HTML modals
+        const loginPwdLabel = existingBackdrop.querySelector('label[for="loginPassword"]');
+        if (loginPwdLabel && !existingBackdrop.querySelector('#forgotPasswordLink')) {
+            const row = document.createElement('div');
+            row.style.cssText = 'display: flex; justify-content: space-between; align-items: center; margin-bottom: 6px;';
+            loginPwdLabel.style.marginBottom = '0';
+            loginPwdLabel.parentNode.insertBefore(row, loginPwdLabel);
+            row.appendChild(loginPwdLabel);
+            const forgotLink = document.createElement('a');
+            forgotLink.id = 'forgotPasswordLink';
+            forgotLink.href = 'javascript:void(0)';
+            forgotLink.setAttribute('onclick', "switchAuthTab('reset')");
+            forgotLink.style.cssText = 'font-size: 0.78rem; color: #b58d3d; font-weight: 600; text-decoration: underline;';
+            forgotLink.textContent = 'Forgot Password?';
+            row.appendChild(forgotLink);
+        }
+        const formBody = existingBackdrop.querySelector('.auth-form-body');
+        if (formBody && !document.getElementById('resetPasswordForm')) {
+            formBody.insertAdjacentHTML('beforeend', getResetPasswordFormHtml());
+        }
+        return;
+    }
     const modalEl = document.createElement('div');
     modalEl.className = 'modal-backdrop';
     modalEl.id = 'authModalBackdrop';
@@ -4462,14 +5358,17 @@ function ensureAuthModalInDOM() {
                         <label class="auth-form-label" for="loginEmail">Email Address</label>
                         <div class="auth-input-wrapper">
                             <i class="fa-regular fa-envelope auth-input-icon"></i>
-                            <input type="email" id="loginEmail" class="auth-input" placeholder="e.g. client@soreva.in" required autocomplete="email">
+                            <input type="email" id="loginEmail" class="auth-input" placeholder="" required autocomplete="email">
                         </div>
                     </div>
                     <div class="auth-form-group">
-                        <label class="auth-form-label" for="loginPassword">Password</label>
+                        <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 6px;">
+                            <label class="auth-form-label" for="loginPassword" style="margin-bottom: 0;">Password</label>
+                            <a id="forgotPasswordLink" href="javascript:void(0)" onclick="switchAuthTab('reset')" style="font-size: 0.78rem; color: #b58d3d; font-weight: 600; text-decoration: underline;">Forgot Password?</a>
+                        </div>
                         <div class="auth-input-wrapper">
                             <i class="fa-solid fa-lock auth-input-icon"></i>
-                            <input type="password" id="loginPassword" class="auth-input" placeholder="Enter your account password" required autocomplete="current-password">
+                            <input type="password" id="loginPassword" class="auth-input" placeholder="" required autocomplete="current-password">
                             <button type="button" class="auth-password-toggle" onclick="toggleAuthPasswordVisibility('loginPassword', this)">
                                 <i class="fa-regular fa-eye"></i>
                             </button>
@@ -4482,6 +5381,8 @@ function ensureAuthModalInDOM() {
                     <div class="auth-footer-notes">
                         <span>New to the Maison? </span>
                         <a href="javascript:void(0)" onclick="switchAuthTab('register')">Create an Account</a>
+                        <span style="margin: 0 6px;">&bull;</span>
+                        <a href="javascript:void(0)" onclick="switchAuthTab('reset')">Reset Password</a>
                     </div>
                 </form>
 
@@ -4491,28 +5392,28 @@ function ensureAuthModalInDOM() {
                         <label class="auth-form-label" for="regName">Full Name</label>
                         <div class="auth-input-wrapper">
                             <i class="fa-regular fa-user auth-input-icon"></i>
-                            <input type="text" id="regName" class="auth-input" placeholder="e.g. Sonal Belchada" required autocomplete="name">
+                            <input type="text" id="regName" class="auth-input" placeholder="" required autocomplete="name">
                         </div>
                     </div>
                     <div class="auth-form-group">
                         <label class="auth-form-label" for="regEmail">Email Address</label>
                         <div class="auth-input-wrapper">
                             <i class="fa-regular fa-envelope auth-input-icon"></i>
-                            <input type="email" id="regEmail" class="auth-input" placeholder="e.g. sonal@soreva.in" required autocomplete="email">
+                            <input type="email" id="regEmail" class="auth-input" placeholder="" required autocomplete="email">
                         </div>
                     </div>
                     <div class="auth-form-group">
                         <label class="auth-form-label" for="regPhone">Mobile Number (For Concierge Updates)</label>
                         <div class="auth-input-wrapper">
                             <i class="fa-solid fa-phone auth-input-icon"></i>
-                            <input type="tel" id="regPhone" class="auth-input" placeholder="+91 98765 43210" autocomplete="tel">
+                            <input type="tel" id="regPhone" class="auth-input" placeholder="" autocomplete="tel">
                         </div>
                     </div>
                     <div class="auth-form-group">
                         <label class="auth-form-label" for="regPassword">Create Password</label>
                         <div class="auth-input-wrapper">
                             <i class="fa-solid fa-lock auth-input-icon"></i>
-                            <input type="password" id="regPassword" class="auth-input" placeholder="Minimum 6 characters" minlength="6" required autocomplete="new-password">
+                            <input type="password" id="regPassword" class="auth-input" placeholder="" minlength="6" required autocomplete="new-password">
                             <button type="button" class="auth-password-toggle" onclick="toggleAuthPasswordVisibility('regPassword', this)">
                                 <i class="fa-regular fa-eye"></i>
                             </button>
@@ -4527,6 +5428,7 @@ function ensureAuthModalInDOM() {
                         <a href="javascript:void(0)" onclick="switchAuthTab('signin')">Sign In</a>
                     </div>
                 </form>
+                ${getResetPasswordFormHtml()}
             </div>
         </div>
     `;
@@ -4542,6 +5444,13 @@ function openAuthModal(tab = 'signin') {
     if (typeof closeFestivePopup === 'function') closeFestivePopup();
     if (typeof closeWelcomeDiscountModal === 'function') closeWelcomeDiscountModal();
     ensureAuthModalInDOM();
+    ['regName', 'regEmail', 'regPhone', 'regPassword', 'loginEmail', 'loginPassword', 'resetEmailInput', 'resetCodeInput', 'resetNewPassword', 'resetConfirmPassword'].forEach(id => {
+        const el = document.getElementById(id);
+        if (el) {
+            el.placeholder = '';
+            el.value = '';
+        }
+    });
     switchAuthTab(tab);
     const backdrop = document.getElementById('authModalBackdrop');
     if (backdrop) {
@@ -4576,8 +5485,10 @@ window.toggleAuthPasswordVisibility = toggleAuthPasswordVisibility;
 window.openCartDrawerFromAccount = openCartDrawerFromAccount;
 
 function switchAuthTab(tab) {
+    ensureAuthModalInDOM();
     const signInForm = document.getElementById('signInForm');
     const regForm = document.getElementById('registerForm');
+    const resetForm = document.getElementById('resetPasswordForm');
     const tabSignIn = document.getElementById('tabBtnSignIn');
     const tabReg = document.getElementById('tabBtnRegister');
     const title = document.getElementById('authModalTitle');
@@ -4592,19 +5503,171 @@ function switchAuthTab(tab) {
     if (tab === 'register') {
         if (signInForm) signInForm.style.display = 'none';
         if (regForm) regForm.style.display = 'block';
+        if (resetForm) resetForm.style.display = 'none';
         if (tabSignIn) tabSignIn.classList.remove('active');
         if (tabReg) tabReg.classList.add('active');
         if (title) title.textContent = 'Create Maison Account';
         if (sub) sub.textContent = 'Register to retain your bespoke jewellery cart and exclusive privileges.';
+    } else if (tab === 'reset') {
+        if (signInForm) signInForm.style.display = 'none';
+        if (regForm) regForm.style.display = 'none';
+        if (resetForm) resetForm.style.display = 'block';
+        if (tabSignIn) tabSignIn.classList.remove('active');
+        if (tabReg) tabReg.classList.remove('active');
+        if (title) title.textContent = 'Reset Your Password';
+        if (sub) sub.textContent = 'Enter your registered email ID to receive a 6-digit password reset code.';
+        const loginEmailVal = (document.getElementById('loginEmail')?.value || '').trim();
+        const resetEmailInp = document.getElementById('resetEmailInput');
+        if (resetEmailInp && loginEmailVal && !resetEmailInp.value) {
+            resetEmailInp.value = loginEmailVal;
+        }
+        const step1 = document.getElementById('resetStep1Actions');
+        const step2 = document.getElementById('resetStep2Wrap');
+        if (step1) step1.style.display = 'block';
+        if (step2) step2.style.display = 'none';
     } else {
         if (signInForm) signInForm.style.display = 'block';
         if (regForm) regForm.style.display = 'none';
+        if (resetForm) resetForm.style.display = 'none';
         if (tabSignIn) tabSignIn.classList.add('active');
         if (tabReg) tabReg.classList.remove('active');
         if (title) title.textContent = 'Welcome Back';
         if (sub) sub.textContent = 'Sign in to access your bespoke cart and saved orders.';
     }
 }
+
+window.handleSendPasswordResetCode = async function(e, isResend = false) {
+    if (e && typeof e.preventDefault === 'function') e.preventDefault();
+    const email = (document.getElementById('resetEmailInput')?.value || '').trim();
+    if (!email || !email.includes('@')) {
+        showAuthAlert('Please enter your registered email address.', 'error');
+        return;
+    }
+
+    const btn = document.getElementById('btnSendResetCode');
+    const origHtml = btn ? btn.innerHTML : '';
+    if (btn && !isResend) {
+        btn.disabled = true;
+        btn.innerHTML = '<i class="fa-solid fa-spinner fa-spin"></i> <span>Sending Code to Email...</span>';
+    }
+
+    try {
+        const resp = await fetch('/api/auth/forgot-password', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ email })
+        });
+        const data = await resp.json();
+        if (resp.ok && data.success) {
+            showAuthAlert(data.message || `Verification code sent to ${email}.`, 'success');
+            const step1 = document.getElementById('resetStep1Actions');
+            const step2 = document.getElementById('resetStep2Wrap');
+            if (step1) step1.style.display = 'none';
+            if (step2) step2.style.display = 'block';
+            const codeInp = document.getElementById('resetCodeInput');
+            if (codeInp) setTimeout(() => codeInp.focus(), 80);
+        } else {
+            showAuthAlert(data.error || 'Could not send reset code. Please verify your email address.', 'error');
+        }
+    } catch (err) {
+        showAuthAlert('Network error while sending reset code. Please try again.', 'error');
+    } finally {
+        if (btn && !isResend) {
+            btn.disabled = false;
+            btn.innerHTML = origHtml;
+        }
+    }
+};
+
+window.handleConfirmPasswordReset = async function(e) {
+    if (e && typeof e.preventDefault === 'function') e.preventDefault();
+    const email = (document.getElementById('resetEmailInput')?.value || '').trim();
+    const code = (document.getElementById('resetCodeInput')?.value || '').trim();
+    const newPassword = (document.getElementById('resetNewPassword')?.value || '').trim();
+    const confirmPassword = (document.getElementById('resetConfirmPassword')?.value || '').trim();
+
+    if (!email || !email.includes('@')) {
+        showAuthAlert('Please enter your registered email address.', 'error');
+        return;
+    }
+    if (!code || code.length < 4) {
+        showAuthAlert('Please enter the 6-digit verification code sent to your email.', 'error');
+        return;
+    }
+    if (!newPassword || newPassword.length < 6) {
+        showAuthAlert('New password must be at least 6 characters long.', 'error');
+        return;
+    }
+    if (newPassword !== confirmPassword) {
+        showAuthAlert('New password and confirm password do not match.', 'error');
+        return;
+    }
+
+    const btn = document.getElementById('btnConfirmResetPassword');
+    const origHtml = btn ? btn.innerHTML : '';
+    if (btn) {
+        btn.disabled = true;
+        btn.innerHTML = '<i class="fa-solid fa-spinner fa-spin"></i> <span>Updating Password...</span>';
+    }
+
+    try {
+        const resp = await fetch('/api/auth/reset-password', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ email, code, newPassword, guestCart: cart })
+        });
+        const data = await resp.json();
+        if (resp.ok && data.success) {
+            authToken = data.token;
+            currentUser = data.user;
+            localStorage.setItem('soreva_auth_token', authToken);
+            localStorage.setItem('soreva_user', JSON.stringify(currentUser));
+            if (data.cart) {
+                cart = data.cart;
+                localStorage.setItem('sorevaCart', JSON.stringify(cart));
+            }
+            closeAuthModal();
+            updateUserUI();
+            updateCartUI();
+            broadcastCrossTab('USER_LOGGED_IN', { user: currentUser, token: authToken, cart: cart });
+            showToast(data.message || 'Password reset successfully! You are now signed in.');
+        } else {
+            showAuthAlert(data.error || 'Failed to reset password. Please check your verification code.', 'error');
+        }
+    } catch (err) {
+        showAuthAlert('Network error while resetting password. Please try again.', 'error');
+    } finally {
+        if (btn) {
+            btn.disabled = false;
+            btn.innerHTML = origHtml;
+        }
+    }
+};
+
+// Auto-open Reset Password modal if customer clicked email link (?reset_email=...&reset_code=...)
+document.addEventListener('DOMContentLoaded', () => {
+    try {
+        const params = new URLSearchParams(window.location.search);
+        const rEmail = params.get('reset_email');
+        const rCode = params.get('reset_code');
+        if (rEmail) {
+            setTimeout(() => {
+                openAuthModal('reset');
+                const emInp = document.getElementById('resetEmailInput');
+                if (emInp) emInp.value = rEmail;
+                if (rCode) {
+                    const step1 = document.getElementById('resetStep1Actions');
+                    const step2 = document.getElementById('resetStep2Wrap');
+                    if (step1) step1.style.display = 'none';
+                    if (step2) step2.style.display = 'block';
+                    const codeInp = document.getElementById('resetCodeInput');
+                    if (codeInp) codeInp.value = rCode;
+                    showAuthAlert('Email verified! Enter your new password below.', 'success');
+                }
+            }, 350);
+        }
+    } catch (e) {}
+});
 
 function toggleAuthPasswordVisibility(inputId, btn) {
     const inp = document.getElementById(inputId);
@@ -5436,6 +6499,12 @@ function initHeaderAuth() {
                     </div>
                     <ul class="user-dropdown-items">
                         <li>
+                            <button type="button" class="user-dropdown-link" onclick="if (typeof closeUserDropdown === 'function') closeUserDropdown(); openCustomerOrdersModal();">
+                                <i class="fa-solid fa-file-invoice-dollar" style="color: #c5a059;"></i>
+                                <span>My Orders &amp; Tax Invoices</span>
+                            </button>
+                        </li>
+                        <li>
                             <button type="button" class="user-dropdown-link" onclick="openCartDrawerFromAccount()">
                                 <i class="fa-solid fa-cart-shopping"></i>
                                 <span>Shopping Cart (<strong class="cart-count-badge">0</strong>)</span>
@@ -5462,6 +6531,20 @@ function initHeaderAuth() {
     const authBtn = document.getElementById('headerAuthBtn');
     const dropdown = document.getElementById('userDropdownMenu');
 
+    if (dropdown) {
+        const itemsList = dropdown.querySelector('.user-dropdown-items');
+        if (itemsList && !itemsList.innerHTML.includes('openCustomerOrdersModal')) {
+            const li = document.createElement('li');
+            li.innerHTML = `
+                <button type="button" class="user-dropdown-link" onclick="closeUserDropdown(); openCustomerOrdersModal();">
+                    <i class="fa-solid fa-file-invoice-dollar" style="color: #c5a059;"></i>
+                    <span>My Orders &amp; Tax Invoices</span>
+                </button>
+            `;
+            itemsList.insertBefore(li, itemsList.firstChild);
+        }
+    }
+
     if (authBtn) {
         authBtn.onclick = (e) => {
             handleHeaderAuthClick(e);
@@ -5480,6 +6563,11 @@ function initHeaderAuth() {
 
     updateUserUI();
 }
+
+window.closeUserDropdown = function() {
+    const dropdown = document.getElementById('userDropdownMenu');
+    if (dropdown) dropdown.classList.remove('active');
+};
 
 function updateUserUI() {
     const authBtn = document.getElementById('headerAuthBtn');
@@ -5528,6 +6616,743 @@ function updateUserUI() {
     }
     updateCartAuthBanner();
 }
+
+function ensureCustomerOrdersModalInDOM() {
+    if (document.getElementById('customerOrdersModalBackdrop')) return;
+    const modal = document.createElement('div');
+    modal.id = 'customerOrdersModalBackdrop';
+    modal.className = 'modal-backdrop';
+    modal.style.cssText = 'display: none; opacity: 0; visibility: hidden; position: fixed; inset: 0; background: rgba(0,0,0,0.82); backdrop-filter: blur(8px); z-index: 999999; align-items: center; justify-content: center; padding: 16px;';
+    modal.onclick = (e) => { if (e.target === modal) closeCustomerOrdersModal(); };
+    modal.innerHTML = `
+        <div style="background: #171312; color: #fbf8f5; border: 1px solid rgba(197,160,89,0.45); border-radius: 14px; width: 100%; max-width: 760px; max-height: 88vh; display: flex; flex-direction: column; box-shadow: 0 24px 60px rgba(0,0,0,0.75); overflow: hidden;">
+            <div style="padding: 18px 24px; border-bottom: 1px solid rgba(197,160,89,0.25); display: flex; justify-content: space-between; align-items: center; background: #120e0d;">
+                <div>
+                    <h3 style="margin: 0; font-family: 'Playfair Display', Georgia, serif; font-size: 1.35rem; color: #dfbd7c; display: flex; align-items: center; gap: 10px;">
+                        <i class="fa-solid fa-file-invoice-dollar"></i> My Orders &amp; Retained Tax Invoices
+                    </h3>
+                    <div style="font-size: 0.78rem; color: rgba(251,248,245,0.65); margin-top: 2px;">View your order history, itemized details, and official GST Tax Invoices (GST No: 29AFZFS8289K1ZF &bull; HSN 7113)</div>
+                </div>
+                <button type="button" onclick="closeCustomerOrdersModal()" style="background: none; border: none; color: rgba(251,248,245,0.7); font-size: 1.3rem; cursor: pointer; padding: 4px 8px;">
+                    <i class="fa-solid fa-xmark"></i>
+                </button>
+            </div>
+            <div style="padding: 16px 24px; background: rgba(197,160,89,0.06); border-bottom: 1px solid rgba(197,160,89,0.18);">
+                <form onsubmit="event.preventDefault(); lookupCustomerOrders();" style="display: flex; gap: 10px; flex-wrap: wrap;">
+                    <input type="text" id="custOrderLookupEmail" placeholder="Enter your Order Email or Mobile (e.g. name@example.com)" style="flex: 1; min-width: 210px; padding: 10px 14px; border-radius: 8px; border: 1px solid rgba(197,160,89,0.35); background: rgba(0,0,0,0.45); color: #fff; font-size: 0.88rem;">
+                    <input type="text" id="custOrderLookupNumber" placeholder="Or Order / Invoice # (SRV-2026-...)" style="width: 210px; padding: 10px 14px; border-radius: 8px; border: 1px solid rgba(197,160,89,0.35); background: rgba(0,0,0,0.45); color: #fff; font-size: 0.88rem; font-family: monospace;">
+                    <button type="submit" style="padding: 10px 20px; border-radius: 8px; border: none; background: linear-gradient(135deg, #c5a059, #a37c35); color: #141110; font-weight: 700; font-size: 0.86rem; cursor: pointer; display: inline-flex; align-items: center; gap: 6px;">
+                        <i class="fa-solid fa-magnifying-glass"></i> Find Orders
+                    </button>
+                </form>
+            </div>
+            <div id="customerOrdersDossierBody" style="padding: 20px 24px; overflow-y: auto; flex: 1; min-height: 0; display: block;">
+                <div style="text-align: center; padding: 30px 10px; color: rgba(251,248,245,0.6);">Loading your orders and retained tax invoices...</div>
+            </div>
+        </div>
+    `;
+    document.body.appendChild(modal);
+}
+
+window.openCustomerOrdersModal = function() {
+    if (typeof closeUserDropdown === 'function') closeUserDropdown();
+    ensureCustomerOrdersModalInDOM();
+    const modal = document.getElementById('customerOrdersModalBackdrop');
+    if (modal) {
+        modal.style.display = 'flex';
+        modal.style.opacity = '1';
+        modal.style.visibility = 'visible';
+        modal.classList.add('active');
+    }
+
+    const emailInput = document.getElementById('custOrderLookupEmail');
+    const numInput = document.getElementById('custOrderLookupNumber');
+    const defaultEmail = (currentUser && currentUser.email) || localStorage.getItem('sorevaLastOrderEmail') || '';
+    const defaultNum = localStorage.getItem('sorevaLastOrderNumber') || '';
+
+    if (emailInput && !emailInput.value && defaultEmail) emailInput.value = defaultEmail;
+    if (numInput && !numInput.value && !defaultEmail && defaultNum) numInput.value = defaultNum;
+
+    lookupCustomerOrders();
+};
+
+window.closeCustomerOrdersModal = function() {
+    const modal = document.getElementById('customerOrdersModalBackdrop');
+    if (modal) {
+        modal.classList.remove('active');
+        modal.style.opacity = '0';
+        modal.style.visibility = 'hidden';
+        modal.style.display = 'none';
+    }
+};
+
+window.lookupCustomerOrders = async function() {
+    const bodyEl = document.getElementById('customerOrdersDossierBody');
+    if (!bodyEl) return;
+
+    const emailVal = (document.getElementById('custOrderLookupEmail')?.value || (currentUser && currentUser.email) || '').trim();
+    const numVal = (document.getElementById('custOrderLookupNumber')?.value || '').trim();
+
+    if (!emailVal && !numVal) {
+        bodyEl.innerHTML = `
+            <div style="text-align: center; padding: 32px 16px; color: rgba(251,248,245,0.75);">
+                <i class="fa-solid fa-file-invoice-dollar" style="font-size: 2.2rem; color: #c5a059; margin-bottom: 12px; display: block;"></i>
+                <div style="font-size: 1rem; font-weight: 600; color: #fff; margin-bottom: 6px;">Access Your Order Details &amp; Tax Invoices</div>
+                <div style="font-size: 0.86rem; color: rgba(251,248,245,0.65);">Enter the email address used during checkout or your Order Number (e.g., <code style="color:#dfbd7c;">SRV-2026-1081</code>) above to view your retained Tax Invoices.</div>
+            </div>
+        `;
+        return;
+    }
+
+    bodyEl.innerHTML = `<div style="text-align: center; padding: 30px; color: #dfbd7c;"><i class="fa-solid fa-spinner fa-spin"></i> Retrieving your order details &amp; retained tax invoices...</div>`;
+
+    try {
+        const params = new URLSearchParams();
+        if (emailVal) params.set('email', emailVal);
+        if (numVal) params.set('orderNumber', numVal);
+
+        const headers = {};
+        if (authToken) headers['Authorization'] = `Bearer ${authToken}`;
+
+        const resp = await fetch(`/api/customer/orders?${params.toString()}`, { headers });
+        const data = await resp.json();
+        const orders = data.orders || [];
+
+        if (orders.length === 0) {
+            bodyEl.innerHTML = `
+                <div style="text-align: center; padding: 32px 16px; color: rgba(251,248,245,0.7);">
+                    <i class="fa-regular fa-folder-open" style="font-size: 2rem; color: #c5a059; margin-bottom: 10px; display: block;"></i>
+                    No orders found matching <strong>${escapeHtml(emailVal || numVal)}</strong>.
+                </div>
+            `;
+            return;
+        }
+
+        if (emailVal) {
+            try { localStorage.setItem('sorevaLastOrderEmail', emailVal); } catch (e) {}
+        }
+
+        bodyEl.innerHTML = orders.map(o => {
+            const invNum = o.invoiceNumber || ('INV-' + (o.orderNumber || '').replace('SRV-', ''));
+            const invStatus = o.invoiceStatus || 'Issued';
+            const totalAmt = Number(o.totalAmount || 0);
+            const taxableAmt = Number((totalAmt / 1.03).toFixed(2));
+            const totalGstAmt = Number((totalAmt - taxableAmt).toFixed(2));
+            const cgstAmt = Number((totalGstAmt / 2).toFixed(2));
+            const sgstAmt = Number((totalGstAmt - cgstAmt).toFixed(2));
+            const itemsList = Array.isArray(o.items) && o.items.length > 0
+                ? o.items.map(it => `<div style="display:flex; justify-content:space-between; font-size:0.84rem; padding:4px 0; border-bottom:1px dashed rgba(255,255,255,0.08);"><span>${escapeHtml(String(it.qty || 1))}x ${escapeHtml(it.name || it.productName || 'Jewellery Piece')} <small style="color:#c5a059;">(${escapeHtml(it.finish || '24K Gold')})</small></span><strong>₹${Number((it.price || 0) * (it.qty || 1)).toLocaleString('en-IN')}</strong></div>`).join('')
+                : `<div style="font-size:0.84rem; color:rgba(251,248,245,0.85);">${escapeHtml(o.itemsSummary || 'Luxury Jewellery Order')}</div>`;
+
+            const fullAddr = [o.shippingAddress, o.addressLine2, o.city, o.state, o.pincode ? `PIN: ${o.pincode}` : ''].filter(Boolean).join(', ');
+
+            return `
+                <div style="background: rgba(255,255,255,0.03); border: 1px solid rgba(197,160,89,0.35); border-radius: 12px; padding: 16px 18px; margin-bottom: 16px;">
+                    <div style="display: flex; justify-content: space-between; align-items: flex-start; flex-wrap: wrap; gap: 10px; padding-bottom: 12px; border-bottom: 1px solid rgba(255,255,255,0.08);">
+                        <div>
+                            <div style="display: flex; align-items: center; gap: 10px; flex-wrap: wrap;">
+                                <span style="font-family: monospace; font-size: 1.05rem; font-weight: 700; color: #dfbd7c;">${escapeHtml(o.orderNumber)}</span>
+                                <span style="font-size: 0.75rem; background: rgba(129,199,132,0.15); color: #81c784; border: 1px solid rgba(129,199,132,0.35); padding: 2px 8px; border-radius: 4px; font-weight: 600;">${escapeHtml(o.status || 'Processing')}</span>
+                                <span style="font-family: monospace; font-size: 0.8rem; background: rgba(197,160,89,0.15); color: #f5f2eb; border: 1px solid rgba(197,160,89,0.35); padding: 2px 8px; border-radius: 4px;">
+                                    <i class="fa-solid fa-file-invoice-dollar" style="color:#c5a059;"></i> Invoice: ${escapeHtml(invNum)} (${escapeHtml(invStatus)})
+                                </span>
+                            </div>
+                            <div style="font-size: 0.78rem; color: rgba(251,248,245,0.6); margin-top: 4px;">
+                                Placed on ${escapeHtml(o.createdAt || '')} &bull; Payment: ${escapeHtml(o.paymentMethod || 'Prepaid')} &bull; GST No: <strong>29AFZFS8289K1ZF</strong>
+                            </div>
+                        </div>
+                        <div style="text-align: right;">
+                            <div style="font-size: 0.74rem; color: rgba(251,248,245,0.6); text-transform: uppercase;">Total (CGST ₹${cgstAmt.toFixed(2)} + SGST ₹${sgstAmt.toFixed(2)})</div>
+                            <div style="font-size: 1.2rem; font-weight: 700; color: #81c784;">₹${totalAmt.toLocaleString('en-IN')}</div>
+                        </div>
+                    </div>
+
+                    <div style="margin: 12px 0;">
+                        <div style="font-size: 0.75rem; text-transform: uppercase; letter-spacing: 0.6px; color: #c5a059; font-weight: 700; margin-bottom: 6px;">Order Items</div>
+                        ${itemsList}
+                    </div>
+
+                    <div style="font-size: 0.8rem; color: rgba(251,248,245,0.7); margin-bottom: 14px;">
+                        <strong style="color: #fff;"><i class="fa-solid fa-location-dot" style="color:#c5a059;"></i> Delivery Address:</strong> ${escapeHtml(fullAddr || 'On File')}
+                    </div>
+
+                    ${renderCustomerOrderTrackingWidget(o)}
+
+                    <div style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 10px; padding-top: 10px; border-top: 1px solid rgba(255,255,255,0.08);">
+                        <div style="font-size: 0.76rem; color: #81c784;">
+                            <i class="fa-solid fa-database"></i> Official Tax Invoice retained in your Order Details
+                        </div>
+                        <div style="display: flex; gap: 8px; flex-wrap: wrap;">
+                            <button type="button" onclick="toggleOrderReturnClaimForm('${escapeHtml(o.id)}')" style="padding: 8px 14px; border-radius: 6px; background: rgba(248,113,113,0.14); color: #fca5a5; border: 1px solid rgba(248,113,113,0.45); font-weight: 700; font-size: 0.8rem; cursor: pointer; display: inline-flex; align-items: center; gap: 6px;">
+                                <i class="fa-solid fa-rotate-left"></i> ${o.returnClaim ? 'Update Return Claim' : 'Raise Return Claim (Damaged)'}
+                            </button>
+                            <button type="button" onclick="sendOrderWhatsAppFromPortal('${escapeHtml(o.id)}', this)" style="padding: 8px 14px; border-radius: 6px; background: rgba(37,211,102,0.16); color: #4ade80; border: 1px solid rgba(37,211,102,0.45); font-weight: 700; font-size: 0.8rem; cursor: pointer; display: inline-flex; align-items: center; gap: 6px;">
+                                <i class="fa-brands fa-whatsapp"></i> WhatsApp Confirmation
+                            </button>
+                            <a href="/api/orders/invoice?id=${encodeURIComponent(o.id)}" target="_blank" style="padding: 8px 14px; border-radius: 6px; background: linear-gradient(135deg, #c5a059, #a37c35); color: #141110; font-weight: 700; font-size: 0.8rem; text-decoration: none; display: inline-flex; align-items: center; gap: 6px;">
+                                <i class="fa-solid fa-print"></i> View / Print Tax Invoice
+                            </a>
+                            <button type="button" onclick="emailCustomerInvoiceFromPortal('${escapeHtml(o.id)}', this, '${escapeHtml(o.customerEmail || '')}')" style="padding: 8px 14px; border-radius: 6px; background: rgba(255,255,255,0.06); color: #dfbd7c; border: 1px solid rgba(197,160,89,0.45); font-weight: 600; font-size: 0.8rem; cursor: pointer; display: inline-flex; align-items: center; gap: 6px;">
+                                <i class="fa-solid fa-paper-plane"></i> Email Invoice
+                            </button>
+                        </div>
+                    </div>
+                    ${renderOrderReturnClaimWidget(o)}
+                    <div id="invoiceStatusBanner_${escapeHtml(o.id)}" style="display: none; margin-top: 12px; padding: 10px 14px; border-radius: 8px; background: rgba(74, 222, 128, 0.12); border: 1px solid rgba(74, 222, 128, 0.35); color: #bbf7d0; font-size: 0.8rem; line-height: 1.5;"></div>
+                </div>
+            `;
+        }).join('');
+    } catch (err) {
+        bodyEl.innerHTML = `<div style="text-align: center; padding: 24px; color: #f87171;">Failed to load orders: ${escapeHtml(err.message)}</div>`;
+    }
+};
+
+function renderCustomerOrderTrackingWidget(o) {
+    const t = o.orderTracking || {};
+    const stage = t.trackingStage || (o.status === 'Delivered' ? 'Delivered' : (o.status === 'Shipped' ? 'Dispatched / Shipped' : 'Order Confirmed'));
+    const stLower = stage.toLowerCase();
+    let activeStep = 1;
+    if (stLower.includes('pack') || stLower.includes('quality')) activeStep = 2;
+    else if (stLower.includes('dispatch') || stLower.includes('ship') || stLower.includes('transit')) activeStep = 3;
+    else if (stLower.includes('out for delivery')) activeStep = 4;
+    else if (stLower.includes('deliver') && !stLower.includes('out') && !stLower.includes('exception')) activeStep = 5;
+
+    const steps = [
+        { num: 1, label: 'Confirmed' },
+        { num: 2, label: 'Packed' },
+        { num: 3, label: 'Shipped' },
+        { num: 4, label: 'Out for Delivery' },
+        { num: 5, label: 'Delivered' }
+    ];
+
+    return `
+        <div style="margin-bottom: 14px; padding: 12px 14px; border-radius: 10px; background: rgba(0,0,0,0.28); border: 1px solid rgba(197,160,89,0.28);">
+            <div style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 8px; margin-bottom: 10px;">
+                <div>
+                    <span style="font-size: 0.72rem; text-transform: uppercase; letter-spacing: 0.7px; color: #c5a059; font-weight: 700;">
+                        <i class="fa-solid fa-truck-fast"></i> Live Order Tracking:
+                    </span>
+                    <strong style="color: #86efac; font-size: 0.85rem; margin-left: 6px;">${escapeHtml(stage)}</strong>
+                </div>
+                ${t.trackingUrl ? `
+                    <a href="${escapeHtml(t.trackingUrl)}" target="_blank" rel="noopener" style="padding: 5px 12px; border-radius: 6px; background: rgba(197,160,89,0.2); border: 1px solid rgba(197,160,89,0.5); color: #dfbd7c; font-size: 0.76rem; font-weight: 700; text-decoration: none; display: inline-flex; align-items: center; gap: 5px;">
+                        <i class="fa-solid fa-location-crosshairs"></i> Track Shipment Live
+                    </a>
+                ` : ''}
+            </div>
+            <div style="display: grid; grid-template-columns: repeat(5, 1fr); gap: 6px; margin-bottom: ${(t.courierPartner || t.awbNumber || t.estimatedDelivery || t.trackingNote) ? '10px' : '0'};">
+                ${steps.map(s => {
+                    const done = s.num <= activeStep;
+                    return `
+                        <div style="padding: 6px 4px; border-radius: 6px; text-align: center; background: ${done ? 'rgba(197,160,89,0.2)' : 'rgba(255,255,255,0.03)'}; border: 1px solid ${done ? 'rgba(197,160,89,0.45)' : 'rgba(255,255,255,0.08)'}; font-size: 0.68rem; font-weight: 700; color: ${done ? '#dfbd7c' : 'rgba(251,248,245,0.4)'};">
+                            ${done ? '✓ ' : ''}${s.label}
+                        </div>
+                    `;
+                }).join('')}
+            </div>
+            ${(t.courierPartner || t.awbNumber || t.estimatedDelivery || t.currentLocation || t.trackingNote) ? `
+                <div style="font-size: 0.78rem; color: rgba(251,248,245,0.82); display: flex; flex-wrap: wrap; gap: 12px; line-height: 1.5;">
+                    ${t.courierPartner ? `<span><strong style="color:#c5a059;">Courier:</strong> ${escapeHtml(t.courierPartner)}</span>` : ''}
+                    ${t.awbNumber ? `<span><strong style="color:#c5a059;">AWB No:</strong> <code style="color:#93c5fd;">${escapeHtml(t.awbNumber)}</code></span>` : ''}
+                    ${t.currentLocation ? `<span><strong style="color:#c5a059;">Hub:</strong> ${escapeHtml(t.currentLocation)}</span>` : ''}
+                    ${t.estimatedDelivery ? `<span><strong style="color:#c5a059;">Est. Delivery:</strong> ${escapeHtml(t.estimatedDelivery)}</span>` : ''}
+                </div>
+                ${t.trackingNote ? `<div style="margin-top: 6px; font-size: 0.77rem; color: #dfbd7c; font-style: italic;">"${escapeHtml(t.trackingNote)}"</div>` : ''}
+            ` : ''}
+        </div>
+    `;
+}
+
+function renderOrderReturnClaimWidget(o) {
+    const claim = o.returnClaim || null;
+    const safeOid = escapeHtml(o.id);
+    const safeOnum = escapeHtml(o.orderNumber);
+    const totalAmt = Number(o.totalAmount || 0);
+
+    let claimStatusHtml = '';
+    if (claim) {
+        const cSt = claim.status || 'Claim Submitted';
+        const step1Done = true;
+        const step2Done = ['Return Approved', 'Product Received', 'Refund Processed'].includes(cSt);
+        const step3Done = ['Product Received', 'Refund Processed'].includes(cSt) || Boolean(claim.productReceived);
+        const step4Done = cSt === 'Refund Processed' || claim.refundStatus === 'Processed';
+        const isRejected = cSt === 'Rejected';
+
+        const imgsHtml = (claim.images || []).map(u => `<a href="${escapeHtml(u)}" target="_blank" style="display:inline-block;"><img src="${escapeHtml(u)}" alt="Claim Photo" style="width:54px;height:54px;object-fit:cover;border-radius:6px;border:1px solid rgba(197,160,89,0.5);"></a>`).join('');
+        const vidsHtml = (claim.videos || []).map(v => `<a href="${escapeHtml(v)}" target="_blank" style="display:inline-flex;align-items:center;gap:5px;padding:6px 10px;background:rgba(197,160,89,0.18);border:1px solid rgba(197,160,89,0.45);border-radius:6px;color:#dfbd7c;font-size:0.76rem;text-decoration:none;"><i class="fa-solid fa-film"></i> View Unboxing Video</a>`).join('');
+
+        claimStatusHtml = `
+            <div style="margin-top: 14px; padding: 14px 16px; border-radius: 10px; background: rgba(197, 160, 89, 0.08); border: 1px solid rgba(197, 160, 89, 0.4);">
+                <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px; margin-bottom:10px;">
+                    <div>
+                        <span style="font-size:0.72rem; text-transform:uppercase; letter-spacing:0.8px; color:#c5a059; font-weight:700;"><i class="fa-solid fa-shield-halved"></i> Return &amp; Refund Claim</span>
+                        <div style="font-family:monospace; font-size:0.95rem; font-weight:700; color:#fff;">${escapeHtml(claim.claimId || 'CLM')} &bull; <span style="color:#dfbd7c;">${escapeHtml(claim.reason || 'Damaged Product')}</span></div>
+                    </div>
+                    <span style="padding:4px 10px; border-radius:20px; font-size:0.76rem; font-weight:700; background:${step4Done ? 'rgba(74,222,128,0.2)' : (isRejected ? 'rgba(248,113,113,0.2)' : 'rgba(197,160,89,0.22)')}; color:${step4Done ? '#4ade80' : (isRejected ? '#f87171' : '#dfbd7c')}; border:1px solid ${step4Done ? 'rgba(74,222,128,0.45)' : (isRejected ? 'rgba(248,113,113,0.45)' : 'rgba(197,160,89,0.45)')};">
+                        ${escapeHtml(cSt)}
+                    </span>
+                </div>
+
+                <div style="display:grid; grid-template-columns:repeat(4, 1fr); gap:6px; margin:10px 0 12px; font-size:0.72rem; text-align:center;">
+                    <div style="padding:6px 4px; border-radius:6px; background:${step1Done ? 'rgba(74,222,128,0.14)' : 'rgba(255,255,255,0.04)'}; color:${step1Done ? '#86efac' : '#9ca3af'}; border:1px solid ${step1Done ? 'rgba(74,222,128,0.35)' : 'rgba(255,255,255,0.08)'};">1. Claim Raised</div>
+                    <div style="padding:6px 4px; border-radius:6px; background:${step2Done ? 'rgba(74,222,128,0.14)' : 'rgba(255,255,255,0.04)'}; color:${step2Done ? '#86efac' : '#9ca3af'}; border:1px solid ${step2Done ? 'rgba(74,222,128,0.35)' : 'rgba(255,255,255,0.08)'};">2. Return Approved</div>
+                    <div style="padding:6px 4px; border-radius:6px; background:${step3Done ? 'rgba(74,222,128,0.14)' : 'rgba(255,255,255,0.04)'}; color:${step3Done ? '#86efac' : '#9ca3af'}; border:1px solid ${step3Done ? 'rgba(74,222,128,0.35)' : 'rgba(255,255,255,0.08)'};">3. Product Received</div>
+                    <div style="padding:6px 4px; border-radius:6px; background:${step4Done ? 'rgba(74,222,128,0.22)' : 'rgba(255,255,255,0.04)'}; color:${step4Done ? '#4ade80' : '#9ca3af'}; font-weight:${step4Done ? '700' : '400'}; border:1px solid ${step4Done ? 'rgba(74,222,128,0.5)' : 'rgba(255,255,255,0.08)'};">4. Finance Refund</div>
+                </div>
+
+                ${claim.description ? `<div style="font-size:0.8rem; color:rgba(251,248,245,0.85); margin-bottom:8px;"><strong>Customer Note:</strong> ${escapeHtml(claim.description)}</div>` : ''}
+                ${(imgsHtml || vidsHtml) ? `<div style="display:flex; gap:8px; align-items:center; flex-wrap:wrap; margin-bottom:8px;">${imgsHtml}${vidsHtml}</div>` : ''}
+                ${claim.adminNotes ? `<div style="font-size:0.8rem; color:#dfbd7c; background:rgba(0,0,0,0.25); padding:8px 10px; border-radius:6px; margin-top:6px;"><strong><i class="fa-solid fa-headset"></i> Sorèva Care Update:</strong> ${escapeHtml(claim.adminNotes)}</div>` : ''}
+                ${step4Done ? `
+                    <div style="margin-top:8px; padding:10px 12px; border-radius:8px; background:rgba(74,222,128,0.14); border:1px solid rgba(74,222,128,0.4); color:#bbf7d0; font-size:0.82rem;">
+                        <i class="fa-solid fa-circle-check" style="color:#4ade80;"></i> <strong>Finance Refund Processed: ₹${Number(claim.refundAmount || totalAmt).toLocaleString('en-IN')}</strong> via ${escapeHtml(claim.refundMethod || 'Original Payment Source')}
+                        ${claim.refundReference ? ` &bull; Ref/UTR: <code style="color:#fff;font-weight:700;">${escapeHtml(claim.refundReference)}</code>` : ''}
+                        ${claim.refundProcessedAt ? ` &bull; ${escapeHtml(claim.refundProcessedAt)}` : ''}
+                    </div>
+                ` : ''}
+            </div>
+        `;
+    }
+
+    return `
+        ${claimStatusHtml}
+        <div id="returnClaimDrawer_${safeOid}" style="display: none; margin-top: 14px; padding: 16px; border-radius: 10px; background: rgba(20, 16, 15, 0.92); border: 1px solid rgba(248, 113, 113, 0.45);">
+            <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:12px;">
+                <div style="font-size:0.9rem; font-weight:700; color:#fca5a5;">
+                    <i class="fa-solid fa-box-open"></i> Raise Damaged / Defective Product Return Claim — ${safeOnum}
+                </div>
+                <button type="button" onclick="toggleOrderReturnClaimForm('${safeOid}')" style="background:none;border:none;color:#a89892;cursor:pointer;font-size:1rem;"><i class="fa-solid fa-xmark"></i></button>
+            </div>
+            <p style="font-size:0.78rem; color:rgba(251,248,245,0.72); margin:0 0 12px; line-height:1.5;">
+                Please submit your claim within <strong>48 hours of delivery</strong> along with clear photographs of the damaged product/packaging and your continuous unboxing video. Once approved and the returned piece is received at our atelier, your finance refund is processed directly to your account.
+            </p>
+            <div style="display:grid; grid-template-columns:repeat(auto-fit, minmax(210px, 1fr)); gap:10px; margin-bottom:10px;">
+                <div>
+                    <label style="display:block; font-size:0.75rem; color:#dfbd7c; margin-bottom:4px; font-weight:600;">Reason for Return Claim *</label>
+                    <select id="retReason_${safeOid}" style="width:100%; padding:9px 12px; border-radius:7px; background:#1c1614; border:1px solid rgba(197,160,89,0.4); color:#fff; font-size:0.84rem;">
+                        <option value="Damaged During Transit">Damaged During Transit</option>
+                        <option value="Manufacturing Defect / Stone Loose">Manufacturing Defect / Stone Loose</option>
+                        <option value="Incorrect Item / Variant Received">Incorrect Item / Variant Received</option>
+                        <option value="Missing Item in Parcel">Missing Item in Parcel</option>
+                    </select>
+                </div>
+                <div>
+                    <label style="display:block; font-size:0.75rem; color:#dfbd7c; margin-bottom:4px; font-weight:600;">Preferred Resolution *</label>
+                    <select id="retResolution_${safeOid}" style="width:100%; padding:9px 12px; border-radius:7px; background:#1c1614; border:1px solid rgba(197,160,89,0.4); color:#fff; font-size:0.84rem;">
+                        <option value="Full Finance Refund (Original Source / UPI)">Full Finance Refund (Original Payment Source / UPI)</option>
+                        <option value="Replacement Piece">Send Replacement Piece</option>
+                    </select>
+                </div>
+            </div>
+            <div style="margin-bottom:10px;">
+                <label style="display:block; font-size:0.75rem; color:#dfbd7c; margin-bottom:4px; font-weight:600;">UPI ID or Bank Details (For COD Orders / Direct Refund Settlement)</label>
+                <input type="text" id="retUpi_${safeOid}" value="${escapeHtml(claim?.customerUpiOrBank || '')}" placeholder="e.g. yourname@okaxis or Bank A/C & IFSC (Optional for Prepaid Razorpay orders)" style="width:100%; box-sizing:border-box; padding:9px 12px; border-radius:7px; background:#1c1614; border:1px solid rgba(197,160,89,0.35); color:#fff; font-size:0.84rem;">
+            </div>
+            <div style="margin-bottom:12px;">
+                <label style="display:block; font-size:0.75rem; color:#dfbd7c; margin-bottom:4px; font-weight:600;">Describe the Damage / Issue *</label>
+                <textarea id="retDesc_${safeOid}" rows="2" placeholder="Describe the damage or defect noticed upon unboxing..." style="width:100%; box-sizing:border-box; padding:9px 12px; border-radius:7px; background:#1c1614; border:1px solid rgba(197,160,89,0.35); color:#fff; font-size:0.84rem;">${escapeHtml(claim?.description || '')}</textarea>
+            </div>
+
+            <div style="display:grid; grid-template-columns:repeat(auto-fit, minmax(220px, 1fr)); gap:12px; margin-bottom:12px;">
+                <div style="padding:12px; border-radius:8px; background:rgba(255,255,255,0.03); border:1px dashed rgba(197,160,89,0.45);">
+                    <label style="display:block; font-size:0.78rem; color:#dfbd7c; font-weight:700; margin-bottom:6px;">
+                        <i class="fa-solid fa-camera"></i> Upload Damage Photos (JPG/PNG/WebP) *
+                    </label>
+                    <input type="file" accept="image/*" multiple onchange="uploadReturnClaimFiles(this, '${safeOid}', 'image')" style="font-size:0.78rem; color:#ccc; width:100%;">
+                    <div id="retImagesPreview_${safeOid}" data-urls='${JSON.stringify(claim?.images || [])}' style="display:flex; gap:6px; flex-wrap:wrap; margin-top:8px;">
+                        ${(claim?.images || []).map(u => `<img src="${escapeHtml(u)}" style="width:48px;height:48px;object-fit:cover;border-radius:6px;border:1px solid #c5a059;">`).join('')}
+                    </div>
+                </div>
+                <div style="padding:12px; border-radius:8px; background:rgba(255,255,255,0.03); border:1px dashed rgba(197,160,89,0.45);">
+                    <label style="display:block; font-size:0.78rem; color:#dfbd7c; font-weight:700; margin-bottom:6px;">
+                        <i class="fa-solid fa-video"></i> Upload Unboxing Video (MP4/MOV/WebM) *
+                    </label>
+                    <input type="file" accept="video/*" onchange="uploadReturnClaimFiles(this, '${safeOid}', 'video')" style="font-size:0.78rem; color:#ccc; width:100%;">
+                    <div id="retVideosPreview_${safeOid}" data-urls='${JSON.stringify(claim?.videos || [])}' style="display:flex; gap:6px; flex-wrap:wrap; margin-top:8px; font-size:0.76rem; color:#81c784;">
+                        ${(claim?.videos || []).map(v => `<span><i class="fa-solid fa-circle-check"></i> Video attached</span>`).join('')}
+                    </div>
+                </div>
+            </div>
+
+            <div id="retUploadStatus_${safeOid}" style="font-size:0.8rem; margin-bottom:10px; color:#dfbd7c;"></div>
+
+            <div style="display:flex; justify-content:flex-end; gap:10px;">
+                <button type="button" onclick="toggleOrderReturnClaimForm('${safeOid}')" style="padding:8px 14px; border-radius:6px; background:transparent; border:1px solid rgba(255,255,255,0.2); color:#ccc; cursor:pointer; font-size:0.82rem;">Cancel</button>
+                <button type="button" onclick="submitOrderReturnClaim('${safeOid}', '${safeOnum}', '${escapeHtml(o.customerEmail || '')}', this)" style="padding:9px 18px; border-radius:6px; background:linear-gradient(135deg, #c5a059, #a37c35); border:none; color:#141110; font-weight:700; cursor:pointer; font-size:0.84rem; display:inline-flex; align-items:center; gap:6px;">
+                    <i class="fa-solid fa-paper-plane"></i> Submit Return Claim
+                </button>
+            </div>
+        </div>
+    `;
+}
+
+window.toggleOrderReturnClaimForm = function(orderId) {
+    const el = document.getElementById(`returnClaimDrawer_${orderId}`);
+    if (!el) return;
+    el.style.display = (el.style.display === 'none' || !el.style.display) ? 'block' : 'none';
+};
+
+window.uploadReturnClaimFiles = async function(fileInput, orderId, mediaKind) {
+    const files = fileInput.files ? Array.from(fileInput.files) : [];
+    if (!files.length) return;
+    const statusEl = document.getElementById(`retUploadStatus_${orderId}`);
+    const previewEl = document.getElementById(mediaKind === 'video' ? `retVideosPreview_${orderId}` : `retImagesPreview_${orderId}`);
+    let urls = [];
+    try {
+        urls = JSON.parse(previewEl?.getAttribute('data-urls') || '[]');
+    } catch (e) {
+        urls = [];
+    }
+
+    if (statusEl) {
+        statusEl.innerHTML = `<i class="fa-solid fa-spinner fa-spin"></i> Uploading ${files.length} ${mediaKind}(s)...`;
+        statusEl.style.color = '#dfbd7c';
+    }
+
+    for (const file of files) {
+        try {
+            const fd = new FormData();
+            fd.append('section', 'returns');
+            fd.append('media', file, file.name);
+            const resp = await fetch('/api/returns/upload-media', {
+                method: 'POST',
+                body: fd
+            });
+            const data = await resp.json();
+            if (resp.ok && data.url) {
+                urls.push(data.url);
+            } else {
+                throw new Error(data.error || 'Upload failed');
+            }
+        } catch (err) {
+            if (statusEl) {
+                statusEl.innerHTML = `<i class="fa-solid fa-circle-xmark"></i> Upload error: ${escapeHtml(err.message)}`;
+                statusEl.style.color = '#f87171';
+            }
+            return;
+        }
+    }
+
+    if (previewEl) {
+        previewEl.setAttribute('data-urls', JSON.stringify(urls));
+        if (mediaKind === 'video') {
+            previewEl.innerHTML = urls.map((u, idx) => `<a href="${escapeHtml(u)}" target="_blank" style="color:#4ade80;text-decoration:underline;margin-right:8px;"><i class="fa-solid fa-film"></i> Unboxing Video #${idx + 1}</a>`).join('');
+        } else {
+            previewEl.innerHTML = urls.map(u => `<a href="${escapeHtml(u)}" target="_blank"><img src="${escapeHtml(u)}" style="width:48px;height:48px;object-fit:cover;border-radius:6px;border:1px solid #c5a059;"></a>`).join('');
+        }
+    }
+    if (statusEl) {
+        statusEl.innerHTML = `<i class="fa-solid fa-circle-check"></i> ${mediaKind === 'video' ? 'Unboxing video' : 'Damage photo(s)'} uploaded successfully!`;
+        statusEl.style.color = '#4ade80';
+    }
+};
+
+window.submitOrderReturnClaim = async function(orderId, orderNumber, customerEmail, btnEl) {
+    const reason = document.getElementById(`retReason_${orderId}`)?.value || 'Damaged During Transit';
+    const resolutionPreference = document.getElementById(`retResolution_${orderId}`)?.value || 'Full Finance Refund';
+    const customerUpiOrBank = (document.getElementById(`retUpi_${orderId}`)?.value || '').trim();
+    const description = (document.getElementById(`retDesc_${orderId}`)?.value || '').trim();
+    const imgPreview = document.getElementById(`retImagesPreview_${orderId}`);
+    const vidPreview = document.getElementById(`retVideosPreview_${orderId}`);
+    const statusEl = document.getElementById(`retUploadStatus_${orderId}`);
+
+    let images = [];
+    let videos = [];
+    try { images = JSON.parse(imgPreview?.getAttribute('data-urls') || '[]'); } catch (e) {}
+    try { videos = JSON.parse(vidPreview?.getAttribute('data-urls') || '[]'); } catch (e) {}
+
+    if (!images.length && !videos.length) {
+        if (statusEl) {
+            statusEl.innerHTML = '<i class="fa-solid fa-triangle-exclamation"></i> Please upload at least one damage photo or unboxing video before submitting.';
+            statusEl.style.color = '#f87171';
+        }
+        return;
+    }
+
+    const origHtml = btnEl ? btnEl.innerHTML : '';
+    if (btnEl) {
+        btnEl.disabled = true;
+        btnEl.innerHTML = '<i class="fa-solid fa-spinner fa-spin"></i> Submitting Claim...';
+    }
+
+    try {
+        const resp = await fetch('/api/returns/create', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+                orderId,
+                orderNumber,
+                email: customerEmail,
+                reason,
+                resolutionPreference,
+                customerUpiOrBank,
+                description,
+                images,
+                videos
+            })
+        });
+        const data = await resp.json();
+        if (resp.ok && data.success) {
+            if (typeof showToast === 'function') {
+                showToast(data.message || 'Return claim submitted!');
+            }
+            if (typeof loadCustomerOrders === 'function') {
+                loadCustomerOrders();
+            }
+        } else {
+            throw new Error(data.error || 'Could not submit return claim');
+        }
+    } catch (err) {
+        if (statusEl) {
+            statusEl.innerHTML = `<i class="fa-solid fa-circle-xmark"></i> ${escapeHtml(err.message)}`;
+            statusEl.style.color = '#f87171';
+        }
+    } finally {
+        if (btnEl) {
+            btnEl.disabled = false;
+            btnEl.innerHTML = origHtml;
+        }
+    }
+};
+
+window.submitPolicyPageReturnClaim = async function(btnEl) {
+    const orderNumber = (document.getElementById('polRetOrderNum')?.value || '').trim().toUpperCase();
+    const email = (document.getElementById('polRetEmail')?.value || '').trim();
+    const reason = document.getElementById('polRetReason')?.value || 'Damaged During Transit';
+    const resolutionPreference = document.getElementById('polRetResolution')?.value || 'Full Finance Refund';
+    const customerUpiOrBank = (document.getElementById('polRetUpi')?.value || '').trim();
+    const description = (document.getElementById('polRetDesc')?.value || '').trim();
+    const imgPreview = document.getElementById('retImagesPreview_policyPage');
+    const vidPreview = document.getElementById('retVideosPreview_policyPage');
+    const statusEl = document.getElementById('retUploadStatus_policyPage');
+    const resBox = document.getElementById('policyClaimResultBox');
+
+    if (!orderNumber) {
+        if (statusEl) {
+            statusEl.innerHTML = '<i class="fa-solid fa-triangle-exclamation"></i> Please enter your Order Number (e.g. SRV-2026-1081).';
+            statusEl.style.color = '#f87171';
+        }
+        return;
+    }
+
+    let images = [];
+    let videos = [];
+    try { images = JSON.parse(imgPreview?.getAttribute('data-urls') || '[]'); } catch (e) {}
+    try { videos = JSON.parse(vidPreview?.getAttribute('data-urls') || '[]'); } catch (e) {}
+
+    if (!images.length && !videos.length) {
+        if (statusEl) {
+            statusEl.innerHTML = '<i class="fa-solid fa-triangle-exclamation"></i> Please upload at least one damage photo or unboxing video.';
+            statusEl.style.color = '#f87171';
+        }
+        return;
+    }
+
+    const origHtml = btnEl ? btnEl.innerHTML : '';
+    if (btnEl) {
+        btnEl.disabled = true;
+        btnEl.innerHTML = '<i class="fa-solid fa-spinner fa-spin"></i> Submitting...';
+    }
+
+    try {
+        const resp = await fetch('/api/returns/create', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+                orderNumber,
+                email,
+                reason,
+                resolutionPreference,
+                customerUpiOrBank,
+                description,
+                images,
+                videos
+            })
+        });
+        const data = await resp.json();
+        if (resp.ok && data.success) {
+            if (statusEl) {
+                statusEl.innerHTML = `<i class="fa-solid fa-circle-check"></i> ${escapeHtml(data.message)}`;
+                statusEl.style.color = '#4ade80';
+            }
+            if (resBox && data.claim) {
+                resBox.style.display = 'block';
+                resBox.innerHTML = renderOrderReturnClaimWidget({
+                    id: data.claim.orderId || 'policyPage',
+                    orderNumber: data.claim.orderNumber,
+                    totalAmount: data.claim.orderTotal,
+                    returnClaim: data.claim
+                });
+            }
+        } else {
+            throw new Error(data.error || 'Could not submit return claim');
+        }
+    } catch (err) {
+        if (statusEl) {
+            statusEl.innerHTML = `<i class="fa-solid fa-circle-xmark"></i> ${escapeHtml(err.message)}`;
+            statusEl.style.color = '#f87171';
+        }
+    } finally {
+        if (btnEl) {
+            btnEl.disabled = false;
+            btnEl.innerHTML = origHtml;
+        }
+    }
+};
+
+window.trackPolicyPageClaim = async function() {
+    const orderNumber = (document.getElementById('polRetOrderNum')?.value || '').trim().toUpperCase();
+    const email = (document.getElementById('polRetEmail')?.value || '').trim();
+    const statusEl = document.getElementById('retUploadStatus_policyPage');
+    const resBox = document.getElementById('policyClaimResultBox');
+
+    if (!orderNumber && !email) {
+        if (statusEl) {
+            statusEl.innerHTML = '<i class="fa-solid fa-triangle-exclamation"></i> Please enter your Order Number or Registered Email/Mobile to check status.';
+            statusEl.style.color = '#f87171';
+        }
+        return;
+    }
+
+    try {
+        const qs = new URLSearchParams();
+        if (orderNumber) qs.set('orderNumber', orderNumber);
+        if (email) qs.set('email', email);
+        const resp = await fetch(`/api/returns/track?${qs.toString()}`);
+        const data = await resp.json();
+        const claims = data.claims || [];
+        if (!claims.length) {
+            if (statusEl) {
+                statusEl.innerHTML = '<i class="fa-solid fa-circle-info"></i> No return claim found yet for that Order Number / Email.';
+                statusEl.style.color = '#dfbd7c';
+            }
+            if (resBox) resBox.style.display = 'none';
+            return;
+        }
+        if (statusEl) statusEl.innerHTML = '';
+        if (resBox) {
+            resBox.style.display = 'block';
+            resBox.innerHTML = claims.map(c => renderOrderReturnClaimWidget({
+                id: c.orderId || c.claimId,
+                orderNumber: c.orderNumber,
+                totalAmount: c.orderTotal,
+                returnClaim: c
+            })).join('');
+        }
+    } catch (err) {
+        if (statusEl) {
+            statusEl.innerHTML = `<i class="fa-solid fa-circle-xmark"></i> ${escapeHtml(err.message)}`;
+            statusEl.style.color = '#f87171';
+        }
+    }
+};
+
+window.sendOrderWhatsAppFromPortal = async function(orderId, btnEl) {
+    const orig = btnEl ? btnEl.innerHTML : '';
+    if (btnEl) {
+        btnEl.disabled = true;
+        btnEl.innerHTML = '<i class="fa-solid fa-spinner fa-spin"></i> Sending...';
+    }
+    try {
+        const resp = await fetch('/api/orders/send-whatsapp', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ id: orderId })
+        });
+        const res = await resp.json();
+        if (res.whatsappUrl) {
+            window.open(res.whatsappUrl, '_blank', 'noopener');
+        }
+        if (res.success) {
+            showToast(`WhatsApp confirmation prepared for Order ${res.orderNumber || ''}!`);
+        } else {
+            showToast(res.message || 'WhatsApp confirmation link opened!');
+        }
+    } catch (e) {
+        showToast('Could not open WhatsApp confirmation');
+    } finally {
+        if (btnEl) {
+            btnEl.disabled = false;
+            btnEl.innerHTML = orig;
+        }
+    }
+};
+
+window.emailCustomerInvoiceFromPortal = async function(orderId, btnEl, fallbackOrderEmail) {
+    const orig = btnEl ? btnEl.innerHTML : '<i class="fa-solid fa-paper-plane"></i> Email Invoice';
+    const inputEmail = (document.getElementById('custOrderLookupEmail')?.value || '').trim();
+    const userEmail = (currentUser && currentUser.email ? currentUser.email : '').trim();
+    const targetEmail = (inputEmail.includes('@') ? inputEmail : '') || (userEmail.includes('@') ? userEmail : '') || (fallbackOrderEmail || '').trim();
+
+    if (btnEl) {
+        btnEl.disabled = true;
+        btnEl.innerHTML = '<i class="fa-solid fa-spinner fa-spin"></i> Sending Invoice...';
+    }
+    try {
+        const headers = { 'Content-Type': 'application/json' };
+        if (authToken) headers['Authorization'] = `Bearer ${authToken}`;
+        const resp = await fetch('/api/orders/send-invoice', {
+            method: 'POST',
+            headers,
+            body: JSON.stringify({ id: orderId, email: targetEmail })
+        });
+        const res = await resp.json();
+        const sentRecipient = res.recipient || targetEmail || 'your email';
+        const invNum = res.invoiceNumber || 'Tax Invoice';
+        const ordNum = res.orderNumber || '';
+        const fullInvoiceUrl = `${window.location.origin}/api/orders/invoice?id=${encodeURIComponent(orderId)}`;
+        const downloadUrl = `/api/orders/invoice?id=${encodeURIComponent(orderId)}&download=1`;
+        const mailtoSubject = encodeURIComponent(`Tax Invoice ${invNum} for Sorèva Order ${ordNum}`);
+        const mailtoBody = encodeURIComponent(`Hello,\n\nHere is your official GST Tax Invoice (${invNum}) for Sorèva Order ${ordNum}:\n${fullInvoiceUrl}\n\nWarm regards,\nSorèva Luxury Jewellery`);
+
+        const bannerEl = document.getElementById(`invoiceStatusBanner_${orderId}`);
+        if (bannerEl) {
+            bannerEl.style.display = 'block';
+            bannerEl.innerHTML = `
+                <div style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 8px;">
+                    <div>
+                        <i class="fa-solid fa-circle-check" style="color: #4ade80; margin-right: 6px;"></i>
+                        <strong>${escapeHtml(invNum)}</strong> dispatched to <strong>${escapeHtml(sentRecipient)}</strong>
+                    </div>
+                    <div style="display: inline-flex; gap: 10px; align-items: center; flex-wrap: wrap;">
+                        <a href="${downloadUrl}" download="Tax-Invoice-${escapeHtml(invNum)}.html" style="color: #dfbd7c; font-weight: 700; text-decoration: underline; display: inline-flex; align-items: center; gap: 4px;">
+                            <i class="fa-solid fa-download"></i> Download Invoice
+                        </a>
+                        <a href="mailto:${encodeURIComponent(sentRecipient)}?subject=${mailtoSubject}&body=${mailtoBody}" style="color: #93c5fd; font-weight: 600; text-decoration: underline; display: inline-flex; align-items: center; gap: 4px;">
+                            <i class="fa-regular fa-envelope"></i> Open in Mail App
+                        </a>
+                    </div>
+                </div>
+            `;
+        }
+
+        if (res.success) {
+            showToast(`Tax Invoice ${invNum} sent to ${sentRecipient}!`);
+            if (btnEl) {
+                btnEl.disabled = false;
+                btnEl.style.borderColor = 'rgba(74, 222, 128, 0.6)';
+                btnEl.style.color = '#4ade80';
+                btnEl.innerHTML = `<i class="fa-solid fa-check"></i> Sent to ${escapeHtml(sentRecipient)}`;
+                setTimeout(() => {
+                    if (btnEl) {
+                        btnEl.style.borderColor = 'rgba(197,160,89,0.45)';
+                        btnEl.style.color = '#dfbd7c';
+                        btnEl.innerHTML = orig;
+                    }
+                }, 5000);
+                return;
+            }
+        } else {
+            showToast(res.message || res.error || 'Invoice prepared — click Download Invoice below');
+        }
+    } catch (e) {
+        showToast('Could not send invoice email');
+    }
+    if (btnEl) {
+        btnEl.disabled = false;
+        btnEl.innerHTML = orig;
+    }
+};
 
 async function initAuth() {
     ensureAuthModalInDOM();
@@ -6484,12 +8309,16 @@ function ensureQuickViewModalInDOM() {
 
 function handleProductCardClick(event, productId) {
     if (event && event.target && event.target.closest) {
-        if (event.target.closest('.curation-quick-btn, .curation-quick-overlay, .btn-quick-view, .product-quick-actions, .curation-wishlist-btn, .btn-wishlist, .curation-add-cart-btn, .btn-add-cart')) {
+        if (event.target.closest('.curation-quick-btn, .curation-quick-overlay, .btn-quick-view, .product-quick-actions, .curation-wishlist-btn, .btn-wishlist, .curation-add-cart-btn, .btn-add-cart, .card-variant-swatches, .card-color-swatch-dot')) {
             return;
         }
     }
-    if (productId) {
-        window.location.href = `product.html?id=${encodeURIComponent(productId)}`;
+    const card = (event && event.currentTarget && event.currentTarget.getAttribute)
+        ? event.currentTarget
+        : (event && event.target && event.target.closest ? event.target.closest('.product-card, .curation-card') : null);
+    const activeId = (card && card.getAttribute('data-id')) || productId;
+    if (activeId) {
+        window.location.href = `product.html?id=${encodeURIComponent(activeId)}`;
     }
 }
 window.handleProductCardClick = handleProductCardClick;
@@ -6596,7 +8425,7 @@ async function openQuickView(productId, evt) {
         if (evt.stopImmediatePropagation) evt.stopImmediatePropagation();
     }
     const now = Date.now();
-    if (now - _lastQuickViewOpenTime < 380) return; // Prevent double trigger from touchend + click
+    if (String(productId) === String(currentModalProductId) && now - _lastQuickViewOpenTime < 380) return; // Prevent double trigger from touchend + click
     _lastQuickViewOpenTime = now;
 
     if (!productId) return;
@@ -6735,7 +8564,38 @@ function populateQuickViewModal(product) {
     const modalSpecsWrap = document.getElementById('modalSpecsWrap');
     if (modalSpecsWrap) {
         const isSilver = (product.category === 'silver' || (product.subCategory && product.subCategory.toLowerCase().includes('silver')));
+        const variants = getProductVariants(product);
+        let variantsHtml = '';
+        if (variants && variants.length > 1) {
+            const activeColor = extractVariantColorLabel(product);
+            const pillsHtml = variants.map(v => {
+                const isCur = String(v.id) === String(product.id);
+                const cLabel = extractVariantColorLabel(v);
+                const hex = getVariantHexColor(v);
+                const vOos = isProductOutOfStock(v);
+                const vImg = getOptimizedImgUrl(v.primaryImg) || 'assets/placeholder-jewelry.svg';
+                return `
+                    <button type="button" onclick="openQuickView('${v.id}', event)" title="${escapeHtml(v.name || cLabel)}" style="display: inline-flex; align-items: center; gap: 7px; padding: 5px 10px 5px 6px; border-radius: 20px; border: ${isCur ? '2px solid #c5a059' : '1px solid rgba(197,160,89,0.35)'}; background: ${isCur ? 'rgba(197,160,89,0.18)' : '#fff'}; cursor: pointer; font-size: 0.78rem; font-weight: ${isCur ? '700' : '500'}; color: var(--text-dark); opacity: ${vOos ? '0.5' : '1'}; transition: all 0.15s;">
+                        <img src="${vImg}" alt="${escapeHtml(cLabel)}" style="width: 22px; height: 22px; border-radius: 50%; object-fit: cover; border: 1px solid rgba(0,0,0,0.15);" onerror="this.style.display='none';">
+                        <span style="width: 10px; height: 10px; border-radius: 50%; background: ${hex}; border: 1px solid rgba(0,0,0,0.2); display: inline-block;"></span>
+                        <span>${escapeHtml(cLabel)}${vOos ? ' (Sold Out)' : ''}</span>
+                    </button>
+                `;
+            }).join('');
+            variantsHtml = `
+                <div id="modalColorVariantsWrap" style="margin: 12px 0 14px; padding: 12px 14px; background: rgba(197, 160, 89, 0.06); border: 1px solid rgba(197, 160, 89, 0.25); border-radius: 10px;">
+                    <div style="font-size: 0.8rem; font-weight: 600; color: var(--text-dark); margin-bottom: 8px; display: flex; align-items: center; justify-content: space-between;">
+                        <span><i class="fa-solid fa-palette" style="color: var(--gold-accent); margin-right: 5px;"></i> Color / Stone Option: <strong style="color: #8c6b28;">${escapeHtml(activeColor)}</strong></span>
+                        <span style="font-size: 0.74rem; color: var(--text-muted);">${variants.length} Options</span>
+                    </div>
+                    <div style="display: flex; gap: 8px; flex-wrap: wrap;">
+                        ${pillsHtml}
+                    </div>
+                </div>
+            `;
+        }
         modalSpecsWrap.innerHTML = `
+            ${variantsHtml}
             <div style="display: flex; gap: 12px; flex-wrap: wrap; margin: 12px 0 16px; padding: 10px 14px; background: rgba(197, 160, 89, 0.08); border-radius: 8px; font-size: 0.84rem; border: 1px solid rgba(197, 160, 89, 0.2);">
                 <span style="color: var(--text-dark); display: inline-flex; align-items: center; gap: 5px;">
                     <i class="fa-solid fa-coins" style="color: var(--gold-accent);"></i> <strong>Finish:</strong> ${formatPlating(product.plating)}
@@ -6744,13 +8604,14 @@ function populateQuickViewModal(product) {
                     <i class="fa-solid fa-shield-halved" style="color: var(--gold-accent);"></i> <strong>Metal:</strong> ${isSilver ? '925 Silver' : 'Brass & Copper'}
                 </span>
                 <span style="color: var(--text-dark); display: inline-flex; align-items: center; gap: 5px;">
-                    <i class="fa-solid fa-gem" style="color: var(--gold-accent);"></i> <strong>Stones:</strong> AAA+ CZ
+                    <i class="fa-solid fa-gem" style="color: var(--gold-accent);"></i> <strong>Stones:</strong> AAA+ CZ (${escapeHtml(extractVariantColorLabel(product))})
                 </span>
             </div>
         `;
     }
 
     // Gallery Thumbs
+    if (product.videoUrl) warmProductVideo(product.videoUrl);
     if (modalThumbs) {
         const gallery = (Array.isArray(product.images) && product.images.length)
             ? product.images.filter(i => i && (typeof i === 'string' || i.visible !== false)).map(i => typeof i === 'string' ? i : i.url)
@@ -6768,9 +8629,10 @@ function populateQuickViewModal(product) {
 
     // Sync Quick View modal Wishlist / Favourite button
     const modalWishBtn = document.getElementById('modalWishlistBtn');
+    const modalPid = String(product.id || '').trim();
     if (modalWishBtn) {
-        modalWishBtn.setAttribute('data-id', pid);
-        const isFav = (wishlist || []).some(w => String(w).trim() === pid);
+        modalWishBtn.setAttribute('data-id', modalPid);
+        const isFav = (wishlist || []).some(w => String(w).trim() === modalPid);
         modalWishBtn.classList.toggle('active', isFav);
         modalWishBtn.setAttribute('title', isFav ? 'Remove from Favourites' : 'Save to Favourites');
         modalWishBtn.setAttribute('aria-label', isFav ? 'Remove from Favourites' : 'Save to Favourites');
@@ -7173,31 +9035,88 @@ function showToast(message) {
 
 
 // ==========================================
-// CHATBOT WIDGET INJECTION
+// CHATBOT WIDGET INJECTION (AI CONCIERGE + DIRECT WHATSAPP & CALL)
 // ==========================================
+function getChatbotWelcomeHtml() {
+    return `
+        <div style="align-self: flex-start; background: #ffffff; padding: 13px 14px; border-radius: 12px; border-bottom-left-radius: 4px; color: #241e1d; font-size: 0.88rem; line-height: 1.5; border: 1px solid rgba(197,160,89,0.35); box-shadow: 0 3px 10px rgba(0,0,0,0.04); max-width: 92%;">
+            <div style="font-weight: 700; color: #8c6b28; margin-bottom: 4px;">
+                <i class="fa-solid fa-sparkles"></i> Welcome to Sorèva AI Concierge
+            </div>
+            <div>Ask me anything about our <strong>Necklaces, Earrings, Finger Rings, Pendants, Wristwear</strong>, shipping, coupons, or GST B2B orders!</div>
+            <div style="margin-top: 10px; padding-top: 8px; border-top: 1px dashed rgba(197,160,89,0.4); font-size: 0.78rem;">
+                <div style="font-weight: 600; color: #241e1d; margin-bottom: 6px;">Or connect directly with Customer Care (Mon–Sat, 10 AM – 6 PM IST):</div>
+                <div style="display: flex; flex-wrap: wrap; gap: 6px;">
+                    <a href="https://wa.me/919741118940?text=Hello%20Sor%C3%A8va%20Concierge%2C%20I%20would%20like%20assistance" target="_blank" rel="noopener" style="display: inline-flex; align-items: center; gap: 5px; background: #25D366; color: #fff; text-decoration: none; padding: 5px 10px; border-radius: 14px; font-weight: 600; font-size: 0.75rem;">
+                        <i class="fa-brands fa-whatsapp"></i> WhatsApp +91 97411 18940
+                    </a>
+                    <a href="tel:+919741118940" style="display: inline-flex; align-items: center; gap: 4px; background: #241e1d; color: #dfbd7c; text-decoration: none; padding: 5px 10px; border-radius: 14px; font-weight: 600; font-size: 0.75rem; border: 1px solid #c5a059;">
+                        <i class="fa-solid fa-phone"></i> Call +91 97411 18940
+                    </a>
+                </div>
+            </div>
+        </div>
+    `;
+}
+
 function initChatbot() {
     if (document.getElementById('chatbot-container')) return;
     
     const html = `
-    <div id="chatbot-container" style="position: fixed; bottom: 30px; right: 30px; z-index: 2147483647; display: flex; flex-direction: column; align-items: flex-end; font-family: sans-serif;">
-        <div id="chatbot-window" style="display: none; width: 340px; height: 450px; background: #fff; border-radius: 12px; box-shadow: 0 10px 40px rgba(0,0,0,0.2); flex-direction: column; overflow: hidden; margin-bottom: 20px; border: 2px solid #000;">
-            <div style="background: #000; color: #fff; padding: 16px; display: flex; justify-content: space-between; align-items: center;">
-                <h4 style="margin: 0; font-weight: bold; font-size: 1.2rem;">AI Concierge</h4>
-                <div style="display: flex; gap: 15px; align-items: center;">
-                    <button onclick="clearChatbotHistory()" aria-label="Clear Chat" title="Clear Chat History" style="background: none; border: none; color: #fff; cursor: pointer; font-size: 1rem; opacity: 0.8;"><i class="fa-solid fa-trash"></i></button>
-                    <button onclick="toggleChatbot()" style="background: none; border: none; color: #fff; cursor: pointer; font-size: 1.2rem; font-weight: bold;">X</button>
+    <div id="chatbot-container" style="position: fixed; bottom: 24px; right: 24px; z-index: 2147483647; display: flex; flex-direction: column; align-items: flex-end; font-family: var(--font-body, sans-serif);">
+        <div id="chatbot-window" style="display: none; width: 365px; max-width: calc(100vw - 32px); height: 530px; max-height: calc(100vh - 110px); background: #fcfaf7; border-radius: 16px; box-shadow: 0 18px 50px rgba(0,0,0,0.32); flex-direction: column; overflow: hidden; margin-bottom: 14px; border: 1.5px solid #c5a059;">
+            <!-- Luxury Header -->
+            <div style="background: linear-gradient(135deg, #1e1918, #2d2523); color: #fbf8f5; padding: 14px 16px; display: flex; justify-content: space-between; align-items: center; border-bottom: 1px solid rgba(197,160,89,0.35);">
+                <div style="display: flex; align-items: center; gap: 10px;">
+                    <div style="width: 34px; height: 34px; border-radius: 50%; background: rgba(197,160,89,0.2); border: 1px solid #c5a059; display: flex; align-items: center; justify-content: center; color: #dfbd7c;">
+                        <i class="fa-solid fa-headset"></i>
+                    </div>
+                    <div>
+                        <h4 style="margin: 0; font-weight: 700; font-size: 1rem; color: #dfbd7c; font-family: 'Playfair Display', Georgia, serif;">Sorèva AI Concierge</h4>
+                        <div style="font-size: 0.7rem; color: #81c784; display: flex; align-items: center; gap: 4px;">
+                            <span style="width: 6px; height: 6px; border-radius: 50%; background: #4caf50; display: inline-block;"></span> Instant Answers • WhatsApp &amp; Call
+                        </div>
+                    </div>
+                </div>
+                <div style="display: flex; gap: 12px; align-items: center;">
+                    <button onclick="clearChatbotHistory()" aria-label="Clear Chat" title="Reset Conversation" style="background: none; border: none; color: rgba(251,248,245,0.75); cursor: pointer; font-size: 0.92rem;"><i class="fa-solid fa-rotate-right"></i></button>
+                    <button onclick="toggleChatbot()" aria-label="Close Chat" style="background: none; border: none; color: #fbf8f5; cursor: pointer; font-size: 1.15rem; font-weight: bold;"><i class="fa-solid fa-xmark"></i></button>
                 </div>
             </div>
-            <div id="chatbot-messages" style="flex: 1; padding: 16px; overflow-y: auto; background: #f9f9f9; display: flex; flex-direction: column; gap: 12px;">
+
+            <!-- Persistent Direct WhatsApp & Calling Bar -->
+            <div style="background: #f4eee4; padding: 8px 12px; border-bottom: 1px solid rgba(197,160,89,0.3); display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap;">
+                <a href="https://wa.me/919741118940?text=Hello%20Sor%C3%A8va%20Concierge%2C%20I%20would%20like%20assistance" target="_blank" rel="noopener" style="flex: 1; display: inline-flex; align-items: center; justify-content: center; gap: 6px; background: #25D366; color: #fff; text-decoration: none; padding: 6px 10px; border-radius: 8px; font-weight: 700; font-size: 0.76rem; white-space: nowrap; box-shadow: 0 2px 6px rgba(37,211,102,0.25);">
+                    <i class="fa-brands fa-whatsapp" style="font-size: 0.92rem;"></i> WhatsApp Chat
+                </a>
+                <a href="tel:+919741118940" title="Call +91 97411 18940" style="flex: 1; display: inline-flex; align-items: center; justify-content: center; gap: 5px; background: #241e1d; color: #dfbd7c; text-decoration: none; padding: 6px 10px; border-radius: 8px; font-weight: 600; font-size: 0.76rem; border: 1px solid rgba(197,160,89,0.5); white-space: nowrap;">
+                    <i class="fa-solid fa-phone"></i> Call +91 97411 18940
+                </a>
+            </div>
+
+            <!-- Messages Stream -->
+            <div id="chatbot-messages" style="flex: 1; padding: 14px; overflow-y: auto; background: #faf7f2; display: flex; flex-direction: column; gap: 10px;">
                 <!-- History loaded here -->
             </div>
-            <div style="padding: 12px; background: #fff; border-top: 2px solid #000; display: flex; gap: 8px;">
-                <input type="text" id="chatbot-input" placeholder="Type your message..." style="flex: 1; padding: 12px; border: 2px solid #000; border-radius: 8px; font-size: 1rem; color: #000; background: #fff;" onkeypress="if(event.key === 'Enter') sendChatMessage()">
-                <button onclick="sendChatMessage()" style="background: #000; color: #fff; border: none; padding: 0 16px; border-radius: 8px; cursor: pointer; font-weight: bold;">SEND</button>
+
+            <!-- Quick Question Chips -->
+            <div style="padding: 7px 10px; background: #f4eee4; border-top: 1px solid rgba(197,160,89,0.22); display: flex; gap: 6px; overflow-x: auto; white-space: nowrap;">
+                <button type="button" onclick="askChatbotQuick('Show me Bridal Necklaces')" style="background: #fff; border: 1px solid rgba(197,160,89,0.45); color: #241e1d; border-radius: 14px; padding: 4px 10px; font-size: 0.73rem; font-weight: 600; cursor: pointer;">✨ Bridal Sets</button>
+                <button type="button" onclick="askChatbotQuick('What are your active coupon codes?')" style="background: #fff; border: 1px solid rgba(197,160,89,0.45); color: #241e1d; border-radius: 14px; padding: 4px 10px; font-size: 0.73rem; font-weight: 600; cursor: pointer;">🏷️ Coupons</button>
+                <button type="button" onclick="askChatbotQuick('Shipping & delivery time')" style="background: #fff; border: 1px solid rgba(197,160,89,0.45); color: #241e1d; border-radius: 14px; padding: 4px 10px; font-size: 0.73rem; font-weight: 600; cursor: pointer;">🚚 Shipping</button>
+                <button type="button" onclick="askChatbotQuick('How to place a Commercial GST order?')" style="background: #fff; border: 1px solid rgba(197,160,89,0.45); color: #241e1d; border-radius: 14px; padding: 4px 10px; font-size: 0.73rem; font-weight: 600; cursor: pointer;">🧾 GST Invoice</button>
+                <button type="button" onclick="askChatbotQuick('Customer care phone and WhatsApp')" style="background: #fff; border: 1px solid rgba(197,160,89,0.45); color: #241e1d; border-radius: 14px; padding: 4px 10px; font-size: 0.73rem; font-weight: 600; cursor: pointer;">📞 Customer Care</button>
+            </div>
+
+            <!-- Input Row -->
+            <div style="padding: 10px 12px; background: #fff; border-top: 1px solid rgba(197,160,89,0.3); display: flex; gap: 8px;">
+                <input type="text" id="chatbot-input" placeholder="Ask a question or search jewellery..." style="flex: 1; padding: 10px 12px; border: 1px solid rgba(197,160,89,0.5); border-radius: 8px; font-size: 0.88rem; color: #241e1d; background: #fff; outline: none;" onkeypress="if(event.key === 'Enter') sendChatMessage()">
+                <button onclick="sendChatMessage()" style="background: linear-gradient(135deg, #c5a059, #967537); color: #120e0d; border: none; padding: 0 16px; border-radius: 8px; cursor: pointer; font-weight: 700; font-size: 0.84rem;">SEND</button>
             </div>
         </div>
-        <button id="chatbot-toggle-btn" onclick="toggleChatbot()" style="width: 70px; height: 70px; border-radius: 50%; background: #000; color: #fff; border: 3px solid #fff; box-shadow: 0 4px 20px rgba(0,0,0,0.3); cursor: pointer; display: flex; align-items: center; justify-content: center; font-size: 1.1rem; font-weight: bold; transition: transform 0.2s ease;">
-            CHAT
+        <button id="chatbot-toggle-btn" onclick="toggleChatbot()" title="AI Concierge • WhatsApp & Call" style="width: 64px; height: 64px; border-radius: 50%; background: linear-gradient(135deg, #1e1918, #38302e); color: #dfbd7c; border: 2px solid #c5a059; box-shadow: 0 6px 24px rgba(0,0,0,0.35); cursor: pointer; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; font-size: 0.72rem; font-weight: 700; transition: transform 0.2s ease;">
+            <i class="fa-solid fa-comments" style="font-size: 1.25rem; color: #c5a059;"></i>
+            <span>CHAT</span>
         </button>
     </div>
     `;
@@ -7205,26 +9124,25 @@ function initChatbot() {
     document.body.insertAdjacentHTML('beforeend', html);
     
     const messagesDiv = document.getElementById('chatbot-messages');
-    const savedHistory = sessionStorage.getItem('soreva_chat_history');
+    const savedHistory = sessionStorage.getItem('soreva_chat_history_v3');
     if (savedHistory) {
         messagesDiv.innerHTML = savedHistory;
         setTimeout(() => { messagesDiv.scrollTop = messagesDiv.scrollHeight; }, 100);
     } else {
-        messagesDiv.innerHTML = `
-            <div style="align-self: flex-start; background: #e0e0e0; padding: 12px; border-radius: 12px; border-bottom-left-radius: 4px; color: #000; font-weight: 500; font-size: 0.95rem; border: 1px solid #ccc; max-width: 85%;">
-                Hello! I am your AI jewelry assistant. How can I help you today?
-            </div>
-        `;
+        messagesDiv.innerHTML = getChatbotWelcomeHtml();
     }
     
     window.clearChatbotHistory = function() {
-        sessionStorage.removeItem('soreva_chat_history');
+        sessionStorage.removeItem('soreva_chat_history_v3');
         const messagesDiv = document.getElementById('chatbot-messages');
-        messagesDiv.innerHTML = `
-            <div style="align-self: flex-start; background: #e0e0e0; padding: 12px; border-radius: 12px; border-bottom-left-radius: 4px; color: #000; font-weight: 500; font-size: 0.95rem; border: 1px solid #ccc; max-width: 85%;">
-                Hello! I am your AI jewelry assistant. How can I help you today?
-            </div>
-        `;
+        if (messagesDiv) messagesDiv.innerHTML = getChatbotWelcomeHtml();
+    };
+
+    window.askChatbotQuick = function(qText) {
+        const input = document.getElementById('chatbot-input');
+        if (!input) return;
+        input.value = qText;
+        sendChatMessage();
     };
 
     window.toggleChatbot = function() {
@@ -7233,7 +9151,7 @@ function initChatbot() {
         if (win.style.display === 'none') {
             win.style.display = 'flex';
             btn.style.transform = 'scale(0)';
-            setTimeout(() => document.getElementById('chatbot-input').focus(), 100);
+            setTimeout(() => document.getElementById('chatbot-input')?.focus(), 100);
         } else {
             win.style.display = 'none';
             btn.style.transform = 'scale(1)';
@@ -7247,18 +9165,18 @@ function initChatbot() {
         
         const messagesDiv = document.getElementById('chatbot-messages');
         messagesDiv.innerHTML += `
-            <div style="align-self: flex-end; background: #000; color: #fff; padding: 12px; border-radius: 12px; border-bottom-right-radius: 4px; font-weight: 500; font-size: 0.95rem; max-width: 85%;">
-                ${msg}
+            <div style="align-self: flex-end; background: #241e1d; color: #fbf8f5; padding: 10px 14px; border-radius: 12px; border-bottom-right-radius: 4px; font-weight: 500; font-size: 0.88rem; max-width: 85%; border: 1px solid rgba(197,160,89,0.4);">
+                ${escapeHtml(msg)}
             </div>
         `;
-        sessionStorage.setItem('soreva_chat_history', messagesDiv.innerHTML);
+        sessionStorage.setItem('soreva_chat_history_v3', messagesDiv.innerHTML);
         input.value = '';
         messagesDiv.scrollTop = messagesDiv.scrollHeight;
         
         const typingId = 'typing-' + Date.now();
         messagesDiv.innerHTML += `
-            <div id="${typingId}" style="align-self: flex-start; background: #e0e0e0; padding: 12px; border-radius: 12px; border-bottom-left-radius: 4px; color: #000; font-weight: 500; font-size: 0.95rem; max-width: 85%;">
-                Thinking...
+            <div id="${typingId}" style="align-self: flex-start; background: #fff; padding: 10px 14px; border-radius: 12px; border-bottom-left-radius: 4px; color: #7c6230; font-weight: 600; font-size: 0.84rem; border: 1px solid rgba(197,160,89,0.3); max-width: 85%;">
+                <i class="fa-solid fa-spinner fa-spin"></i> Concierge is typing...
             </div>
         `;
         messagesDiv.scrollTop = messagesDiv.scrollHeight;
@@ -7270,19 +9188,26 @@ function initChatbot() {
                 body: JSON.stringify({ message: msg })
             });
             const data = await res.json();
-            document.getElementById(typingId).remove();
+            const tEl = document.getElementById(typingId);
+            if (tEl) tEl.remove();
             messagesDiv.innerHTML += `
-                <div style="align-self: flex-start; background: #e0e0e0; padding: 12px; border-radius: 12px; border-bottom-left-radius: 4px; color: #000; font-weight: 500; font-size: 0.95rem; border: 1px solid #ccc; max-width: 85%;">
+                <div style="align-self: flex-start; background: #ffffff; padding: 12px 14px; border-radius: 12px; border-bottom-left-radius: 4px; color: #241e1d; font-size: 0.87rem; line-height: 1.5; border: 1px solid rgba(197,160,89,0.35); box-shadow: 0 3px 10px rgba(0,0,0,0.04); max-width: 92%;">
                     ${data.reply}
                 </div>
             `;
             messagesDiv.scrollTop = messagesDiv.scrollHeight;
-            sessionStorage.setItem('soreva_chat_history', messagesDiv.innerHTML);
+            sessionStorage.setItem('soreva_chat_history_v3', messagesDiv.innerHTML);
         } catch (e) {
-            document.getElementById(typingId).remove();
+            const tEl = document.getElementById(typingId);
+            if (tEl) tEl.remove();
+            const waFallback = `https://wa.me/919741118940?text=${encodeURIComponent('Hello Sorèva Concierge, I need help with: ' + msg)}`;
             messagesDiv.innerHTML += `
-                <div style="align-self: flex-start; background: #ffebee; padding: 12px; border-radius: 12px; border-bottom-left-radius: 4px; color: #d32f2f; font-weight: bold; font-size: 0.95rem; max-width: 85%;">
-                    Network Error.
+                <div style="align-self: flex-start; background: #ffffff; padding: 12px 14px; border-radius: 12px; border-bottom-left-radius: 4px; color: #241e1d; font-size: 0.86rem; border: 1px solid rgba(197,160,89,0.35); max-width: 92%;">
+                    <div>You can reach our Customer Care team directly for immediate assistance:</div>
+                    <div style="display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px;">
+                        <a href="${waFallback}" target="_blank" rel="noopener" style="background: #25D366; color: #fff; text-decoration: none; padding: 5px 10px; border-radius: 14px; font-weight: 600; font-size: 0.75rem;"><i class="fa-brands fa-whatsapp"></i> WhatsApp +91 97411 18940</a>
+                        <a href="tel:+919741118940" style="background: #241e1d; color: #dfbd7c; text-decoration: none; padding: 5px 10px; border-radius: 14px; font-weight: 600; font-size: 0.75rem;">Call +91 97411 18940</a>
+                    </div>
                 </div>
             `;
         }
@@ -7301,16 +9226,23 @@ let logoTypingTimeouts = [];
 
 function closeEntryPrologue() {
     const intro = document.getElementById('entryExperience');
-    if (!intro || !entryActive) return;
+    if (!intro) return;
     
     entryActive = false;
     if (entryAutoTimer) clearTimeout(entryAutoTimer);
     
     intro.classList.add('unveiled');
     document.body.style.overflow = '';
+    setTimeout(() => {
+        if (!entryActive && intro) {
+            intro.style.display = 'none';
+        }
+    }, 850);
     
     // Store in session so it only plays once per session
-    sessionStorage.setItem('soreva_intro_played', 'true');
+    try {
+        sessionStorage.setItem('soreva_intro_played', 'true');
+    } catch (e) {}
 }
 
 function initIntro() {
@@ -7320,13 +9252,26 @@ function initIntro() {
     // Play only once per session
     if (sessionStorage.getItem('soreva_intro_played') === 'true') {
         intro.style.display = 'none';
+        document.body.style.overflow = '';
         return;
     }
     
     intro.style.display = 'flex';
     intro.classList.remove('unveiled');
-    document.body.style.overflow = 'hidden';
+    // Never lock body overflow during intro so immediate scrolling is never stuck
+    document.body.style.overflow = '';
     entryActive = true;
+
+    // Dismiss intro immediately if user starts scrolling or pressing keys
+    const dismissOnScrollOrKey = () => {
+        if (entryActive) closeEntryPrologue();
+        window.removeEventListener('wheel', dismissOnScrollOrKey);
+        window.removeEventListener('touchmove', dismissOnScrollOrKey);
+        window.removeEventListener('keydown', dismissOnScrollOrKey);
+    };
+    window.addEventListener('wheel', dismissOnScrollOrKey, { passive: true, once: true });
+    window.addEventListener('touchmove', dismissOnScrollOrKey, { passive: true, once: true });
+    window.addEventListener('keydown', dismissOnScrollOrKey, { passive: true, once: true });
     
     // Clear previous timeouts if re-running
     logoTypingTimeouts.forEach(t => clearTimeout(t));
@@ -7388,25 +9333,64 @@ function initPatreonHero() {
         HERO_SLIDES = (typeof DEFAULT_HERO_SLIDES !== 'undefined' && DEFAULT_HERO_SLIDES.length) ? [...DEFAULT_HERO_SLIDES] : [];
     }
 
-    // 1. Render all full-bleed background slide images for instant crossfading & click navigation
-    slidesWrapper.innerHTML = HERO_SLIDES.map((slide, idx) => `
-        <div class="hero-slide-item ${idx === currentHeroIndex ? 'active' : ''}" data-index="${idx}" style="cursor: pointer;" title="Click to view ${slide.name || 'this collection'}">
-            <img class="hero-slide-bg" src="${slide.image}" alt="${slide.name || 'Hero slide'}" loading="${idx === 0 ? 'eager' : 'lazy'}" onerror="this.onerror=null; this.src='assets/hero/hero-slide-${(idx % 8) + 1}.jpg';">
-        </div>
-    `).join('');
+    // 1. Render or update all full-bleed background slide images without destroying already-loaded <img> nodes
+    const normalizeHeroImg = (u) => {
+        const opt = (typeof getOptimizedImgUrl === 'function') ? getOptimizedImgUrl(u) : String(u || '');
+        return opt.replace(/^\/+/, '').split('?')[0];
+    };
+    const existingItems = slidesWrapper.querySelectorAll('.hero-slide-item');
+    let canReuseDom = (existingItems.length === HERO_SLIDES.length);
+    if (canReuseDom) {
+        existingItems.forEach((itemEl, idx) => {
+            const imgEl = itemEl.querySelector('img.hero-slide-bg');
+            const targetSrc = HERO_SLIDES[idx].image || `assets/hero/hero-slide-${(idx % 8) + 1}.webp`;
+            if (!imgEl || normalizeHeroImg(imgEl.getAttribute('src')) !== normalizeHeroImg(targetSrc)) {
+                canReuseDom = false;
+            }
+        });
+    }
+    if (canReuseDom) {
+        existingItems.forEach((itemEl, idx) => {
+            itemEl.classList.toggle('active', idx === currentHeroIndex);
+            itemEl.style.cursor = 'pointer';
+            itemEl.title = `Click to view ${HERO_SLIDES[idx].name || 'this collection'}`;
+        });
+    } else {
+        slidesWrapper.innerHTML = HERO_SLIDES.map((slide, idx) => {
+            const rawSrc = slide.image || `assets/hero/hero-slide-${(idx % 8) + 1}.webp`;
+            const imgSrc = (typeof getOptimizedImgUrl === 'function') ? getOptimizedImgUrl(rawSrc) : rawSrc;
+            return `
+            <div class="hero-slide-item ${idx === currentHeroIndex ? 'active' : ''}" data-index="${idx}" style="cursor: pointer;" title="Click to view ${slide.name || 'this collection'}">
+                <img class="hero-slide-bg" src="${imgSrc}" alt="${slide.name || 'Hero slide'}" loading="${idx === 0 ? 'eager' : 'lazy'}" ${idx === 0 ? 'fetchpriority="high"' : ''} decoding="async">
+            </div>
+            `;
+        }).join('');
+    }
+
+    // Resolve target product URL for any hero slide
+    function resolveHeroSlideUrl(slide) {
+        if (!slide) return 'catalog.html';
+        let rawUrl = (slide.linkUrl || slide.ctaLink || '').trim();
+        rawUrl = rawUrl.replace(/^https?:\/\/(dev\.)?soreva\.in\/+/i, '');
+        if (rawUrl && !rawUrl.startsWith('#') && rawUrl !== 'catalog.html') {
+            return rawUrl;
+        }
+        const pid = slide.productId ? String(slide.productId).trim() : '';
+        if (pid) {
+            return `product.html?id=${encodeURIComponent(pid)}`;
+        }
+        if (rawUrl && !rawUrl.startsWith('#')) {
+            return rawUrl;
+        }
+        return 'catalog.html';
+    }
 
     // Jump navigation handler for hero clicks
     function navigateToHeroSlideUrl(slide) {
         if (!slide) return;
-        const targetUrl = (slide.linkUrl || slide.ctaLink || (slide.productId ? `product.html?id=${encodeURIComponent(slide.productId)}` : '#categoryGrid')).trim();
+        const targetUrl = resolveHeroSlideUrl(slide);
         if (!targetUrl) return;
-        if (targetUrl.startsWith('#')) {
-            const targetEl = document.querySelector(targetUrl);
-            if (targetEl) targetEl.scrollIntoView({ behavior: 'smooth' });
-            else window.location.hash = targetUrl;
-        } else {
-            window.location.href = targetUrl;
-        }
+        window.location.href = targetUrl;
     }
 
     let heroTouchDidSwipe = false;
@@ -7429,6 +9413,8 @@ function initPatreonHero() {
         navigateToHeroSlideUrl(currentSlide);
     };
 
+    heroSection.style.cursor = 'pointer';
+    heroSection.onclick = handleHeroBannerClick;
     slidesWrapper.onclick = handleHeroBannerClick;
 
     const activePieceBadge = document.getElementById('heroActivePieceBadge');
@@ -7610,18 +9596,22 @@ function updateHeroUI() {
 
     if (activeNameEl) activeNameEl.textContent = slide.name || 'Featured Piece';
     if (activePriceEl) {
-        // Pricing completely removed per user request: only show finish/edition if present
-        if (slide.finish && slide.finish.trim()) {
-            activePriceEl.textContent = slide.finish.trim();
-            activePriceEl.style.display = 'block';
-        } else {
-            activePriceEl.textContent = '';
-            activePriceEl.style.display = 'none';
-        }
+        activePriceEl.textContent = '';
+        activePriceEl.style.display = 'none';
     }
 
     if (ctaBtn) {
-        const targetUrl = (slide.linkUrl || slide.ctaLink || (slide.productId ? `product.html?id=${encodeURIComponent(slide.productId)}` : '#categoryGrid')).trim();
+        let rawUrl = (slide.linkUrl || slide.ctaLink || '').trim();
+        rawUrl = rawUrl.replace(/^https?:\/\/(dev\.)?soreva\.in\/+/i, '');
+        const pid = slide.productId ? String(slide.productId).trim() : '';
+        let targetUrl = 'catalog.html';
+        if (rawUrl && !rawUrl.startsWith('#') && rawUrl !== 'catalog.html') {
+            targetUrl = rawUrl;
+        } else if (pid) {
+            targetUrl = `product.html?id=${encodeURIComponent(pid)}`;
+        } else if (rawUrl && !rawUrl.startsWith('#')) {
+            targetUrl = rawUrl;
+        }
         ctaBtn.href = targetUrl;
         if (slide.ctaText) {
             const textSpan = ctaBtn.querySelector('span');
@@ -7630,6 +9620,34 @@ function updateHeroUI() {
     }
 }
 
+
+async function switchPdpVariant(variantId) {
+    if (!variantId) return;
+    let vProd = (typeof findProductById === 'function') ? findProductById(variantId) : null;
+    if (!vProd && window.currentPdpProduct && Array.isArray(window.currentPdpProduct.variants)) {
+        vProd = window.currentPdpProduct.variants.find(v => String(v.id) === String(variantId));
+    }
+    if (!vProd) {
+        try {
+            const resp = await fetch(`/api/product?id=${encodeURIComponent(variantId)}`);
+            if (resp.ok) {
+                const data = await resp.json();
+                if (data && data.success && data.product) {
+                    vProd = data.product;
+                }
+            }
+        } catch (e) {}
+    }
+    if (!vProd) return;
+    if (!vProd.variants && window.currentPdpProduct && Array.isArray(window.currentPdpProduct.variants)) {
+        vProd.variants = window.currentPdpProduct.variants;
+    }
+    if (window.history && window.history.replaceState) {
+        window.history.replaceState(null, '', `product.html?id=${encodeURIComponent(vProd.id)}`);
+    }
+    renderProductPageContent(vProd);
+}
+window.switchPdpVariant = switchPdpVariant;
 
 // ==========================================
 // Product Details Page (PDP)
@@ -7644,9 +9662,17 @@ function renderProductPageContent(product) {
 
     const pdpMainImg = document.getElementById('pdpMainImg');
     const optPrimary = getOptimizedImgUrl(product.primaryImg) || 'assets/placeholder-jewelry.svg';
-    if (pdpMainImg) {
+    const isSameProductVideoActive = Boolean(
+        pdpMainImg &&
+        pdpMainImg.tagName &&
+        pdpMainImg.tagName.toLowerCase() === 'video' &&
+        window.currentPdpProduct &&
+        String(window.currentPdpProduct.id) === String(product.id)
+    );
+    if (pdpMainImg && !isSameProductVideoActive) {
         pdpMainImg.onerror = function() { this.onerror = null; this.src = 'assets/placeholder-jewelry.svg'; };
         if (pdpMainImg.tagName && pdpMainImg.tagName.toLowerCase() === 'video') {
+            try { pdpMainImg.pause(); } catch (e) {}
             const newImg = document.createElement('img');
             newImg.id = 'pdpMainImg';
             newImg.src = optPrimary;
@@ -7670,19 +9696,23 @@ function renderProductPageContent(product) {
             : ((product.gallery && product.gallery.length) ? product.gallery : [product.primaryImg].filter(Boolean));
         let galleryHtml = gallery.map((rawImg, idx) => {
             const optImg = getOptimizedImgUrl(rawImg);
+            const isActiveThumb = (idx === 0 && !isSameProductVideoActive);
             return `
-            <img src="${optImg}" class="pdp-thumb-img ${idx === 0 ? 'active' : ''}" 
-                 onclick="const main=document.getElementById('pdpMainImg'); if(main.tagName==='VIDEO'){ const imgEl=document.createElement('img'); imgEl.id='pdpMainImg'; imgEl.src='${optImg}'; imgEl.style=main.getAttribute('style'); imgEl.onerror=function(){this.onerror=null;this.src='assets/placeholder-jewelry.svg';}; main.replaceWith(imgEl); } else { main.src='${optImg}'; main.onerror=function(){this.onerror=null;this.src='assets/placeholder-jewelry.svg';}; } document.querySelectorAll('.pdp-thumb-img').forEach(el=>el.style.borderColor='transparent'); this.style.borderColor='var(--gold-accent)';" 
+            <img src="${optImg}" class="pdp-thumb-img ${isActiveThumb ? 'active' : ''}" 
+                 onclick="switchPdpMainImage(this, '${optImg}')" 
                  onerror="this.onerror=null; this.src='assets/placeholder-jewelry.svg';"
-                 style="width: 80px; height: 100px; object-fit: cover; border-radius: 8px; cursor: pointer; border: 2px solid ${idx === 0 ? 'var(--gold-accent)' : 'transparent'};">
+                 style="width: 80px; height: 100px; object-fit: cover; border-radius: 8px; cursor: pointer; border: 2px solid ${isActiveThumb ? 'var(--gold-accent)' : 'transparent'};">
             `;
         }).join('');
 
         if (product.videoUrl) {
             const optVidUrl = getOptimizedVideoUrl(product.videoUrl);
+            preparePdpVideoPreload(optVidUrl, optPrimary);
             galleryHtml += `
-                <div style="width: 80px; height: 100px; border-radius: 8px; cursor: pointer; border: 2px solid transparent; position: relative; background: #181311; overflow: hidden; flex-shrink: 0;"
-                     onclick="const main=document.getElementById('pdpMainImg'); const vidEl=document.createElement('video'); vidEl.id='pdpMainImg'; vidEl.src='${optVidUrl}'; vidEl.autoplay=true; vidEl.muted=true; vidEl.loop=true; vidEl.playsinline=true; vidEl.controls=true; vidEl.style.cssText=main.getAttribute('style')||'width:100%;height:100%;object-fit:contain;'; main.replaceWith(vidEl); document.querySelectorAll('.pdp-thumb-img').forEach(el=>el.style.borderColor='transparent'); this.style.borderColor='var(--gold-accent)';">
+                <div class="pdp-video-thumb" style="width: 80px; height: 100px; border-radius: 8px; cursor: pointer; border: 2px solid ${isSameProductVideoActive ? 'var(--gold-accent)' : 'transparent'}; position: relative; background: #181311; overflow: hidden; flex-shrink: 0;"
+                     onmouseenter="preparePdpVideoPreload('${optVidUrl}', '${optPrimary}')"
+                     ontouchstart="preparePdpVideoPreload('${optVidUrl}', '${optPrimary}')"
+                     onclick="playPdpVideo(this, '${optVidUrl}', '${optPrimary}')">
                     <img src="${optPrimary}" alt="Product Video" style="width: 100%; height: 100%; object-fit: cover; opacity: 0.82;" loading="lazy" decoding="async" onerror="this.style.display='none';">
                     <div style="position: absolute; top: 50%; left: 50%; transform: translate(-50%, -50%); color: white; background: rgba(0,0,0,0.62); border: 1px solid rgba(197,160,89,0.7); border-radius: 50%; width: 30px; height: 30px; display: flex; align-items: center; justify-content: center;">
                         <i class="fa-solid fa-play" style="font-size: 0.75rem; margin-left: 2px;"></i>
@@ -7762,11 +9792,61 @@ function renderProductPageContent(product) {
         desc.innerHTML = product.description || `Sculpted with haute joaillerie precision, the ${product.name} features diamond-grade Austrian cubic zirconia crystals hand-finished in enduring ${formatPlating(product.plating)} with anti-tarnish protective sealing.`;
     }
 
+    // Render Color / Stone Variant Swatch Selector on PDP (Option B)
+    window.currentPdpProduct = product;
+    const variants = getProductVariants(product);
+    let pdpVariantWrap = document.getElementById('pdpColorVariantsWrap');
+    if (variants && variants.length > 1) {
+        if (!pdpVariantWrap) {
+            pdpVariantWrap = document.createElement('div');
+            pdpVariantWrap.id = 'pdpColorVariantsWrap';
+            if (desc && desc.parentNode) {
+                desc.insertAdjacentElement('afterend', pdpVariantWrap);
+            }
+        }
+        const activeColor = extractVariantColorLabel(product);
+        const cardsHtml = variants.map(v => {
+            const isCur = String(v.id) === String(product.id);
+            const cLabel = extractVariantColorLabel(v);
+            const hex = getVariantHexColor(v);
+            const vOos = isProductOutOfStock(v);
+            const vImg = getOptimizedImgUrl(v.primaryImg) || 'assets/placeholder-jewelry.svg';
+            return `
+                <button type="button" onclick="switchPdpVariant('${v.id}')" title="${escapeHtml(v.name || cLabel)}" style="display: flex; align-items: center; gap: 8px; padding: 6px 12px 6px 7px; border-radius: 10px; border: ${isCur ? '2px solid #c5a059' : '1px solid rgba(197,160,89,0.35)'}; background: ${isCur ? 'rgba(197,160,89,0.16)' : '#fff'}; box-shadow: ${isCur ? '0 4px 12px rgba(197,160,89,0.2)' : 'none'}; cursor: pointer; opacity: ${vOos ? '0.5' : '1'}; transition: all 0.18s;">
+                    <img src="${vImg}" alt="${escapeHtml(cLabel)}" style="width: 34px; height: 34px; border-radius: 6px; object-fit: cover; border: 1px solid rgba(0,0,0,0.12);" onerror="this.src='assets/placeholder-jewelry.svg';">
+                    <div style="text-align: left;">
+                        <div style="display: flex; align-items: center; gap: 5px; font-size: 0.82rem; font-weight: ${isCur ? '700' : '600'}; color: var(--text-dark);">
+                            <span style="width: 10px; height: 10px; border-radius: 50%; background: ${hex}; border: 1px solid rgba(0,0,0,0.22); display: inline-block;"></span>
+                            <span>${escapeHtml(cLabel)}</span>
+                        </div>
+                        <div style="font-size: 0.72rem; color: ${vOos ? '#dc2626' : '#6b7280'};">${vOos ? 'Out of Stock' : formatPrice(v.priceINR || product.priceINR)}</div>
+                    </div>
+                </button>
+            `;
+        }).join('');
+        pdpVariantWrap.style.cssText = 'margin: 16px 0 20px; padding: 14px 16px; background: rgba(197, 160, 89, 0.06); border: 1px solid rgba(197, 160, 89, 0.28); border-radius: 12px;';
+        pdpVariantWrap.innerHTML = `
+            <div style="display: flex; align-items: center; justify-content: space-between; margin-bottom: 10px; font-size: 0.86rem;">
+                <span style="color: var(--text-dark); font-weight: 600;">
+                    <i class="fa-solid fa-palette" style="color: var(--gold-accent); margin-right: 6px;"></i>
+                    Available Color / Stone Options: <strong style="color: #8c6b28;">${escapeHtml(activeColor)}</strong>
+                </span>
+                <span style="font-size: 0.76rem; color: var(--text-muted); font-weight: 600;">${variants.length} Variants in This Design</span>
+            </div>
+            <div style="display: flex; gap: 10px; flex-wrap: wrap;">
+                ${cardsHtml}
+            </div>
+        `;
+    } else if (pdpVariantWrap) {
+        pdpVariantWrap.style.display = 'none';
+    }
+
     // Render Unified Collapsible Accordions (Product Details, Shipping & Returns, Care Instructions)
     const isSilver = (product.category === 'silver' || (product.subCategory && product.subCategory.toLowerCase().includes('silver')));
     const platingStr = formatPlating(product.plating || product.finish || '24K Gold');
-    const stoneInfo = product.stoneColor 
-        ? `AAA+ Handset Austrian Cubic Zirconia (${escapeHtml(product.stoneColor)})` 
+    const resolvedPdpStone = extractVariantColorLabel(product) || product.stoneColor;
+    const stoneInfo = resolvedPdpStone 
+        ? `AAA+ Handset Austrian Cubic Zirconia (${escapeHtml(resolvedPdpStone)})` 
         : 'AAA+ Handset Austrian Cubic Zirconia (Diamond Setting)';
 
     let detailsHtml = `
@@ -7860,7 +9940,7 @@ function renderProductPageContent(product) {
                         <i class="fa-solid fa-chevron-down" style="font-size: 0.8rem;"></i>
                     </summary>
                     <div style="padding-top: 16px; color: var(--text-muted); font-size: 0.95rem; line-height: 1.6;">
-                        • Free insured delivery across India.<br>
+                        • Free delivery across India.<br>
                         • <strong>Processing & Dispatch:</strong> 1–3 business days after payment confirmation.<br>
                         • <strong>Transit & Delivery:</strong> 3–7 business days with real-time SMS, WhatsApp & Email tracking.<br>
                         • <strong>Sorèva Care:</strong> 48-hour claim window for damaged, defective, or incorrect items (unboxing video required).<br>
@@ -8029,8 +10109,18 @@ function renderSimilarProducts(currentProduct) {
     // Sort descending by score
     scored.sort((a, b) => b.score - a.score);
 
-    // Pick top 4 masterpieces
-    const similarItems = scored.slice(0, 4).map(s => s.product);
+    // Deduplicate by design group and pick top 4 masterpieces
+    const currentGroupKey = getDesignGroupKey(currentProduct);
+    const seenGroups = new Set([currentGroupKey]);
+    const similarItems = [];
+    for (let i = 0; i < scored.length && similarItems.length < 4; i++) {
+        const cand = scored[i].product;
+        const gk = getDesignGroupKey(cand);
+        if (!seenGroups.has(gk)) {
+            seenGroups.add(gk);
+            similarItems.push(cand);
+        }
+    }
 
     if (sec) sec.style.display = 'block';
 
@@ -8042,6 +10132,7 @@ function renderSimilarProducts(currentProduct) {
         const priorityAttrs = isTop ? 'loading="eager" fetchpriority="high" decoding="async"' : 'loading="lazy" decoding="async"';
         const primaryUrl = getOptimizedImgUrl(product.primaryImg);
         const hoverUrl = getOptimizedImgUrl(product.hoverImg);
+        const swatchesHtml = renderCardVariantSwatchesHtml(product);
         return `
             <div class="product-card ${oos ? 'is-out-of-stock' : ''}" data-id="${product.id}" onclick="handleProductCardClick(event, '${product.id}')" style="cursor: pointer;">
                 <div class="product-thumb-wrap ${!hasHover ? 'scale-hover-only' : ''}">
@@ -8067,13 +10158,21 @@ function renderSimilarProducts(currentProduct) {
                 <div class="product-details">
                     <div style="display: flex; justify-content: space-between; align-items: center; gap: 6px; margin-bottom: 4px;">
                         <span class="product-category-sub" style="margin-bottom: 0;">${escapeHtml(product.subCategory || product.category)}</span>
-                        <span class="product-finish-pill" title="Crafted Finish">${formatPlating(product.plating)}</span>
                     </div>
-                    <h3 class="product-title">${escapeHtml(product.name)}</h3>
+                    <h3 class="product-title" title="${escapeHtml(product.name)}">${escapeHtml(product.name)}</h3>
+                    ${swatchesHtml}
+                    <div class="curation-rating">
+                        <span class="curation-stars">★★★★★</span>
+                        <span class="curation-score">${product.rating || 4.9}</span>
+                        <span class="curation-count">(${product.reviews || 16})</span>
+                    </div>
                     <div class="product-price-row">
                         <span class="price-current">${formatPrice(product.priceINR)}</span>
                         ${product.originalPriceINR > product.priceINR ? `<span class="price-original">${formatPrice(product.originalPriceINR)}</span>` : ''}
                     </div>
+                    <button type="button" class="curation-add-cart-btn ${oos ? 'btn-out-of-stock' : ''}" ${oos ? 'disabled' : `onclick="event.stopPropagation(); addToCart('${product.id}');"`}>
+                        ${oos ? '<i class="fa-solid fa-ban"></i> Out of Stock' : '<i class="fa-solid fa-cart-shopping"></i> Add to Cart'}
+                    </button>
                 </div>
             </div>
         `;
@@ -8283,6 +10382,20 @@ function renderCuratedBadges() {
 
     if (!newLaunchTrack && !trendingTrack && !bestsellersTrack) return;
 
+    function dedupeByDesignGroup(arr) {
+        const seen = new Set();
+        const out = [];
+        for (let i = 0; i < arr.length; i++) {
+            const p = arr[i];
+            const gk = getDesignGroupKey(p);
+            if (!seen.has(gk)) {
+                seen.add(gk);
+                out.push(p);
+            }
+        }
+        return out;
+    }
+
     function buildCardsHtml(items, badgeClass, badgeIcon, badgeLabel) {
         return items.map((p, idx) => {
             const priceCurr = typeof formatPrice === 'function' ? formatPrice(p.priceINR) : `₹${p.priceINR.toLocaleString('en-IN')}`;
@@ -8294,9 +10407,10 @@ function renderCuratedBadges() {
             const sub = p.subCategory || (p.category ? p.category.charAt(0).toUpperCase() + p.category.slice(1) : 'Fine Jewellery');
             const isWishlisted = (typeof wishlist !== 'undefined') && (wishlist.includes(p.id) || wishlist.includes(p.sku));
             const loadAttr = idx < 5 ? 'loading="eager" decoding="async"' : 'loading="lazy" decoding="async"';
+            const swatchesHtml = renderCardVariantSwatchesHtml(p);
 
             return `
-                <div class="curation-card" onclick="handleProductCardClick(event, '${p.id}')" role="button" tabindex="0" aria-label="${p.name}">
+                <div class="curation-card" data-id="${p.id}" onclick="handleProductCardClick(event, '${p.id}')" role="button" tabindex="0" aria-label="${p.name}">
                     <div class="curation-media-wrap">
                         <img class="curation-img" src="${getOptimizedImgUrl(p.primaryImg)}" alt="${p.name}" ${loadAttr} onload="this.classList.add('is-loaded'); if(this.parentElement) this.parentElement.classList.add('img-loaded');" onerror="this.onerror=null; this.src='assets/placeholder-jewelry.svg'; if(this.parentElement) this.parentElement.classList.add('img-loaded');">
                         <div class="product-badges">
@@ -8314,9 +10428,9 @@ function renderCuratedBadges() {
                     <div class="curation-body">
                         <div style="display: flex; justify-content: space-between; align-items: center; gap: 6px; margin-bottom: 4px;">
                             <span class="curation-cat-tag" style="margin-bottom: 0;">${sub}</span>
-                            <span class="product-finish-pill" title="Crafted Finish">${formatPlating(p.plating)}</span>
                         </div>
                         <h3 class="curation-title" title="${p.name}">${p.name}</h3>
+                        ${swatchesHtml}
                         <div class="curation-rating">
                             <span class="curation-stars">★★★★★</span>
                             <span class="curation-score">${rating}</span>
@@ -8335,29 +10449,64 @@ function renderCuratedBadges() {
         }).join('');
     }
 
-    // 1. New Launch
-    if (newLaunchTrack) {
-        let nlItems = PRODUCTS.filter(p => p.badge && (p.badge.toLowerCase().includes('new') || p.badge.toLowerCase().includes('launch')) && !isProductOutOfStock(p));
-        if (nlItems.length > 0) {
-            // Group by category and interleave in round-robin fashion so the homepage track shows a varied mix
-            const catMap = {};
-            nlItems.forEach(p => {
-                const c = (p.category || 'other').toLowerCase();
-                if (!catMap[c]) catMap[c] = [];
-                catMap[c].push(p);
-            });
-            const cats = Object.keys(catMap);
-            const mixedNl = [];
-            const maxLen = Math.max(...cats.map(c => catMap[c].length), 0);
-            for (let i = 0; i < maxLen; i++) {
-                cats.forEach(c => {
-                    if (i < catMap[c].length && mixedNl.length < 24) {
-                        mixedNl.push(catMap[c][i]);
-                    }
-                });
+    // Single-pass bucketing over PRODUCTS to avoid 6x full-catalog scans on the main thread
+    const nlPrimary = [], nlFallback = [], nlSeen = new Set();
+    const trPrimary = [], trFallback = [], trSeen = new Set();
+    const bsPrimary = [], bsFallback = [], bsSeen = new Set();
+
+    for (let i = 0; i < PRODUCTS.length; i++) {
+        const p = PRODUCTS[i];
+        if (!p || p.disabled || p.active === false || p.active === 0 || isProductOutOfStock(p)) continue;
+
+        const gk = getDesignGroupKey(p);
+        const subLower = String(p.subCategory || '').toLowerCase();
+        const badgeLower = p.badge ? String(p.badge).toLowerCase() : '';
+
+        if (newLaunchTrack && subLower.includes('collar') && !nlSeen.has(gk)) {
+            if (badgeLower && (badgeLower.includes('new') || badgeLower.includes('launch'))) {
+                if (nlPrimary.length < 24) {
+                    nlSeen.add(gk);
+                    nlPrimary.push(p);
+                }
+            } else if (nlFallback.length < 24) {
+                nlSeen.add(gk);
+                nlFallback.push(p);
             }
+        }
+
+        if (trendingTrack && subLower.includes('classic') && !trSeen.has(gk)) {
+            if (badgeLower && badgeLower.includes('trend')) {
+                if (trPrimary.length < 24) {
+                    trSeen.add(gk);
+                    trPrimary.push(p);
+                }
+            } else if (trFallback.length < 24) {
+                trSeen.add(gk);
+                trFallback.push(p);
+            }
+        }
+
+        if (bestsellersTrack && !bsSeen.has(gk)) {
+            if (badgeLower && (badgeLower.includes('best') || badgeLower.includes('seller'))) {
+                if (bsPrimary.length < 24) {
+                    bsSeen.add(gk);
+                    bsPrimary.push(p);
+                }
+            } else if (bsFallback.length < 24) {
+                bsSeen.add(gk);
+                bsFallback.push(p);
+            }
+        }
+    }
+
+    // 1. New Launch (Strictly Collar Necklaces)
+    if (newLaunchTrack) {
+        const nlItems = nlPrimary.concat(nlFallback).slice(0, 24);
+        const sig = nlItems.map(p => `${p.id}:${p.priceINR}`).join('|') + `@${currentCurrency}`;
+        if (nlItems.length > 0 && newLaunchTrack.dataset.renderedSig !== sig) {
+            newLaunchTrack.dataset.renderedSig = sig;
             newLaunchTrack.innerHTML = buildCardsHtml(
-                mixedNl.length > 0 ? mixedNl : nlItems.slice(0, 20), 
+                nlItems, 
                 'badge-new-launch', 
                 '<i class="fa-solid fa-sparkles" style="margin-right: 4px; font-size: 0.62rem;"></i>', 
                 'New Launch'
@@ -8365,12 +10514,14 @@ function renderCuratedBadges() {
         }
     }
 
-    // 2. Trending
+    // 2. Trending (Strictly Classic Necklaces)
     if (trendingTrack) {
-        let trItems = PRODUCTS.filter(p => p.badge && p.badge.toLowerCase().includes('trend'));
-        if (trItems.length >= 10) {
+        const trItems = trPrimary.concat(trFallback).slice(0, 24);
+        const sig = trItems.map(p => `${p.id}:${p.priceINR}`).join('|') + `@${currentCurrency}`;
+        if (trItems.length > 0 && trendingTrack.dataset.renderedSig !== sig) {
+            trendingTrack.dataset.renderedSig = sig;
             trendingTrack.innerHTML = buildCardsHtml(
-                trItems.slice(0, 15), 
+                trItems, 
                 'badge-trending', 
                 '<i class="fa-solid fa-fire" style="margin-right: 4px; font-size: 0.65rem;"></i>', 
                 'Trending'
@@ -8380,12 +10531,14 @@ function renderCuratedBadges() {
 
     // 3. Best Sellers
     if (bestsellersTrack) {
-        let bsItems = PRODUCTS.filter(p => p.badge && (p.badge.toLowerCase().includes('best') || p.badge.toLowerCase().includes('seller')));
-        if (bsItems.length >= 10) {
+        const bsItems = bsPrimary.concat(bsFallback).slice(0, 24);
+        const sig = bsItems.map(p => `${p.id}:${p.priceINR}`).join('|') + `@${currentCurrency}`;
+        if (bsItems.length > 0 && bestsellersTrack.dataset.renderedSig !== sig) {
+            bestsellersTrack.dataset.renderedSig = sig;
             bestsellersTrack.innerHTML = buildCardsHtml(
-                bsItems.slice(0, 15), 
-                'badge-bestseller', 
-                '<i class="fa-solid fa-crown" style="margin-right: 4px; font-size: 0.65rem;"></i>', 
+                bsItems,
+                'badge-bestseller',
+                '<i class="fa-solid fa-crown" style="margin-right: 4px; font-size: 0.65rem;"></i>',
                 'Best Seller'
             );
         }
@@ -8393,13 +10546,16 @@ function renderCuratedBadges() {
 }
 window.renderCuratedBadges = renderCuratedBadges;
 
-// Keyboard Escape key to close search, cart or wishlist drawer
+// Keyboard Escape key to close search, cart, wishlist drawer, or popups
 window.addEventListener('keydown', (e) => {
     if (e.key === 'Escape') {
         if (typeof closeSearchOverlay === 'function') closeSearchOverlay();
         if (typeof closeCartDrawer === 'function') closeCartDrawer();
         if (typeof closeWishlistDrawer === 'function') closeWishlistDrawer();
         if (typeof closeMobileNavDrawer === 'function') closeMobileNavDrawer();
+        if (typeof closeFestivePopup === 'function') closeFestivePopup();
+        if (typeof closeWelcomeDiscountModal === 'function') closeWelcomeDiscountModal();
+        document.body.style.overflow = '';
     }
 });
 
@@ -8426,8 +10582,12 @@ window.addEventListener('load', () => {
 
 async function handleNewsletterSubscribe(event) {
     if (event && event.preventDefault) event.preventDefault();
+    if (event && event.stopImmediatePropagation) event.stopImmediatePropagation();
     const form = event && event.target ? event.target.closest('form') : document.querySelector('.newsletter-form');
     if (!form) return;
+
+    // Prevent duplicate concurrent execution when both inline onsubmit and addEventListener fire
+    if (form.dataset.subscribing === '1') return;
 
     const input = form.querySelector('.newsletter-input') || form.querySelector('input[type="email"]');
     const submitBtn = form.querySelector('.newsletter-btn') || form.querySelector('button[type="submit"]');
@@ -8438,7 +10598,7 @@ async function handleNewsletterSubscribe(event) {
         return;
     }
 
-    const originalBtnHtml = submitBtn ? submitBtn.innerHTML : 'Subscribe';
+    form.dataset.subscribing = '1';
     if (submitBtn) {
         submitBtn.disabled = true;
         submitBtn.innerHTML = '<i class="fa-solid fa-spinner fa-spin"></i> Subscribing...';
@@ -8456,14 +10616,18 @@ async function handleNewsletterSubscribe(event) {
             const code = data.couponCode || 'WELCOME15';
             const discPct = data.discountPercent || 15;
 
-            // 1. Auto-apply coupon to customer's active session
-            appliedCoupon = {
+            // 1. Ensure WELCOME15 is registered in COUPONS array & auto-apply to customer's active session
+            const welcomeCoupon = {
                 code: code,
                 discountPercent: discPct,
                 minSpendINR: 0,
                 active: true,
-                description: `${discPct}% OFF (The Sorèva Circle)`
+                description: `${discPct}% OFF on your first order (The Sorèva Circle)`
             };
+            if (Array.isArray(COUPONS) && !COUPONS.some(c => c.code && c.code.toUpperCase() === code.toUpperCase())) {
+                COUPONS.unshift(welcomeCoupon);
+            }
+            appliedCoupon = welcomeCoupon;
             window.appliedCoupon = appliedCoupon;
             try {
                 localStorage.setItem('soreva_applied_coupon', JSON.stringify(appliedCoupon));
@@ -8486,14 +10650,15 @@ async function handleNewsletterSubscribe(event) {
                 feedbackEl.style.cssText = 'color: #c5a059; font-size: 0.85rem; margin-top: 10px; font-weight: 600; display: flex; align-items: center; gap: 6px;';
                 form.parentElement.appendChild(feedbackEl);
             }
-            feedbackEl.innerHTML = `<i class="fa-solid fa-circle-check"></i> 15% OFF coupon (<strong>${code}</strong>) sent to your inbox & applied to your bag!`;
+            feedbackEl.style.opacity = '1';
+            feedbackEl.innerHTML = `<i class="fa-solid fa-circle-check"></i> ${discPct}% OFF coupon (<strong>${code}</strong>) sent to <strong>${email}</strong> & applied to your bag!`;
             setTimeout(() => {
                 if (feedbackEl && feedbackEl.parentElement) {
                     feedbackEl.style.transition = 'opacity 0.6s ease';
                     feedbackEl.style.opacity = '0';
                     setTimeout(() => feedbackEl.remove(), 600);
                 }
-            }, 8000);
+            }, 10000);
 
             if (input) input.value = '';
         } else {
@@ -8507,20 +10672,23 @@ async function handleNewsletterSubscribe(event) {
             showToast('Unable to reach server. Please check your connection.');
         }
     } finally {
+        delete form.dataset.subscribing;
         if (submitBtn) {
             submitBtn.disabled = false;
-            submitBtn.innerHTML = originalBtnHtml;
+            submitBtn.innerHTML = 'Subscribe';
         }
     }
 }
 window.handleNewsletterSubscribe = handleNewsletterSubscribe;
 
-// Auto-bind to all .newsletter-form elements across any page
+// Auto-bind to all .newsletter-form elements across any page that don't already have inline onsubmit
 document.addEventListener('DOMContentLoaded', () => {
     document.querySelectorAll('.newsletter-form').forEach(form => {
-        form.addEventListener('submit', (e) => {
-            handleNewsletterSubscribe(e);
-        });
+        if (!form.getAttribute('onsubmit')) {
+            form.addEventListener('submit', (e) => {
+                handleNewsletterSubscribe(e);
+            });
+        }
     });
 });
 

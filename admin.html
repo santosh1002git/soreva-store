@@ -20,7 +20,7 @@
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css">
     
     <!-- Admin Stylesheet -->
-    <link rel="stylesheet" href="admin.css?v=v43_image_manager_sync">
+    <link rel="stylesheet" href="admin.css?v=v45_login_eye_fix">
 
     <!-- Polyfill window.crypto.subtle and pure JS SHA-256 for non-secure HTTP / raw IP access -->
     <script>
@@ -131,7 +131,7 @@
                     <label for="adminUsername">Username</label>
                     <div class="input-with-icon">
                         <i class="fa-regular fa-user"></i>
-                        <input type="text" id="adminUsername" value="admin" required autocomplete="username">
+                        <input type="text" id="adminUsername" placeholder="" required autocomplete="username">
                     </div>
                 </div>
 
@@ -139,7 +139,7 @@
                     <label for="adminPassword">Password</label>
                     <div class="input-with-icon">
                         <i class="fa-solid fa-lock"></i>
-                        <input type="password" id="adminPassword" placeholder="Enter password" required autocomplete="current-password">
+                        <input type="password" id="adminPassword" placeholder="" required autocomplete="current-password">
                         <button type="button" class="btn-toggle-pw" onclick="togglePasswordVisibility('adminPassword', this)" title="Toggle visibility">
                             <i class="fa-regular fa-eye"></i>
                         </button>
@@ -152,11 +152,6 @@
                     <i class="fa-solid fa-arrow-right-to-bracket"></i>
                     <span>Unlock Admin Panel</span>
                 </button>
-
-                <div class="login-hint">
-                    <i class="fa-solid fa-circle-info"></i>
-                    <span>Default credentials: <strong>admin</strong> / <strong>soreva@2026</strong></span>
-                </div>
             </form>
         </div>
     </div>
@@ -182,6 +177,11 @@
                     <i class="fa-solid fa-receipt"></i>
                     <span>Orders & Sales</span>
                     <span class="badge-count" id="countBadgeOrders">4</span>
+                </button>
+                <button class="nav-item" data-tab="reports" id="navItemReports">
+                    <i class="fa-solid fa-file-invoice-dollar" style="color: #10b981;"></i>
+                    <span>Reports & GST Filing</span>
+                    <span class="badge-count" style="background: rgba(16,185,129,0.22); color: #34d399; font-weight: 700;">GST</span>
                 </button>
                 <button class="nav-item" data-tab="payments" id="navItemPayments">
                     <i class="fa-solid fa-credit-card"></i>
@@ -212,6 +212,16 @@
                     <span>Product Catalog</span>
                     <span class="badge-count" id="countBadgeProducts">11,737</span>
                 </button>
+                <button class="nav-item" data-tab="ai-studio" id="navItemAiStudio">
+                    <i class="fa-solid fa-wand-magic-sparkles" style="color: #dfbd7c;"></i>
+                    <span>AI Model Studio</span>
+                    <span class="badge-count" style="background: linear-gradient(135deg, #c5a059, #967537); color: #120e0d; font-weight: 700;">AI</span>
+                </button>
+                <a class="nav-item" href="/promo-studio.html" style="text-decoration: none;">
+                    <i class="fa-solid fa-clapperboard" style="color: #4ade80;"></i>
+                    <span>AI Video &amp; Ad Studio</span>
+                    <span class="badge-count" style="background: rgba(74, 222, 128, 0.2); color: #4ade80; border: 1px solid rgba(74, 222, 128, 0.45); font-weight: 700;">NEW</span>
+                </a>
                 <button class="nav-item" data-tab="hero">
                     <i class="fa-solid fa-panorama"></i>
                     <span>Hero Slider</span>
@@ -481,10 +491,16 @@
                             <h3>Orders & Sales Fulfillment (<span id="ordersCountHeader">4</span>)</h3>
                             <p>Review customer orders placed online, update shipping fulfillment statuses, and inspect receipts.</p>
                         </div>
-                        <div style="display: flex; gap: 10px;">
+                        <div style="display: flex; gap: 10px; flex-wrap: wrap;">
+                            <button class="btn-admin-primary" onclick="switchTab('reports')" style="background: linear-gradient(135deg, #10b981, #059669); color: #ffffff; font-weight: 700;">
+                                <i class="fa-solid fa-file-invoice-dollar"></i> Open GST &amp; CA Reports
+                            </button>
                             <button class="btn-admin-outline" onclick="fetchOrders()"><i class="fa-solid fa-rotate"></i> Refresh</button>
                         </div>
                     </div>
+
+                    <!-- RETURN CLAIMS & FINANCE REFUND QUEUE -->
+                    <div id="adminReturnClaimsSection" style="margin-bottom: 22px;"></div>
 
                     <div class="products-admin-table-wrap">
                         <table class="admin-table" id="ordersTable">
@@ -495,14 +511,473 @@
                                     <th>Shipping Destination</th>
                                     <th>Items Purchased</th>
                                     <th>Total & Method</th>
-                                    <th>Status</th>
-                                    <th style="text-align: right;">Fulfill / Actions</th>
+                                    <th>Status &amp; Tracking</th>
+                                    <th style="text-align: right;">Track / Fulfill / Actions</th>
                                 </tr>
                             </thead>
                             <tbody id="ordersTableBody">
                                 <!-- Rendered dynamically -->
                             </tbody>
                         </table>
+                    </div>
+                </section>
+
+                <!-- TAB: REPORTS & INDIA GST FILING CENTER -->
+                <section class="tab-panel" id="panel-reports">
+                    <div class="panel-header-row" style="align-items: flex-start; gap: 16px; flex-wrap: wrap;">
+                        <div>
+                            <div style="display: inline-flex; align-items: center; gap: 8px; background: rgba(16,185,129,0.14); border: 1px solid rgba(16,185,129,0.4); color: #34d399; padding: 4px 12px; border-radius: 20px; font-size: 0.74rem; font-weight: 700; letter-spacing: 0.8px; text-transform: uppercase; margin-bottom: 8px;">
+                                <i class="fa-solid fa-building-columns"></i> GSTIN: 29AFZFS8289K1ZF • State: Karnataka (29) • Jewellery HSN: 711319 (3% GST)
+                            </div>
+                            <h3>Jewellery E-Commerce Reports &amp; India GST Filing Center</h3>
+                            <p>Complete GSTR-1 Outward Supplies Register, GSTR-3B Tax Liability Summary, HSN-12 &amp; State-wise B2CS Breakdown, Sales Analytics, Inventory Valuation, and Direct CA Dispatch.</p>
+                        </div>
+                        <div style="display: flex; gap: 8px; flex-wrap: wrap; align-items: center;">
+                            <button type="button" class="btn-admin-primary" onclick="downloadGstFilingCsv()" style="background: rgba(16,185,129,0.18); border: 1px solid rgba(16,185,129,0.45); color: #6ee7b7; font-weight: 700;" title="Download GSTR-1 Invoice Register CSV for Tally / ClearTax / GST Portal">
+                                <i class="fa-solid fa-file-csv"></i> Download GSTR-1 CSV
+                            </button>
+                            <button type="button" class="btn-admin-primary" onclick="downloadCaExcelWorkbook()" style="background: rgba(59,130,246,0.18); border: 1px solid rgba(59,130,246,0.45); color: #93c5fd; font-weight: 700;" title="Download Multi-Table CA Excel Workbook (.xls) with GSTR-3B, GSTR-1, State B2CS, HSN-12 & Sales Register">
+                                <i class="fa-solid fa-file-excel"></i> Download CA Excel Pack (.xls)
+                            </button>
+                            <button type="button" class="btn-admin-outline" onclick="printOfficialGstReport()" title="Open Print-Ready Official GST & Financial Audit Statement (Save as PDF)">
+                                <i class="fa-solid fa-print"></i> Print / Save PDF
+                            </button>
+                            <button type="button" class="btn-admin-primary" onclick="toggleCaDispatchPanel()" style="background: linear-gradient(135deg, #c5a059, #967537); color: #120e0d; font-weight: 800; box-shadow: 0 4px 14px rgba(197,160,89,0.35);">
+                                <i class="fa-solid fa-paper-plane"></i> Email Report to CA
+                            </button>
+                            <button type="button" class="btn-admin-outline" onclick="loadAdminReportsData(true)" title="Refresh live database metrics">
+                                <i class="fa-solid fa-rotate"></i>
+                            </button>
+                        </div>
+                    </div>
+
+                    <!-- DATE PERIOD FILTER BAR -->
+                    <div style="background: rgba(255,255,255,0.03); border: 1px solid rgba(197,160,89,0.22); border-radius: 12px; padding: 14px 18px; margin-bottom: 18px; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px;">
+                        <div style="display: flex; align-items: center; gap: 8px; flex-wrap: wrap;">
+                            <span style="font-size: 0.78rem; font-weight: 700; text-transform: uppercase; letter-spacing: 0.8px; color: var(--gold-light); margin-right: 4px;">
+                                <i class="fa-regular fa-calendar-days"></i> Filing Period:
+                            </span>
+                            <button type="button" class="btn-admin-outline btn-sm report-period-btn active" data-period="all" onclick="setReportPeriod('all')">All Time</button>
+                            <button type="button" class="btn-admin-outline btn-sm report-period-btn" data-period="this_month" onclick="setReportPeriod('this_month')">This Month</button>
+                            <button type="button" class="btn-admin-outline btn-sm report-period-btn" data-period="last_month" onclick="setReportPeriod('last_month')">Last Month</button>
+                            <button type="button" class="btn-admin-outline btn-sm report-period-btn" data-period="this_quarter" onclick="setReportPeriod('this_quarter')">Current Quarter (GSTR)</button>
+                            <button type="button" class="btn-admin-outline btn-sm report-period-btn" data-period="fy_current" onclick="setReportPeriod('fy_current')">Current FY (Apr–Mar)</button>
+                            <button type="button" class="btn-admin-outline btn-sm report-period-btn" data-period="custom" onclick="setReportPeriod('custom')">Custom Dates</button>
+                        </div>
+                        <div id="reportCustomDateWrap" style="display: none; align-items: center; gap: 8px; flex-wrap: wrap;">
+                            <label style="font-size: 0.78rem; color: var(--text-muted);">From:</label>
+                            <input type="date" id="reportStartDate" class="admin-input" style="padding: 5px 10px; font-size: 0.82rem; width: auto;" onchange="applyReportFilters()">
+                            <label style="font-size: 0.78rem; color: var(--text-muted);">To:</label>
+                            <input type="date" id="reportEndDate" class="admin-input" style="padding: 5px 10px; font-size: 0.82rem; width: auto;" onchange="applyReportFilters()">
+                        </div>
+                        <div style="display: flex; align-items: center; gap: 10px;">
+                            <label style="font-size: 0.78rem; color: var(--text-muted); display: inline-flex; align-items: center; gap: 6px; cursor: pointer;">
+                                <input type="checkbox" id="reportExcludeCancelled" checked onchange="applyReportFilters()">
+                                Exclude Cancelled Orders from Tax Liability
+                            </label>
+                            <span id="reportActivePeriodBadge" style="background: rgba(197,160,89,0.16); border: 1px solid rgba(197,160,89,0.35); color: var(--gold-light); padding: 4px 10px; border-radius: 6px; font-size: 0.76rem; font-weight: 600;">Period: All Time</span>
+                        </div>
+                    </div>
+
+                    <!-- DIRECT EMAIL TO CA / TAX CONSULTANT DRAWER CARD -->
+                    <div id="caDispatchCard" style="display: block; background: linear-gradient(145deg, rgba(28,23,21,0.96), rgba(18,14,13,0.98)); border: 1px solid rgba(197,160,89,0.45); border-radius: 14px; padding: 20px 22px; margin-bottom: 22px; box-shadow: 0 10px 28px rgba(0,0,0,0.35);">
+                        <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 14px; flex-wrap: wrap; gap: 10px;">
+                            <div style="display: flex; align-items: center; gap: 10px;">
+                                <div style="width: 38px; height: 38px; border-radius: 10px; background: rgba(197,160,89,0.18); border: 1px solid rgba(197,160,89,0.4); display: flex; align-items: center; justify-content: center; color: var(--gold-light); font-size: 1.05rem;">
+                                    <i class="fa-solid fa-user-tie"></i>
+                                </div>
+                                <div>
+                                    <h4 style="margin: 0; font-size: 1rem; color: #fff;">Direct CA / Tax Consultant Report Dispatch</h4>
+                                    <p style="margin: 2px 0 0; font-size: 0.8rem; color: var(--text-muted);">Automatically attaches <strong>GSTR-1 Invoice Register (.csv)</strong>, <strong>State &amp; HSN Summary (.csv)</strong>, and <strong>CA Multi-Sheet Workbook (.xls)</strong> to the email.</p>
+                                </div>
+                            </div>
+                            <span id="caLastSentStatus" style="font-size: 0.78rem; color: #34d399; font-weight: 600;"></span>
+                        </div>
+                        <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); gap: 12px; margin-bottom: 12px;">
+                            <div class="form-group" style="margin: 0;">
+                                <label style="font-size: 0.76rem; color: var(--gold-light);">CA / Recipient Email Address *</label>
+                                <input type="email" id="caEmailInput" class="admin-input" placeholder="ca.office@example.com">
+                            </div>
+                            <div class="form-group" style="margin: 0;">
+                                <label style="font-size: 0.76rem; color: var(--text-muted);">CC Email (Owner / Finance Copy)</label>
+                                <input type="text" id="caCcEmailInput" class="admin-input" placeholder="sonal.belchada@gmail.com" value="sonal.belchada@gmail.com">
+                            </div>
+                            <div class="form-group" style="margin: 0;">
+                                <label style="font-size: 0.76rem; color: var(--text-muted);">CA Name / Firm Name</label>
+                                <input type="text" id="caNameInput" class="admin-input" placeholder="e.g. CA Rajesh Sharma & Associates">
+                            </div>
+                            <div class="form-group" style="margin: 0;">
+                                <label style="font-size: 0.76rem; color: var(--text-muted);">Report Package to Attach</label>
+                                <select id="caReportPackageSelect" class="admin-input">
+                                    <option value="gst_full_pack">Full GST Filing Pack (GSTR-1 + GSTR-3B + HSN + State B2CS)</option>
+                                    <option value="complete_audit_pack">Complete E-Commerce &amp; Tax Audit Pack (All 6 Reports)</option>
+                                </select>
+                            </div>
+                        </div>
+                        <div style="display: flex; gap: 12px; align-items: flex-end; flex-wrap: wrap;">
+                            <div class="form-group" style="margin: 0; flex: 1; min-width: 260px;">
+                                <label style="font-size: 0.76rem; color: var(--text-muted);">Covering Note to CA</label>
+                                <input type="text" id="caCustomNoteInput" class="admin-input" value="Please find attached the GSTR-1 Outward Supplies Invoice Register, GSTR-3B Tax Liability Summary, State-wise B2CS Summary, and HSN-12 Summary for Sorèva Luxury Jewellery (GSTIN: 29AFZFS8289K1ZF).">
+                            </div>
+                            <button type="button" class="btn-admin-outline" onclick="saveCaConfigSettings()" style="padding: 10px 16px;">
+                                <i class="fa-solid fa-floppy-disk"></i> Save CA Info
+                            </button>
+                            <button type="button" class="btn-admin-primary" id="btnSendCaEmail" onclick="sendGstReportToCa()" style="background: linear-gradient(135deg, #10b981, #059669); color: #fff; font-weight: 700; padding: 10px 22px;">
+                                <i class="fa-solid fa-paper-plane"></i> Send GST &amp; Audit Pack to CA Now
+                            </button>
+                        </div>
+                    </div>
+
+                    <!-- 6 EXECUTIVE KPI SUMMARY CARDS -->
+                    <div class="metrics-grid" style="margin-bottom: 22px;">
+                        <div class="metric-card">
+                            <div class="metric-icon" style="background: rgba(16,185,129,0.15); color: #10b981;"><i class="fa-solid fa-indian-rupee-sign"></i></div>
+                            <div class="metric-info">
+                                <span class="metric-label">Gross Invoice Sales (Incl. GST)</span>
+                                <h3 class="metric-value" id="repKpiGrossSales">₹0</h3>
+                                <span class="metric-sub" id="repKpiOrderCount">0 Valid Tax Invoices</span>
+                            </div>
+                        </div>
+                        <div class="metric-card">
+                            <div class="metric-icon" style="background: rgba(59,130,246,0.15); color: #60a5fa;"><i class="fa-solid fa-scale-balanced"></i></div>
+                            <div class="metric-info">
+                                <span class="metric-label">Net Taxable Value (Excl. 3% GST)</span>
+                                <h3 class="metric-value" id="repKpiTaxableValue">₹0</h3>
+                                <span class="metric-sub" id="repKpiDiscountsGiven">Discounts: ₹0</span>
+                            </div>
+                        </div>
+                        <div class="metric-card">
+                            <div class="metric-icon" style="background: rgba(245,158,11,0.15); color: #fbbf24;"><i class="fa-solid fa-building-columns"></i></div>
+                            <div class="metric-info">
+                                <span class="metric-label">Total GST Liability (3% Jewellery)</span>
+                                <h3 class="metric-value" id="repKpiTotalGst">₹0</h3>
+                                <span class="metric-sub" id="repKpiGstSplit">CGST: ₹0 | SGST: ₹0 | IGST: ₹0</span>
+                            </div>
+                        </div>
+                        <div class="metric-card">
+                            <div class="metric-icon" style="background: rgba(168,85,247,0.15); color: #c084fc;"><i class="fa-solid fa-file-invoice"></i></div>
+                            <div class="metric-info">
+                                <span class="metric-label">B2B vs B2CS Supply Split</span>
+                                <h3 class="metric-value" id="repKpiB2bSplit">0 B2B / 0 B2CS</h3>
+                                <span class="metric-sub" id="repKpiAov">Avg Order Value: ₹0</span>
+                            </div>
+                        </div>
+                        <div class="metric-card">
+                            <div class="metric-icon" style="background: rgba(197,160,89,0.18); color: var(--gold-light);"><i class="fa-solid fa-gem"></i></div>
+                            <div class="metric-info">
+                                <span class="metric-label">Retail Inventory Valuation</span>
+                                <h3 class="metric-value" id="repKpiStockValuation">₹0</h3>
+                                <span class="metric-sub" id="repKpiStockUnits">0 Units across 0 Active SKUs</span>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- SUB-REPORT NAVIGATION PILLS -->
+                    <div style="display: flex; gap: 8px; flex-wrap: wrap; margin-bottom: 18px; border-bottom: 1px solid rgba(255,255,255,0.08); padding-bottom: 12px;">
+                        <button type="button" class="btn-admin-outline report-subtab-btn active" data-subtab="gst" onclick="switchReportSubTab('gst')" style="font-weight: 700;">
+                            <i class="fa-solid fa-building-columns" style="color: #10b981;"></i> 1. India GST Filing (GSTR-1 / GSTR-3B / HSN)
+                        </button>
+                        <button type="button" class="btn-admin-outline report-subtab-btn" data-subtab="sales" onclick="switchReportSubTab('sales')">
+                            <i class="fa-solid fa-chart-line" style="color: #60a5fa;"></i> 2. Sales, Discounts &amp; Monthly Ledger
+                        </button>
+                        <button type="button" class="btn-admin-outline report-subtab-btn" data-subtab="category" onclick="switchReportSubTab('category')">
+                            <i class="fa-solid fa-layer-group" style="color: #dfbd7c;"></i> 3. Category &amp; Subcategory Performance
+                        </button>
+                        <button type="button" class="btn-admin-outline report-subtab-btn" data-subtab="inventory" onclick="switchReportSubTab('inventory')">
+                            <i class="fa-solid fa-boxes-stacked" style="color: #f59e0b;"></i> 4. Inventory Valuation &amp; Reorder Audit
+                        </button>
+                        <button type="button" class="btn-admin-outline report-subtab-btn" data-subtab="customers" onclick="switchReportSubTab('customers')">
+                            <i class="fa-solid fa-crown" style="color: #c084fc;"></i> 5. Customer LTV &amp; Repeat Buyers
+                        </button>
+                        <button type="button" class="btn-admin-outline report-subtab-btn" data-subtab="payments" onclick="switchReportSubTab('payments')">
+                            <i class="fa-solid fa-credit-card" style="color: #34d399;"></i> 6. Payment &amp; Settlement Reconciliation
+                        </button>
+                    </div>
+
+                    <!-- SUBTAB 1: INDIA GST FILING (GSTR-1 / GSTR-3B / STATE B2CS / HSN-12) -->
+                    <div id="repSubPanel-gst" class="report-subpanel" style="display: block;">
+                        <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(340px, 1fr)); gap: 18px; margin-bottom: 22px;">
+                            <!-- GSTR-3B Table 3.1 Summary -->
+                            <div style="background: rgba(255,255,255,0.025); border: 1px solid rgba(255,255,255,0.08); border-radius: 12px; padding: 18px;">
+                                <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 12px;">
+                                    <h4 style="margin: 0; font-size: 0.96rem; color: var(--gold-light);"><i class="fa-solid fa-file-shield"></i> GSTR-3B — Table 3.1 Outward Tax Liability</h4>
+                                    <span style="font-size: 0.72rem; color: var(--text-muted);">GSTIN: 29AFZFS8289K1ZF</span>
+                                </div>
+                                <div class="products-admin-table-wrap" style="margin: 0;">
+                                    <table class="admin-table" style="font-size: 0.83rem;">
+                                        <thead>
+                                            <tr>
+                                                <th>Nature of Supplies</th>
+                                                <th style="text-align: right;">Taxable Value</th>
+                                                <th style="text-align: right;">CGST (1.5%)</th>
+                                                <th style="text-align: right;">SGST (1.5%)</th>
+                                                <th style="text-align: right;">IGST (3.0%)</th>
+                                                <th style="text-align: right;">Total Tax</th>
+                                            </tr>
+                                        </thead>
+                                        <tbody id="gstr3bTableBody">
+                                            <!-- Populated dynamically -->
+                                        </tbody>
+                                    </table>
+                                </div>
+                            </div>
+
+                            <!-- GSTR-1 Table 7 State-wise B2CS & B2B Place of Supply Summary -->
+                            <div style="background: rgba(255,255,255,0.025); border: 1px solid rgba(255,255,255,0.08); border-radius: 12px; padding: 18px;">
+                                <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 12px;">
+                                    <h4 style="margin: 0; font-size: 0.96rem; color: var(--gold-light);"><i class="fa-solid fa-map-location-dot"></i> GSTR-1 Table 7 — State-Wise Place of Supply</h4>
+                                    <button type="button" class="btn-admin-outline btn-sm" onclick="downloadActiveReportTableCsv('state_b2cs')"><i class="fa-solid fa-download"></i> CSV</button>
+                                </div>
+                                <div class="products-admin-table-wrap" style="margin: 0;">
+                                    <table class="admin-table" style="font-size: 0.83rem;">
+                                        <thead>
+                                            <tr>
+                                                <th>Place of Supply (State)</th>
+                                                <th>Type</th>
+                                                <th style="text-align: right;">Invoices</th>
+                                                <th style="text-align: right;">Taxable Value</th>
+                                                <th style="text-align: right;">CGST+SGST / IGST</th>
+                                                <th style="text-align: right;">Gross Total</th>
+                                            </tr>
+                                        </thead>
+                                        <tbody id="gstrStateTableBody">
+                                            <!-- Populated dynamically -->
+                                        </tbody>
+                                    </table>
+                                </div>
+                            </div>
+                        </div>
+
+                        <!-- GSTR-1 Table 12 HSN-Wise Summary -->
+                        <div style="background: rgba(255,255,255,0.025); border: 1px solid rgba(255,255,255,0.08); border-radius: 12px; padding: 18px; margin-bottom: 22px;">
+                            <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 12px;">
+                                <div>
+                                    <h4 style="margin: 0; font-size: 0.96rem; color: var(--gold-light);"><i class="fa-solid fa-barcode"></i> GSTR-1 Table 12 — HSN-Wise Outward Supplies Summary</h4>
+                                    <p style="margin: 2px 0 0; font-size: 0.78rem; color: var(--text-muted);">HSN 711319 (Articles of Jewellery plated with Precious Metal &amp; studded with AAA+ CZ stones — 3% GST Rate)</p>
+                                </div>
+                                <button type="button" class="btn-admin-outline btn-sm" onclick="downloadActiveReportTableCsv('hsn_summary')"><i class="fa-solid fa-download"></i> Export HSN CSV</button>
+                            </div>
+                            <div class="products-admin-table-wrap" style="margin: 0;">
+                                <table class="admin-table" style="font-size: 0.84rem;">
+                                    <thead>
+                                        <tr>
+                                            <th>HSN Code</th>
+                                            <th>Description of Goods / Category</th>
+                                            <th>UQC</th>
+                                            <th style="text-align: right;">Total Qty</th>
+                                            <th style="text-align: right;">Taxable Value (₹)</th>
+                                            <th style="text-align: right;">Rate</th>
+                                            <th style="text-align: right;">CGST (₹)</th>
+                                            <th style="text-align: right;">SGST (₹)</th>
+                                            <th style="text-align: right;">IGST (₹)</th>
+                                            <th style="text-align: right;">Total Value (₹)</th>
+                                        </tr>
+                                    </thead>
+                                    <tbody id="gstrHsnTableBody">
+                                        <!-- Populated dynamically -->
+                                    </tbody>
+                                </table>
+                            </div>
+                        </div>
+
+                        <!-- GSTR-1 Invoice-Level Tax Register -->
+                        <div style="background: rgba(255,255,255,0.025); border: 1px solid rgba(255,255,255,0.08); border-radius: 12px; padding: 18px;">
+                            <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 12px; flex-wrap: wrap; gap: 10px;">
+                                <div>
+                                    <h4 style="margin: 0; font-size: 0.96rem; color: var(--gold-light);"><i class="fa-solid fa-table-list"></i> GSTR-1 Invoice-Wise Outward Supplies Register (B2B &amp; B2C)</h4>
+                                    <p style="margin: 2px 0 0; font-size: 0.78rem; color: var(--text-muted);">Every invoice includes itemized HSN 711319, Taxable Value, CGST/SGST/IGST split, and direct PDF Tax Invoice link.</p>
+                                </div>
+                                <div style="display: flex; gap: 8px;">
+                                    <button type="button" class="btn-admin-outline btn-sm" onclick="downloadGstFilingCsv()"><i class="fa-solid fa-file-csv"></i> Export GSTR-1 Invoice CSV</button>
+                                </div>
+                            </div>
+                            <div class="products-admin-table-wrap" style="margin: 0;">
+                                <table class="admin-table" style="font-size: 0.83rem;">
+                                    <thead>
+                                        <tr>
+                                            <th>Invoice # &amp; Date</th>
+                                            <th>Order #</th>
+                                            <th>Customer &amp; GSTIN</th>
+                                            <th>Type</th>
+                                            <th>Place of Supply</th>
+                                            <th>HSN</th>
+                                            <th style="text-align: right;">Taxable (₹)</th>
+                                            <th style="text-align: right;">CGST (1.5%)</th>
+                                            <th style="text-align: right;">SGST (1.5%)</th>
+                                            <th style="text-align: right;">IGST (3.0%)</th>
+                                            <th style="text-align: right;">Total (₹)</th>
+                                            <th>Status</th>
+                                            <th style="text-align: right;">Invoice</th>
+                                        </tr>
+                                    </thead>
+                                    <tbody id="gstr1InvoiceTableBody">
+                                        <!-- Populated dynamically -->
+                                    </tbody>
+                                </table>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- SUBTAB 2: SALES, DISCOUNTS & MONTHLY REVENUE LEDGER -->
+                    <div id="repSubPanel-sales" class="report-subpanel" style="display: none;">
+                        <div style="background: rgba(255,255,255,0.025); border: 1px solid rgba(255,255,255,0.08); border-radius: 12px; padding: 18px;">
+                            <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 12px;">
+                                <div>
+                                    <h4 style="margin: 0; font-size: 0.96rem; color: var(--gold-light);"><i class="fa-solid fa-chart-line"></i> Monthly &amp; Daily Sales, Discounts &amp; Net Revenue Ledger</h4>
+                                    <p style="margin: 2px 0 0; font-size: 0.78rem; color: var(--text-muted);">Tracks gross order value, coupon discounts applied, net taxable realization, GST collected, and average order value.</p>
+                                </div>
+                                <button type="button" class="btn-admin-outline btn-sm" onclick="downloadActiveReportTableCsv('sales_ledger')"><i class="fa-solid fa-download"></i> Export Sales CSV</button>
+                            </div>
+                            <div class="products-admin-table-wrap" style="margin: 0;">
+                                <table class="admin-table" style="font-size: 0.84rem;">
+                                    <thead>
+                                        <tr>
+                                            <th>Period / Date</th>
+                                            <th style="text-align: right;">Total Orders</th>
+                                            <th style="text-align: right;">Units Sold</th>
+                                            <th style="text-align: right;">Gross Subtotal (₹)</th>
+                                            <th style="text-align: right;">Coupon Discounts (₹)</th>
+                                            <th style="text-align: right;">Net Taxable Sales (₹)</th>
+                                            <th style="text-align: right;">GST Collected (₹)</th>
+                                            <th style="text-align: right;">Net Realized Revenue (₹)</th>
+                                            <th style="text-align: right;">Avg Order Value</th>
+                                        </tr>
+                                    </thead>
+                                    <tbody id="repSalesLedgerTableBody">
+                                        <!-- Populated dynamically -->
+                                    </tbody>
+                                </table>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- SUBTAB 3: CATEGORY & SUBCATEGORY PERFORMANCE -->
+                    <div id="repSubPanel-category" class="report-subpanel" style="display: none;">
+                        <div style="background: rgba(255,255,255,0.025); border: 1px solid rgba(255,255,255,0.08); border-radius: 12px; padding: 18px;">
+                            <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 12px;">
+                                <div>
+                                    <h4 style="margin: 0; font-size: 0.96rem; color: var(--gold-light);"><i class="fa-solid fa-layer-group"></i> Jewellery Category &amp; Subcategory Performance Report</h4>
+                                    <p style="margin: 2px 0 0; font-size: 0.78rem; color: var(--text-muted);">Granular performance across all 5 categories and 18 subcategories including active SKUs, units sold, revenue, and stock valuation.</p>
+                                </div>
+                                <button type="button" class="btn-admin-outline btn-sm" onclick="downloadActiveReportTableCsv('category_performance')"><i class="fa-solid fa-download"></i> Export Category CSV</button>
+                            </div>
+                            <div class="products-admin-table-wrap" style="margin: 0;">
+                                <table class="admin-table" style="font-size: 0.84rem;">
+                                    <thead>
+                                        <tr>
+                                            <th>Category</th>
+                                            <th>Sub-Category</th>
+                                            <th style="text-align: right;">Active SKUs</th>
+                                            <th style="text-align: right;">In-Stock SKUs</th>
+                                            <th style="text-align: right;">Avg Price (₹)</th>
+                                            <th style="text-align: right;">Units Sold</th>
+                                            <th style="text-align: right;">Sales Revenue (₹)</th>
+                                            <th style="text-align: right;">Stock Units</th>
+                                            <th style="text-align: right;">Retail Stock Value (₹)</th>
+                                        </tr>
+                                    </thead>
+                                    <tbody id="repCategoryTableBody">
+                                        <!-- Populated dynamically -->
+                                    </tbody>
+                                </table>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- SUBTAB 4: INVENTORY VALUATION & LOW-STOCK AUDIT -->
+                    <div id="repSubPanel-inventory" class="report-subpanel" style="display: none;">
+                        <div style="background: rgba(255,255,255,0.025); border: 1px solid rgba(255,255,255,0.08); border-radius: 12px; padding: 18px;">
+                            <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 12px;">
+                                <div>
+                                    <h4 style="margin: 0; font-size: 0.96rem; color: var(--gold-light);"><i class="fa-solid fa-boxes-stacked"></i> Low-Stock &amp; Out-of-Stock Reorder Audit Report</h4>
+                                    <p style="margin: 2px 0 0; font-size: 0.78rem; color: var(--text-muted);">Pieces at or below reorder threshold (≤ 5 units) requiring restocking from supplier.</p>
+                                </div>
+                                <button type="button" class="btn-admin-outline btn-sm" onclick="downloadActiveReportTableCsv('inventory_audit')"><i class="fa-solid fa-download"></i> Export Reorder Sheet CSV</button>
+                            </div>
+                            <div class="products-admin-table-wrap" style="margin: 0;">
+                                <table class="admin-table" style="font-size: 0.84rem;">
+                                    <thead>
+                                        <tr>
+                                            <th>SKU / Product ID</th>
+                                            <th>Product Name</th>
+                                            <th>Category &amp; Sub-Category</th>
+                                            <th style="text-align: right;">Retail Price (₹)</th>
+                                            <th style="text-align: right;">Current Stock</th>
+                                            <th style="text-align: right;">Reorder Threshold</th>
+                                            <th>Stock Status</th>
+                                        </tr>
+                                    </thead>
+                                    <tbody id="repInventoryAuditTableBody">
+                                        <!-- Populated dynamically -->
+                                    </tbody>
+                                </table>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- SUBTAB 5: CUSTOMER LTV & REPEAT BUYERS -->
+                    <div id="repSubPanel-customers" class="report-subpanel" style="display: none;">
+                        <div style="background: rgba(255,255,255,0.025); border: 1px solid rgba(255,255,255,0.08); border-radius: 12px; padding: 18px;">
+                            <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 12px;">
+                                <div>
+                                    <h4 style="margin: 0; font-size: 0.96rem; color: var(--gold-light);"><i class="fa-solid fa-crown"></i> Customer Lifetime Value (LTV) &amp; VIP Patron Report</h4>
+                                    <p style="margin: 2px 0 0; font-size: 0.78rem; color: var(--text-muted);">Ranked by total cumulative spend, repeat order count, average order value, and location.</p>
+                                </div>
+                                <button type="button" class="btn-admin-outline btn-sm" onclick="downloadActiveReportTableCsv('customer_ltv')"><i class="fa-solid fa-download"></i> Export Customer LTV CSV</button>
+                            </div>
+                            <div class="products-admin-table-wrap" style="margin: 0;">
+                                <table class="admin-table" style="font-size: 0.84rem;">
+                                    <thead>
+                                        <tr>
+                                            <th>Patron Name</th>
+                                            <th>Email &amp; Phone</th>
+                                            <th>City / State</th>
+                                            <th>Segment</th>
+                                            <th style="text-align: right;">Orders Placed</th>
+                                            <th style="text-align: right;">Lifetime Spend (₹)</th>
+                                            <th style="text-align: right;">Avg Order Value</th>
+                                            <th>Last Order Date</th>
+                                        </tr>
+                                    </thead>
+                                    <tbody id="repCustomersTableBody">
+                                        <!-- Populated dynamically -->
+                                    </tbody>
+                                </table>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- SUBTAB 6: PAYMENT & SETTLEMENT RECONCILIATION -->
+                    <div id="repSubPanel-payments" class="report-subpanel" style="display: none;">
+                        <div style="background: rgba(255,255,255,0.025); border: 1px solid rgba(255,255,255,0.08); border-radius: 12px; padding: 18px;">
+                            <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 12px;">
+                                <div>
+                                    <h4 style="margin: 0; font-size: 0.96rem; color: var(--gold-light);"><i class="fa-solid fa-credit-card"></i> Payment Gateway &amp; COD Settlement Reconciliation Report</h4>
+                                    <p style="margin: 2px 0 0; font-size: 0.78rem; color: var(--text-muted);">Transaction-level reconciliation of Razorpay (UPI / Cards / NetBanking) and Cash on Delivery collections.</p>
+                                </div>
+                                <button type="button" class="btn-admin-outline btn-sm" onclick="downloadActiveReportTableCsv('payment_reconciliation')"><i class="fa-solid fa-download"></i> Export Payment Register CSV</button>
+                            </div>
+                            <div class="products-admin-table-wrap" style="margin: 0;">
+                                <table class="admin-table" style="font-size: 0.84rem;">
+                                    <thead>
+                                        <tr>
+                                            <th>Date</th>
+                                            <th>Order # &amp; Invoice #</th>
+                                            <th>Customer</th>
+                                            <th>Payment Mode</th>
+                                            <th>Gateway Reference / Payment ID</th>
+                                            <th style="text-align: right;">Gross Amount (₹)</th>
+                                            <th style="text-align: right;">GST Component (₹)</th>
+                                            <th>Order Status</th>
+                                            <th>Settlement / Invoice Status</th>
+                                        </tr>
+                                    </thead>
+                                    <tbody id="repPaymentsTableBody">
+                                        <!-- Populated dynamically -->
+                                    </tbody>
+                                </table>
+                            </div>
+                        </div>
                     </div>
                 </section>
 
@@ -565,7 +1040,6 @@
                                         <option value="pendants">💎 Pendants & Sets Only</option>
                                     </optgroup>
                                     <optgroup label="Specific Sub-Categories">
-                                        <option value="choker-necklaces">Choker Necklaces</option>
                                         <option value="traditional-necklaces">Traditional Necklaces</option>
                                         <option value="bridal-necklaces">Bridal Necklaces</option>
                                         <option value="classic-necklace">Classic Necklaces</option>
@@ -968,6 +1442,9 @@
                             <button type="button" class="btn-admin-outline" id="btnResetAllStockProd" onclick="confirmResetAllStock()" style="display: inline-flex; align-items: center; gap: 6px; padding: 10px 16px; border-radius: 8px; font-weight: 600; background: rgba(245,158,11,0.12); border: 1px solid rgba(245,158,11,0.4); color: #fcd34d; cursor: pointer; margin-right: 8px;" title="Reset all inventory stock quantities to 0 (Out of Stock)">
                                 <i class="fa-solid fa-rotate-left"></i> Reset All Stock to 0
                             </button>
+                            <button class="btn-admin-primary" onclick="switchTab('ai-studio')" style="background: linear-gradient(135deg, #c5a059, #967537); color: #120e0d; font-weight: 700; margin-right: 8px;" title="Open AI Model & Multi-Angle Photoshoot Studio Agent">
+                                <i class="fa-solid fa-wand-magic-sparkles"></i> AI Model Studio
+                            </button>
                             <button class="btn-admin-primary" onclick="openCzmCoworkerModal()" style="background: linear-gradient(135deg, #18181b, #27272a); border: 1px solid rgba(197,160,89,0.4); margin-right: 8px; color: #fef08a;" title="Open CZMakers Stock & Pricing Co-Worker Agent">
                                 <i class="fa-solid fa-robot"></i> Stock Co-Worker
                             </button>
@@ -1037,6 +1514,12 @@
                                 </button>
                             </div>
 
+                            <span style="height: 20px; width: 1px; background: rgba(255,255,255,0.15); margin: 0 4px;"></span>
+
+                            <button type="button" class="btn-admin-primary" onclick="launchAiStudioWithSelectedProducts()" style="padding: 5px 14px; font-size: 0.82rem; height: 32px; border-radius: 6px; background: linear-gradient(135deg, #c5a059, #967537); color: #120e0d; font-weight: 700; display: inline-flex; align-items: center; gap: 6px;" title="Send selected products to AI Model Studio Agent to generate multi-angle model photos">
+                                <i class="fa-solid fa-wand-magic-sparkles"></i> Generate Model Angles (AI Agent)
+                            </button>
+
                             <button type="button" class="btn-icon" onclick="deselectAllProducts()" title="Deselect all" style="height: 32px; width: 32px; border-radius: 6px; background: rgba(255,255,255,0.06); border: 1px solid rgba(255,255,255,0.12);">
                                 <i class="fa-solid fa-xmark"></i>
                             </button>
@@ -1068,6 +1551,232 @@
                         </table>
                         <div class="admin-table-pagination" id="adminProductsPagination">
                             <!-- Rendered by JS -->
+                        </div>
+                    </div>
+                </section>
+
+                <!-- TAB 3B: AI MODEL & MULTI-ANGLE PHOTOSHOOT STUDIO AGENT -->
+                <section class="tab-panel" id="panel-ai-studio">
+                    <div class="panel-header-row" style="align-items: flex-start; gap: 16px; flex-wrap: wrap;">
+                        <div>
+                            <div style="display: inline-flex; align-items: center; gap: 8px; padding: 4px 12px; border-radius: 20px; background: rgba(197,160,89,0.15); border: 1px solid rgba(197,160,89,0.4); color: var(--gold-light); font-size: 0.75rem; font-weight: 700; text-transform: uppercase; letter-spacing: 1px; margin-bottom: 8px;">
+                                <i class="fa-solid fa-wand-magic-sparkles"></i> Sorèva Autonomous Visual Studio Agent
+                            </div>
+                            <h3>AI Model &amp; Multi-Angle Photoshoot Studio</h3>
+                            <p>Select any product(s) from your catalog and instruct the AI Studio Agent to generate high-resolution model portraits &amp; multi-angle studio shots (Front Portrait, 45° Three-Quarter Profile, Close-Up Macro Detail, and Side Silhouette) ready to publish directly to your storefront gallery.</p>
+                        </div>
+                        <div style="display: flex; gap: 10px; align-items: center; flex-wrap: wrap;">
+                            <a href="/promo-studio.html" class="btn-admin-outline" style="display: inline-flex; align-items: center; gap: 6px; border-color: rgba(74, 222, 128, 0.5); color: #4ade80; text-decoration: none;">
+                                <i class="fa-solid fa-clapperboard"></i> Open AI Promotional Video &amp; Reel Studio
+                            </a>
+                            <button type="button" class="btn-admin-outline" onclick="toggleAiStudioConfigDrawer()" style="display: inline-flex; align-items: center; gap: 6px;">
+                                <i class="fa-solid fa-key" style="color: var(--gold-light);"></i> AI Engine &amp; API Key Settings
+                            </button>
+                            <button type="button" class="btn-admin-primary" id="btnRunAiStudioTop" onclick="runAiModelStudioAgent()" style="background: linear-gradient(135deg, #c5a059, #967537); color: #120e0d; font-weight: 700; padding: 10px 22px; display: inline-flex; align-items: center; gap: 8px;">
+                                <i class="fa-solid fa-wand-magic-sparkles"></i> Generate Model Angles Now
+                            </button>
+                        </div>
+                    </div>
+
+                    <!-- COLLAPSIBLE AI ENGINE & API KEY CONFIG DRAWER -->
+                    <div id="aiStudioConfigDrawer" class="admin-card" style="display: none; margin-bottom: 22px; border: 1px solid rgba(197,160,89,0.45); background: linear-gradient(135deg, rgba(197,160,89,0.08), rgba(0,0,0,0.5));">
+                        <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 12px; border-bottom: 1px solid rgba(255,255,255,0.1); padding-bottom: 10px;">
+                            <h4 style="margin: 0; font-size: 1rem; color: var(--gold-light); display: flex; align-items: center; gap: 8px;">
+                                <i class="fa-solid fa-microchip"></i> AI Image Synthesis Engine Configuration
+                            </h4>
+                            <button type="button" class="btn-admin-outline btn-sm" onclick="toggleAiStudioConfigDrawer()">Close</button>
+                        </div>
+                        <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 14px; align-items: end;">
+                            <div class="form-group" style="margin: 0;">
+                                <label style="font-size: 0.82rem; font-weight: 600;">Primary Synthesis Engine</label>
+                                <select id="aiStudioEngineSelect" class="admin-select">
+                                    <option value="hybrid_studio">✨ Sorèva Hybrid AI Model + Exact SKU Studio Compositor (Instant / Built-In)</option>
+                                    <option value="gemini">💎 Google Gemini Multimodal Image Synthesis + Studio Compositor</option>
+                                    <option value="openai">🎨 OpenAI Image Synthesis (gpt-image-1 / DALL·E 3) + Compositor</option>
+                                </select>
+                            </div>
+                            <div class="form-group" style="margin: 0;">
+                                <label style="font-size: 0.82rem; font-weight: 600;">Google Gemini API Key (Optional)</label>
+                                <input type="password" id="aiStudioGeminiKey" class="admin-input" placeholder="AIzaSy... (Leave blank to use built-in studio engine)">
+                            </div>
+                            <div class="form-group" style="margin: 0;">
+                                <label style="font-size: 0.82rem; font-weight: 600;">OpenAI API Key (Optional)</label>
+                                <input type="password" id="aiStudioOpenaiKey" class="admin-input" placeholder="sk-... (Optional)">
+                            </div>
+                            <div>
+                                <button type="button" class="btn-admin-primary" onclick="saveAiStudioConfig()" style="width: 100%; height: 40px; font-weight: 700;">
+                                    <i class="fa-solid fa-floppy-disk"></i> Save Engine Config
+                                </button>
+                            </div>
+                        </div>
+                    </div>
+
+                    <div style="display: grid; grid-template-columns: 420px 1fr; gap: 24px; align-items: start;">
+                        <!-- LEFT COLUMN: PRODUCT SELECTION & MODEL / ANGLE CONTROLS -->
+                        <div style="display: flex; flex-direction: column; gap: 18px;">
+                            
+                            <!-- Step 1: Select Products -->
+                            <div class="admin-card" style="padding: 18px;">
+                                <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 12px;">
+                                    <h4 style="margin: 0; font-size: 0.98rem; color: var(--gold-light); display: flex; align-items: center; gap: 8px;">
+                                        <span style="background: var(--gold); color: #120e0d; width: 22px; height: 22px; border-radius: 50%; display: inline-flex; align-items: center; justify-content: center; font-size: 0.78rem; font-weight: 800;">1</span>
+                                        Select Product(s) for Photoshoot
+                                    </h4>
+                                    <span id="aiStudioSelectedBadge" style="font-size: 0.76rem; background: rgba(197,160,89,0.2); color: var(--gold-light); padding: 3px 10px; border-radius: 12px; font-weight: 700;">1 Selected</span>
+                                </div>
+
+                                <div style="display: flex; gap: 8px; margin-bottom: 10px;">
+                                    <div class="search-input-box" style="flex: 1;">
+                                        <i class="fa-solid fa-magnifying-glass"></i>
+                                        <input type="text" id="aiStudioProdSearch" placeholder="Search by name or SKU (SRV-...)..." oninput="renderAiStudioProductPicker()">
+                                    </div>
+                                    <select id="aiStudioCatFilter" class="admin-select" style="width: 135px;" onchange="renderAiStudioProductPicker()">
+                                        <option value="all">All Categories</option>
+                                        <option value="necklace">Necklaces</option>
+                                        <option value="earrings">Earrings</option>
+                                        <option value="rings">Finger Rings</option>
+                                        <option value="pendants">Pendants</option>
+                                        <option value="wristwear">Wristwear</option>
+                                    </select>
+                                </div>
+
+                                <!-- Selected Products Queue Pills -->
+                                <div id="aiStudioSelectedQueue" style="display: flex; gap: 6px; flex-wrap: wrap; margin-bottom: 10px;"></div>
+
+                                <!-- Scrollable Product Picker List -->
+                                <div id="aiStudioProductPickerList" style="max-height: 250px; overflow-y: auto; border: 1px solid rgba(255,255,255,0.08); border-radius: 10px; padding: 6px; background: rgba(0,0,0,0.25);">
+                                    <!-- Populated by renderAiStudioProductPicker() -->
+                                </div>
+                            </div>
+
+                            <!-- Step 2: Model Persona & Look -->
+                            <div class="admin-card" style="padding: 18px;">
+                                <h4 style="margin: 0 0 12px 0; font-size: 0.98rem; color: var(--gold-light); display: flex; align-items: center; gap: 8px;">
+                                    <span style="background: var(--gold); color: #120e0d; width: 22px; height: 22px; border-radius: 50%; display: inline-flex; align-items: center; justify-content: center; font-size: 0.78rem; font-weight: 800;">2</span>
+                                    Model Persona, Attire &amp; Lighting
+                                </h4>
+
+                                <div class="form-group" style="margin-bottom: 12px;">
+                                    <label style="font-size: 0.82rem; font-weight: 600;">Model Look &amp; Styling Persona</label>
+                                    <select id="aiStudioPersona" class="admin-select">
+                                        <option value="royal_bridal">👑 Indian Royal Bridal Model (Crimson &amp; Zari Lehenga, Palace Glow)</option>
+                                        <option value="south_silk">🪔 Heritage Silk Couture Model (Ivory &amp; Gold Kanjeevaram Silk)</option>
+                                        <option value="indo_western">🥂 Modern Indo-Western Editorial Model (Champagne Satin Gown)</option>
+                                        <option value="minimal_evening">🖤 Minimalist Haute Joaillerie Model (Obsidian Velvet Off-Shoulder)</option>
+                                        <option value="velvet_bust">💎 Luxury Velvet Atelier Display Bust (No Human Model)</option>
+                                    </select>
+                                </div>
+
+                                <div class="form-group" style="margin-bottom: 12px;">
+                                    <label style="font-size: 0.82rem; font-weight: 600;">Studio Lighting &amp; Skin Tone Mood</label>
+                                    <select id="aiStudioLighting" class="admin-select">
+                                        <option value="warm_golden">✨ Warm Golden Hour &amp; Diamond Sparkle Key Light</option>
+                                        <option value="neutral_strobe">📸 High-Contrast Editorial Studio Strobe</option>
+                                        <option value="dark_atelier">🌙 Dramatic Chiaroscuro Dark Atelier Rim Light</option>
+                                    </select>
+                                </div>
+
+                                <div class="form-group" style="margin-bottom: 0;">
+                                    <label style="font-size: 0.82rem; font-weight: 600;">Custom Styling Note for Agent (Optional)</label>
+                                    <input type="text" id="aiStudioCustomPrompt" class="admin-input" placeholder="e.g. Highlight emerald stone fire, soft blurred palace background...">
+                                </div>
+                            </div>
+
+                            <!-- Step 3: Camera Angles Selection -->
+                            <div class="admin-card" style="padding: 18px;">
+                                <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 12px;">
+                                    <h4 style="margin: 0; font-size: 0.98rem; color: var(--gold-light); display: flex; align-items: center; gap: 8px;">
+                                        <span style="background: var(--gold); color: #120e0d; width: 22px; height: 22px; border-radius: 50%; display: inline-flex; align-items: center; justify-content: center; font-size: 0.78rem; font-weight: 800;">3</span>
+                                        Camera Angles to Generate
+                                    </h4>
+                                    <button type="button" class="btn-admin-outline btn-sm" onclick="toggleAllAiStudioAngles(true)" style="font-size: 0.72rem; padding: 3px 8px;">Select All 4</button>
+                                </div>
+
+                                <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-bottom: 16px;">
+                                    <label style="display: flex; align-items: flex-start; gap: 8px; padding: 10px; border-radius: 8px; border: 1px solid rgba(197,160,89,0.35); background: rgba(197,160,89,0.08); cursor: pointer;">
+                                        <input type="checkbox" class="ai-angle-checkbox" value="front" checked style="margin-top: 3px; accent-color: #c5a059;">
+                                        <div>
+                                            <div style="font-size: 0.83rem; font-weight: 700; color: #fff;">Front Portrait (0°)</div>
+                                            <div style="font-size: 0.72rem; color: var(--admin-text-muted);">Full symmetrical model look</div>
+                                        </div>
+                                    </label>
+                                    <label style="display: flex; align-items: flex-start; gap: 8px; padding: 10px; border-radius: 8px; border: 1px solid rgba(197,160,89,0.35); background: rgba(197,160,89,0.08); cursor: pointer;">
+                                        <input type="checkbox" class="ai-angle-checkbox" value="three_quarter" checked style="margin-top: 3px; accent-color: #c5a059;">
+                                        <div>
+                                            <div style="font-size: 0.83rem; font-weight: 700; color: #fff;">45° Profile Angle</div>
+                                            <div style="font-size: 0.72rem; color: var(--admin-text-muted);">Collarbone &amp; jawline drape</div>
+                                        </div>
+                                    </label>
+                                    <label style="display: flex; align-items: flex-start; gap: 8px; padding: 10px; border-radius: 8px; border: 1px solid rgba(197,160,89,0.35); background: rgba(197,160,89,0.08); cursor: pointer;">
+                                        <input type="checkbox" class="ai-angle-checkbox" value="macro" checked style="margin-top: 3px; accent-color: #c5a059;">
+                                        <div>
+                                            <div style="font-size: 0.83rem; font-weight: 700; color: #fff;">Close-Up Macro</div>
+                                            <div style="font-size: 0.72rem; color: var(--admin-text-muted);">On-skin stone &amp; prong zoom</div>
+                                        </div>
+                                    </label>
+                                    <label style="display: flex; align-items: flex-start; gap: 8px; padding: 10px; border-radius: 8px; border: 1px solid rgba(197,160,89,0.35); background: rgba(197,160,89,0.08); cursor: pointer;">
+                                        <input type="checkbox" class="ai-angle-checkbox" value="side" checked style="margin-top: 3px; accent-color: #c5a059;">
+                                        <div>
+                                            <div style="font-size: 0.83rem; font-weight: 700; color: #fff;">Side Silhouette (90°)</div>
+                                            <div style="font-size: 0.72rem; color: var(--admin-text-muted);">Ear drop &amp; contour view</div>
+                                        </div>
+                                    </label>
+                                </div>
+
+                                <button type="button" class="btn-admin-primary" id="btnRunAiStudioMain" onclick="runAiModelStudioAgent()" style="width: 100%; padding: 13px 18px; font-size: 0.95rem; font-weight: 800; background: linear-gradient(135deg, #c5a059, #967537); color: #120e0d; border: none; border-radius: 10px; cursor: pointer; display: flex; align-items: center; justify-content: center; gap: 10px; box-shadow: 0 8px 24px rgba(197,160,89,0.3);">
+                                    <i class="fa-solid fa-wand-magic-sparkles"></i> Generate Multi-Angle Model Photoshoot
+                                </button>
+                            </div>
+                        </div>
+
+                        <!-- RIGHT COLUMN: AGENT WORKSPACE & GENERATED MULTI-ANGLE GALLERY -->
+                        <div style="display: flex; flex-direction: column; gap: 18px;">
+                            <!-- Active Reference Product Banner -->
+                            <div class="admin-card" id="aiStudioActiveRefCard" style="padding: 16px 20px; display: flex; align-items: center; justify-content: space-between; gap: 16px; flex-wrap: wrap;">
+                                <div style="display: flex; align-items: center; gap: 14px;">
+                                    <img id="aiStudioRefThumb" src="assets/placeholder-jewelry.svg" alt="Reference" style="width: 68px; height: 68px; object-fit: cover; border-radius: 10px; border: 1px solid rgba(197,160,89,0.45); background: #120e0d;">
+                                    <div>
+                                        <div style="font-size: 0.74rem; text-transform: uppercase; letter-spacing: 1px; color: var(--gold-light); font-weight: 700;" id="aiStudioRefMeta">REFERENCE PIECE</div>
+                                        <h4 style="margin: 2px 0 4px 0; font-size: 1.15rem; color: #fff;" id="aiStudioRefTitle">Select a product from the left panel</h4>
+                                        <div style="font-size: 0.8rem; color: var(--admin-text-muted);" id="aiStudioRefSub">Current Gallery Photos: —</div>
+                                    </div>
+                                </div>
+                                <div style="display: flex; gap: 8px; flex-wrap: wrap;" id="aiStudioBatchSaveWrap">
+                                    <button type="button" class="btn-admin-outline btn-sm" id="btnAiSaveAllToGallery" onclick="saveAllGeneratedAiImagesToProduct()" style="display: none; border-color: #4ade80; color: #4ade80; font-weight: 700;">
+                                        <i class="fa-solid fa-images"></i> Add All Generated Angles to Product Gallery
+                                    </button>
+                                </div>
+                            </div>
+
+                            <!-- Agent Status Log Bar -->
+                            <div id="aiStudioAgentStatusBar" style="display: none; padding: 14px 18px; border-radius: 10px; background: rgba(197,160,89,0.1); border: 1px solid rgba(197,160,89,0.4); color: #f5f2eb; font-size: 0.88rem; align-items: center; justify-content: space-between; gap: 12px;">
+                                <div style="display: flex; align-items: center; gap: 10px;">
+                                    <i class="fa-solid fa-circle-notch fa-spin" id="aiStudioStatusSpinner" style="color: var(--gold-light); font-size: 1.1rem;"></i>
+                                    <span id="aiStudioStatusText">AI Studio Agent initializing multi-angle synthesis...</span>
+                                </div>
+                                <span id="aiStudioStatusStep" style="font-family: monospace; font-size: 0.78rem; color: var(--gold-light);"></span>
+                            </div>
+
+                            <!-- Generated Multi-Angle Cards Grid -->
+                            <div class="admin-card" style="padding: 20px; min-height: 460px;">
+                                <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 16px; border-bottom: 1px solid rgba(255,255,255,0.08); padding-bottom: 12px;">
+                                    <div>
+                                        <h4 style="margin: 0; font-size: 1.05rem; color: #fff; display: flex; align-items: center; gap: 8px;">
+                                            <i class="fa-solid fa-camera-retro" style="color: var(--gold-light);"></i>
+                                            Generated Model &amp; Multi-Angle Studio Shots
+                                        </h4>
+                                        <div style="font-size: 0.78rem; color: var(--admin-text-muted); margin-top: 2px;">Click <strong>Add to Product Gallery</strong> or <strong>Set as Hover Photo</strong> on any angle to publish it live on the website.</div>
+                                    </div>
+                                </div>
+
+                                <div id="aiStudioResultsGrid" style="display: grid; grid-template-columns: repeat(auto-fill, minmax(245px, 1fr)); gap: 18px;">
+                                    <div style="grid-column: 1 / -1; text-align: center; padding: 60px 20px; color: var(--admin-text-muted);">
+                                        <i class="fa-solid fa-wand-magic-sparkles" style="font-size: 2.6rem; color: rgba(197,160,89,0.45); margin-bottom: 14px; display: block;"></i>
+                                        <div style="font-size: 1.05rem; font-weight: 600; color: #fff; margin-bottom: 6px;">Ready to Generate Model &amp; Angle Photos</div>
+                                        <div style="font-size: 0.86rem; max-width: 480px; margin: 0 auto;">Select any jewellery piece on the left, choose your desired Model Persona and Camera Angles (Front, 45° Profile, Macro, Side), and click <strong>Generate Multi-Angle Model Photoshoot</strong>.</div>
+                                    </div>
+                                </div>
+                            </div>
                         </div>
                     </div>
                 </section>
@@ -1966,95 +2675,183 @@
                             <button type="button" class="btn-variable-chip" onclick="copyVariableTag('{payment_id}')"><code>{payment_id}</code> — Transaction Ref</button>
                             <button type="button" class="btn-variable-chip" onclick="copyVariableTag('{date_time}')"><code>{date_time}</code> — Timestamp</button>
                             <button type="button" class="btn-variable-chip" onclick="copyVariableTag('{status}')"><code>{status}</code> — Order Status</button>
+                            <button type="button" class="btn-variable-chip" onclick="copyVariableTag('{invoice_number}')"><code>{invoice_number}</code> — Invoice #</button>
+                            <button type="button" class="btn-variable-chip" onclick="copyVariableTag('{invoice_url}')"><code>{invoice_url}</code> — Tax Invoice Link</button>
                         </div>
                     </div>
 
                     <!-- GRID: EMAIL SETTINGS & WHATSAPP SETTINGS -->
                     <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(480px, 1fr)); gap: 24px; margin-bottom: 24px;">
 
-                        <!-- CARD 1: SOREVA SUPPORT EMAIL ALERTS -->
+                        <!-- CARD 1: CUSTOMER ORDER CONFIRMATION EMAIL & OFFICIAL SUPPORT ACKNOWLEDGEMENT (support@soreva.in) -->
                         <div class="admin-card" style="padding: 24px; border-top: 3px solid #3b82f6;">
                             <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 20px;">
                                 <div style="display: flex; align-items: center; gap: 12px;">
                                     <div style="width: 40px; height: 40px; border-radius: 8px; background: rgba(59, 130, 246, 0.15); display: flex; align-items: center; justify-content: center; color: #60a5fa; font-size: 1.2rem;">
-                                        <i class="fa-solid fa-envelope"></i>
+                                        <i class="fa-solid fa-envelope-open-text"></i>
                                     </div>
                                     <div>
-                                        <h3 style="font-family: var(--font-heading); font-size: 1.15rem; color: #fff; margin: 0;">Support Email Alerts</h3>
-                                        <span style="font-size: 0.8rem; color: var(--admin-muted);">Sent to Sorèva internal support when order is placed</span>
+                                        <h3 style="font-family: var(--font-heading); font-size: 1.15rem; color: #fff; margin: 0;">Order Emails: Customer &amp; Official Support</h3>
+                                        <span style="font-size: 0.8rem; color: var(--admin-muted);">Dispatches Customer Confirmation + Acknowledgement to <code>support@soreva.in</code></span>
                                     </div>
                                 </div>
-                                <label class="switch-toggle" title="Enable/Disable Email Alerts">
+                                <label class="switch-toggle" title="Enable/Disable All Order Emails">
                                     <input type="checkbox" id="notifEmailEnabled" checked>
                                     <span class="slider round"></span>
                                 </label>
                             </div>
 
-                            <div class="form-group" style="margin-bottom: 16px;">
-                                <label style="font-size: 0.85rem; font-weight: 600; display: block; margin-bottom: 6px; color: var(--admin-text);">
-                                    Support Alert Recipient Email <span style="color: #f87171;">*</span>
-                                </label>
-                                <input type="email" id="notifSupportEmail" class="admin-input" placeholder="support@soreva.in" value="support@soreva.in" style="width: 100%;">
-                                <small style="font-size: 0.76rem; color: var(--admin-muted); display: block; margin-top: 4px;">Orders placed on the store send full inventory & fulfillment tickets to this address.</small>
+                            <!-- SMTP GATEWAY SETTINGS -->
+                            <div style="background: rgba(255,255,255,0.03); border: 1px solid var(--admin-border); border-radius: 10px; padding: 16px; margin-bottom: 20px;">
+                                <div style="font-size: 0.82rem; font-weight: 700; text-transform: uppercase; letter-spacing: 0.5px; color: var(--gold); margin-bottom: 12px; display: flex; align-items: center; gap: 8px;">
+                                    <i class="fa-solid fa-server"></i> SMTP Mail Server &amp; Sender Identity
+                                </div>
+
+                                <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin-bottom: 12px;">
+                                    <div class="form-group">
+                                        <label style="font-size: 0.82rem; font-weight: 600; display: block; margin-bottom: 5px;">Sender Display Name</label>
+                                        <input type="text" id="notifFromName" class="admin-input" placeholder="Sorèva Luxury Jewellery" value="Sorèva Luxury Jewellery" style="width: 100%;">
+                                    </div>
+                                    <div class="form-group">
+                                        <label style="font-size: 0.82rem; font-weight: 600; display: block; margin-bottom: 5px;">From / Reply-To Email</label>
+                                        <input type="email" id="notifFromEmail" class="admin-input" placeholder="support@soreva.in" value="support@soreva.in" style="width: 100%;">
+                                    </div>
+                                </div>
+
+                                <div style="display: grid; grid-template-columns: 1fr 110px; gap: 12px; margin-bottom: 12px;">
+                                    <div class="form-group">
+                                        <label style="font-size: 0.82rem; font-weight: 600; display: block; margin-bottom: 5px;">SMTP Host</label>
+                                        <input type="text" id="notifSmtpHost" class="admin-input" placeholder="smtpout.secureserver.net" value="smtpout.secureserver.net" style="width: 100%;">
+                                    </div>
+                                    <div class="form-group">
+                                        <label style="font-size: 0.82rem; font-weight: 600; display: block; margin-bottom: 5px;">SMTP Port</label>
+                                        <input type="number" id="notifSmtpPort" class="admin-input" placeholder="465" value="465" style="width: 100%;">
+                                    </div>
+                                </div>
+
+                                <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 12px;">
+                                    <div class="form-group">
+                                        <label style="font-size: 0.82rem; font-weight: 600; display: block; margin-bottom: 5px;">SMTP Username / Email</label>
+                                        <input type="text" id="notifSmtpUser" class="admin-input" placeholder="support@soreva.in" value="support@soreva.in" style="width: 100%;">
+                                    </div>
+                                    <div class="form-group">
+                                        <label style="font-size: 0.82rem; font-weight: 600; display: block; margin-bottom: 5px;">SMTP Password (Titan / GoDaddy Password)</label>
+                                        <div style="position: relative;">
+                                            <input type="password" id="notifSmtpPassword" class="admin-input" placeholder="Enter your support@soreva.in password" style="width: 100%; padding-right: 40px;">
+                                            <button type="button" class="btn-reveal-pwd" onclick="togglePasswordVisibility('notifSmtpPassword', this)" style="position: absolute; right: 10px; top: 50%; transform: translateY(-50%); background: none; border: none; color: var(--admin-muted); cursor: pointer;">
+                                                <i class="fa-solid fa-eye"></i>
+                                            </button>
+                                        </div>
+                                    </div>
+                                </div>
+                                <small style="font-size: 0.74rem; color: var(--admin-muted); display: block; margin-top: 6px;">Configured for <strong>support@soreva.in</strong> (<code>smtpout.secureserver.net</code>, Port <code>465</code> SSL / <code>587</code> STARTTLS).</small>
                             </div>
 
-                            <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 14px; margin-bottom: 16px;">
-                                <div class="form-group">
-                                    <label style="font-size: 0.85rem; font-weight: 600; display: block; margin-bottom: 6px;">From Email / Display</label>
-                                    <input type="text" id="notifFromEmail" class="admin-input" placeholder="orders@soreva.in" style="width: 100%;">
+                            <!-- SECTION A: CUSTOMER ORDER CONFIRMATION EMAIL -->
+                            <div style="background: rgba(197, 160, 89, 0.06); border: 1px solid rgba(197, 160, 89, 0.3); border-radius: 10px; padding: 16px; margin-bottom: 20px;">
+                                <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 12px;">
+                                    <div>
+                                        <div style="font-size: 0.86rem; font-weight: 700; color: var(--gold-light); display: flex; align-items: center; gap: 6px;">
+                                            <i class="fa-solid fa-user-check"></i> 1. Customer Order Confirmation Email
+                                        </div>
+                                        <span style="font-size: 0.75rem; color: var(--admin-muted);">Automatically emailed to the customer when an order is placed</span>
+                                    </div>
+                                    <label class="switch-toggle" title="Enable/Disable Customer Confirmation Email">
+                                        <input type="checkbox" id="notifCustomerEmailEnabled" checked>
+                                        <span class="slider round"></span>
+                                    </label>
                                 </div>
-                                <div class="form-group">
-                                    <label style="font-size: 0.85rem; font-weight: 600; display: block; margin-bottom: 6px;">SMTP Host</label>
-                                    <input type="text" id="notifSmtpHost" class="admin-input" placeholder="smtp.gmail.com" value="smtp.gmail.com" style="width: 100%;">
+
+                                <div style="margin-bottom: 12px;">
+                                    <label style="display: inline-flex; align-items: center; gap: 8px; font-size: 0.8rem; color: #d1c7bd; cursor: pointer;">
+                                        <input type="checkbox" id="notifCustomerAttachInvoice" checked style="accent-color: var(--gold);">
+                                        Attach Official Digital GST Tax Invoice (<code>Tax_Invoice_INV-XXXX.html</code>) to customer email
+                                    </label>
+                                </div>
+
+                                <div class="form-group" style="margin-bottom: 12px;">
+                                    <label style="font-size: 0.82rem; font-weight: 600; display: block; margin-bottom: 5px;">Customer Email Subject Template</label>
+                                    <input type="text" id="notifCustomerEmailSubject" class="admin-input" placeholder="✨ Order Confirmed: {order_number} (Tax Invoice {invoice_number}) — Sorèva Luxury Jewellery" style="width: 100%;">
+                                </div>
+
+                                <div class="form-group" style="margin-bottom: 12px;">
+                                    <label style="font-size: 0.82rem; font-weight: 600; display: block; margin-bottom: 5px;">Customer Email Headline / Greeting</label>
+                                    <input type="text" id="notifCustomerEmailHeading" class="admin-input" placeholder="Thank you for your order, {customer_name}!" style="width: 100%;">
+                                </div>
+
+                                <div class="form-group" style="margin-bottom: 12px;">
+                                    <label style="font-size: 0.82rem; font-weight: 600; display: block; margin-bottom: 5px;">Customer Email Message Template</label>
+                                    <textarea id="notifCustomerEmailBody" class="admin-input" rows="6" style="width: 100%; font-family: monospace; font-size: 0.8rem; line-height: 1.5; resize: vertical;"></textarea>
+                                </div>
+
+                                <!-- TEST CUSTOMER EMAIL -->
+                                <div style="background: rgba(0,0,0,0.25); border: 1px solid var(--admin-border); border-radius: 8px; padding: 12px;">
+                                    <div style="font-size: 0.78rem; font-weight: 600; color: var(--gold-light); margin-bottom: 6px; display: flex; align-items: center; gap: 6px;">
+                                        <i class="fa-solid fa-paper-plane"></i> Test Customer Order Confirmation &amp; Tax Invoice Email
+                                    </div>
+                                    <div style="display: flex; gap: 8px;">
+                                        <input type="email" id="testCustomerEmailTarget" class="admin-input" placeholder="Customer test email (e.g. support@soreva.in)" value="support@soreva.in" style="flex: 1; font-size: 0.82rem;">
+                                        <button type="button" class="btn-admin-outline" id="btnTestCustomerEmail" onclick="sendTestCustomerEmail()" style="white-space: nowrap; font-size: 0.82rem; color: var(--gold-light); border-color: rgba(197,160,89,0.4);">
+                                            <i class="fa-solid fa-paper-plane"></i> Test Customer Email
+                                        </button>
+                                    </div>
+                                    <div id="testCustomerEmailStatus" style="display: none; margin-top: 8px; font-size: 0.78rem; padding: 6px 10px; border-radius: 6px;"></div>
                                 </div>
                             </div>
 
-                            <div style="display: grid; grid-template-columns: 120px 1fr; gap: 14px; margin-bottom: 16px;">
-                                <div class="form-group">
-                                    <label style="font-size: 0.85rem; font-weight: 600; display: block; margin-bottom: 6px;">SMTP Port</label>
-                                    <input type="number" id="notifSmtpPort" class="admin-input" placeholder="587" value="587" style="width: 100%;">
+                            <!-- SECTION B: OFFICIAL SOREVA SUPPORT ACKNOWLEDGEMENT (support@soreva.in) -->
+                            <div style="background: rgba(59, 130, 246, 0.06); border: 1px solid rgba(59, 130, 246, 0.3); border-radius: 10px; padding: 16px;">
+                                <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 12px;">
+                                    <div>
+                                        <div style="font-size: 0.86rem; font-weight: 700; color: #93c5fd; display: flex; align-items: center; gap: 6px;">
+                                            <i class="fa-solid fa-building-shield"></i> 2. Official Sorèva Support Acknowledgement (<code>support@soreva.in</code>)
+                                        </div>
+                                        <span style="font-size: 0.75rem; color: var(--admin-muted);">Internal order acknowledgement &amp; packing manifest sent when an order is placed</span>
+                                    </div>
+                                    <label class="switch-toggle" title="Enable/Disable Support Acknowledgement Email">
+                                        <input type="checkbox" id="notifSupportEmailEnabled" checked>
+                                        <span class="slider round"></span>
+                                    </label>
                                 </div>
-                                <div class="form-group">
-                                    <label style="font-size: 0.85rem; font-weight: 600; display: block; margin-bottom: 6px;">SMTP Username / Email</label>
-                                    <input type="text" id="notifSmtpUser" class="admin-input" placeholder="orders@soreva.in (or Gmail)" style="width: 100%;">
-                                </div>
-                            </div>
 
-                            <div class="form-group" style="margin-bottom: 16px;">
-                                <label style="font-size: 0.85rem; font-weight: 600; display: block; margin-bottom: 6px;">
-                                    SMTP Password / App Password
-                                </label>
-                                <div style="position: relative;">
-                                    <input type="password" id="notifSmtpPassword" class="admin-input" placeholder="Leave blank to keep existing password, or enter 16-char App Password" style="width: 100%; padding-right: 44px;">
-                                    <button type="button" class="btn-reveal-pwd" onclick="togglePasswordVisibility('notifSmtpPassword', this)" style="position: absolute; right: 12px; top: 50%; transform: translateY(-50%); background: none; border: none; color: var(--admin-muted); cursor: pointer;">
-                                        <i class="fa-solid fa-eye"></i>
-                                    </button>
+                                <div class="form-group" style="margin-bottom: 10px;">
+                                    <label style="font-size: 0.82rem; font-weight: 600; display: block; margin-bottom: 5px; color: var(--admin-text);">
+                                        Official Sorèva Acknowledgement Email ID <span style="color: #f87171;">*</span>
+                                    </label>
+                                    <input type="email" id="notifSupportEmail" class="admin-input" placeholder="support@soreva.in" value="support@soreva.in" style="width: 100%;">
+                                    <small style="font-size: 0.74rem; color: var(--admin-muted); display: block; margin-top: 3px;">Every order placed sends an official acknowledgement &amp; invoice copy to this email (comma-separated for multiple).</small>
                                 </div>
-                                <small style="font-size: 0.76rem; color: var(--admin-muted); display: block; margin-top: 4px;">For Gmail, generate an <a href="https://myaccount.google.com/apppasswords" target="_blank" style="color: var(--gold-light);">App Password</a> under 2-Step Verification.</small>
-                            </div>
 
-                            <div class="form-group" style="margin-bottom: 16px;">
-                                <label style="font-size: 0.85rem; font-weight: 600; display: block; margin-bottom: 6px;">Email Subject Line Template</label>
-                                <input type="text" id="notifEmailSubject" class="admin-input" placeholder="💎 New Order Received: {order_number} — ₹{total_amount} ({customer_name})" style="width: 100%;">
-                            </div>
-
-                            <div class="form-group" style="margin-bottom: 18px;">
-                                <label style="font-size: 0.85rem; font-weight: 600; display: block; margin-bottom: 6px;">Email Body Template (Plain Text / Markdown)</label>
-                                <textarea id="notifEmailBody" class="admin-input" rows="8" style="width: 100%; font-family: monospace; font-size: 0.82rem; line-height: 1.5; resize: vertical;"></textarea>
-                            </div>
-
-                            <!-- TEST EMAIL BOX -->
-                            <div style="background: rgba(0,0,0,0.25); border: 1px solid var(--admin-border); border-radius: 8px; padding: 14px;">
-                                <div style="font-size: 0.8rem; font-weight: 600; color: var(--admin-text); margin-bottom: 8px; display: flex; align-items: center; gap: 6px;">
-                                    <i class="fa-solid fa-flask" style="color: #60a5fa;"></i> Test Email Dispatch to Support
+                                <div style="margin-bottom: 12px;">
+                                    <label style="display: inline-flex; align-items: center; gap: 8px; font-size: 0.8rem; color: #d1c7bd; cursor: pointer;">
+                                        <input type="checkbox" id="notifSupportAttachInvoice" checked style="accent-color: #60a5fa;">
+                                        Attach copy of Customer GST Tax Invoice to <code>support@soreva.in</code> acknowledgement
+                                    </label>
                                 </div>
-                                <div style="display: flex; gap: 10px;">
-                                    <input type="email" id="testEmailTarget" class="admin-input" placeholder="support@soreva.in" value="support@soreva.in" style="flex: 1; font-size: 0.85rem;">
-                                    <button type="button" class="btn-admin-outline" id="btnTestEmail" onclick="sendTestSupportEmail()" style="white-space: nowrap; font-size: 0.85rem;">
-                                        <i class="fa-solid fa-paper-plane"></i> Send Test
-                                    </button>
+
+                                <div class="form-group" style="margin-bottom: 12px;">
+                                    <label style="font-size: 0.82rem; font-weight: 600; display: block; margin-bottom: 5px;">Support Acknowledgement Subject Template</label>
+                                    <input type="text" id="notifEmailSubject" class="admin-input" placeholder="💎 [Order Acknowledgement] New Order {order_number} — ₹{total_amount} ({customer_name})" style="width: 100%;">
                                 </div>
-                                <div id="testEmailStatus" style="display: none; margin-top: 8px; font-size: 0.8rem; padding: 6px 10px; border-radius: 6px;"></div>
+
+                                <div class="form-group" style="margin-bottom: 12px;">
+                                    <label style="font-size: 0.82rem; font-weight: 600; display: block; margin-bottom: 5px;">Support Acknowledgement Body Template</label>
+                                    <textarea id="notifEmailBody" class="admin-input" rows="6" style="width: 100%; font-family: monospace; font-size: 0.8rem; line-height: 1.5; resize: vertical;"></textarea>
+                                </div>
+
+                                <!-- TEST SUPPORT EMAIL BOX -->
+                                <div style="background: rgba(0,0,0,0.25); border: 1px solid var(--admin-border); border-radius: 8px; padding: 12px;">
+                                    <div style="font-size: 0.78rem; font-weight: 600; color: #93c5fd; margin-bottom: 6px; display: flex; align-items: center; gap: 6px;">
+                                        <i class="fa-solid fa-flask"></i> Test Support Acknowledgement to <code>support@soreva.in</code>
+                                    </div>
+                                    <div style="display: flex; gap: 8px;">
+                                        <input type="email" id="testEmailTarget" class="admin-input" placeholder="support@soreva.in" value="support@soreva.in" style="flex: 1; font-size: 0.82rem;">
+                                        <button type="button" class="btn-admin-outline" id="btnTestEmail" onclick="sendTestSupportEmail()" style="white-space: nowrap; font-size: 0.82rem; color: #93c5fd; border-color: rgba(59,130,246,0.4);">
+                                            <i class="fa-solid fa-paper-plane"></i> Test Support Email
+                                        </button>
+                                    </div>
+                                    <div id="testEmailStatus" style="display: none; margin-top: 8px; font-size: 0.78rem; padding: 6px 10px; border-radius: 6px;"></div>
+                                </div>
                             </div>
                         </div>
 
@@ -2248,13 +3045,20 @@
                                 <label>Instagram Handle</label>
                                 <input type="text" id="settingInstagram" class="admin-input">
                             </div>
-                                                        <!-- GST & TAX CONFIGURATION -->
+                            <!-- GST & TAX CONFIGURATION -->
                             <div style="border-top: 1px dashed rgba(255,255,255,0.12); padding-top: 16px; margin-top: 16px; margin-bottom: 16px;">
                                 <div style="display: flex; align-items: center; justify-content: space-between; margin-bottom: 12px;">
                                     <h5 style="margin: 0; font-size: 0.95rem; color: #c5a059; display: flex; align-items: center; gap: 8px;">
                                         <i class="fa-solid fa-receipt"></i> Goods & Services Tax (GST)
                                     </h5>
-                                    <span class="badge" style="background: rgba(197,160,89,0.2); color: #c5a059; padding: 3px 10px; border-radius: 12px; font-size: 0.72rem; font-weight: 600;">Jewellery Tax</span>
+                                    <span class="badge" style="background: rgba(197,160,89,0.2); color: #c5a059; padding: 3px 10px; border-radius: 12px; font-size: 0.72rem; font-weight: 600; font-family: monospace;">GST No: 29AFZFS8289K1ZF</span>
+                                </div>
+                                <div class="form-group" style="margin-bottom: 14px;">
+                                    <label for="settingGstin">Sorèva GST Registration No (GSTIN) *</label>
+                                    <input type="text" id="settingGstin" class="admin-input" value="29AFZFS8289K1ZF" placeholder="29AFZFS8289K1ZF" style="font-family: monospace; text-transform: uppercase; letter-spacing: 0.5px;">
+                                    <div style="font-size: 0.74rem; color: var(--admin-muted); margin-top: 5px;">
+                                        Official GSTIN printed on all customer Tax Invoices, order receipts, and email confirmations.
+                                    </div>
                                 </div>
                                 <div class="form-row-2">
                                     <div class="form-group">
@@ -3030,12 +3834,12 @@
 
     <!-- CUSTOMER RECORD MODAL -->
     <div class="admin-modal-backdrop" id="customerModalBackdrop">
-        <div class="admin-modal" style="max-width: 520px;">
+        <div class="admin-modal" style="max-width: 680px; width: 94%;">
             <div class="modal-top">
                 <h3 id="customerModalTitle">Add / Edit Patron Profile</h3>
                 <button class="modal-close" onclick="closeCustomerModal()"><i class="fa-solid fa-xmark"></i></button>
             </div>
-            <form class="modal-form" id="customerForm" onsubmit="handleSaveCustomer(event)">
+            <form class="modal-form" id="customerForm" onsubmit="handleSaveCustomer(event)" style="max-height: calc(85vh - 100px); overflow-y: auto; padding-right: 6px;">
                 <input type="hidden" id="editCustId" value="">
 
                 <div class="form-row-2">
@@ -3056,13 +3860,24 @@
                     </div>
                     <div class="form-group">
                         <label>Phone Number</label>
-                        <input type="tel" id="custPhone" class="admin-input" placeholder="+91 98200 00000">
+                        <input type="tel" id="custPhone" class="admin-input" placeholder="+91 97411 18940">
                     </div>
                 </div>
 
                 <div class="form-group">
                     <label>Shipping / Delivery Address</label>
                     <textarea id="custAddress" rows="2" class="admin-textarea" placeholder="Apartment, Street, Landmark, Pincode"></textarea>
+                </div>
+
+                <!-- PATRON RETAINED ORDERS & TAX INVOICES DOSSIER -->
+                <div id="customerOrdersInvoicesSection" style="display: none; margin-top: 14px; margin-bottom: 16px; background: rgba(0,0,0,0.28); border: 1px solid rgba(197, 160, 89, 0.35); border-radius: 10px; padding: 14px;">
+                    <div style="font-size: 0.78rem; text-transform: uppercase; letter-spacing: 0.8px; color: var(--gold); font-weight: 700; margin-bottom: 10px; display: flex; justify-content: space-between; align-items: center;">
+                        <span><i class="fa-solid fa-file-invoice-dollar"></i> Patron Orders & Retained Tax Invoices</span>
+                        <span id="customerOrdersCountBadge" style="font-size: 0.72rem; background: rgba(197, 160, 89, 0.15); color: var(--gold-light); padding: 2px 8px; border-radius: 4px;">0 Orders</span>
+                    </div>
+                    <div id="customerOrdersInvoicesList" style="max-height: 220px; overflow-y: auto; display: flex; flex-direction: column; gap: 8px;">
+                        <!-- Populated dynamically in openCustomerModal -->
+                    </div>
                 </div>
 
                 <div class="modal-footer">
@@ -3124,27 +3939,79 @@
                     </div>
                 </div>
 
+                <!-- ORDER TRACKING & SHIPMENT UPDATES (EMAIL & WHATSAPP DISPATCH) -->
+                <div id="inspectOrderTrackingContainer" style="margin-bottom: 18px;"></div>
+
                 <!-- OFFICIAL DIGITAL TAX INVOICE & AUDIT TRAIL CARD -->
                 <div style="background: linear-gradient(135deg, rgba(197, 160, 89, 0.12), rgba(0, 0, 0, 0.45)); border: 1px solid rgba(197, 160, 89, 0.4); border-radius: 12px; padding: 14px 18px; margin-bottom: 18px;">
                     <div style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 12px;">
                         <div>
                             <div style="font-size: 0.76rem; text-transform: uppercase; letter-spacing: 1px; color: var(--gold); font-weight: 700; display: flex; align-items: center; gap: 6px;">
-                                <i class="fa-solid fa-file-invoice-dollar"></i> Official Digital Tax Invoice (GST HSN 7113)
+                                <i class="fa-solid fa-file-invoice-dollar"></i> Official Digital Tax Invoice (GST No: 29AFZFS8289K1ZF &bull; HSN 7113)
                             </div>
-                            <div style="display: flex; align-items: center; gap: 10px; margin-top: 4px;">
+                            <div style="display: flex; align-items: center; gap: 8px; margin-top: 4px; flex-wrap: wrap;">
                                 <span id="inspectInvoiceNum" style="font-family: monospace; font-size: 1.15rem; font-weight: 700; color: #fff;">INV-2026-XXXX</span>
+                                <span id="inspectInvoiceStatusBadge" style="font-size: 0.7rem; font-weight: 700; text-transform: uppercase; color: #81c784; background: rgba(129, 199, 132, 0.15); border: 1px solid rgba(129, 199, 132, 0.35); border-radius: 4px; padding: 2px 8px;">Issued</span>
                                 <span style="font-size: 0.72rem; color: #81c784; background: rgba(129, 199, 132, 0.12); border: 1px solid rgba(129, 199, 132, 0.3); border-radius: 4px; padding: 2px 8px;">
                                     <i class="fa-solid fa-database"></i> Retained in Database
                                 </span>
                             </div>
-                            <div style="font-size: 0.76rem; color: var(--admin-muted); margin-top: 2px;" id="inspectInvoiceDate">Generated: —</div>
+                            <div style="font-size: 0.76rem; color: var(--admin-muted); margin-top: 3px;" id="inspectInvoiceDate">Generated: —</div>
+                            <div style="font-size: 0.74rem; color: #c5a059; margin-top: 2px;" id="inspectInvoiceSentAt"></div>
                         </div>
                         <div style="display: flex; gap: 8px; flex-wrap: wrap;">
                             <a id="inspectInvoiceViewBtn" href="#" target="_blank" class="btn-admin-primary btn-sm" style="display: inline-flex; align-items: center; gap: 6px; text-decoration: none; padding: 7px 14px;">
                                 <i class="fa-solid fa-arrow-up-right-from-square"></i> Open / Print Invoice
                             </a>
+                            <button type="button" class="btn-admin-outline btn-sm" onclick="toggleInvoiceEditDrawer()" style="color: #fff; border-color: rgba(255, 255, 255, 0.3); display: inline-flex; align-items: center; gap: 6px; padding: 7px 12px;">
+                                <i class="fa-solid fa-sliders"></i> Manage Invoice
+                            </button>
                             <button type="button" class="btn-admin-outline btn-sm" id="inspectInvoiceEmailBtn" onclick="sendInvoiceEmailFromModal()" style="color: var(--gold-light); border-color: rgba(197, 160, 89, 0.5); display: inline-flex; align-items: center; gap: 6px; padding: 7px 14px;">
                                 <i class="fa-solid fa-paper-plane"></i> Email to Client
+                            </button>
+                        </div>
+                    </div>
+
+                    <!-- EXPANDABLE INVOICE MANAGEMENT & REGENERATION DRAWER -->
+                    <div id="invoiceEditDrawer" style="display: none; margin-top: 14px; padding-top: 14px; border-top: 1px dashed rgba(197, 160, 89, 0.35);">
+                        <div style="font-size: 0.76rem; text-transform: uppercase; letter-spacing: 0.8px; color: var(--gold-light); font-weight: 700; margin-bottom: 10px;">
+                            <i class="fa-solid fa-pen-to-square"></i> Edit & Regenerate Retained Tax Invoice
+                        </div>
+                        <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); gap: 10px; margin-bottom: 10px;">
+                            <div>
+                                <label style="font-size: 0.73rem; color: var(--admin-muted); display: block; margin-bottom: 3px;">Invoice Number</label>
+                                <input type="text" id="editInvNumber" class="admin-input" style="font-family: monospace; font-size: 0.84rem; padding: 7px 10px;" placeholder="INV-2026-1081">
+                            </div>
+                            <div>
+                                <label style="font-size: 0.73rem; color: var(--admin-muted); display: block; margin-bottom: 3px;">Invoice Status</label>
+                                <select id="editInvStatus" class="admin-select" style="font-size: 0.84rem; padding: 7px 10px;">
+                                    <option value="Issued">Issued</option>
+                                    <option value="Paid">Paid</option>
+                                    <option value="Cancelled">Cancelled</option>
+                                </select>
+                            </div>
+                            <div>
+                                <label style="font-size: 0.73rem; color: var(--admin-muted); display: block; margin-bottom: 3px;">Customer GSTIN (Optional)</label>
+                                <input type="text" id="editInvGstin" class="admin-input" style="font-family: monospace; font-size: 0.84rem; padding: 7px 10px; text-transform: uppercase;" placeholder="e.g. 29ABCDE1234F1Z5">
+                            </div>
+                        </div>
+                        <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 10px; margin-bottom: 12px;">
+                            <div>
+                                <label style="font-size: 0.73rem; color: var(--admin-muted); display: block; margin-bottom: 3px;">Billing Address (Appears on Tax Invoice)</label>
+                                <input type="text" id="editInvBillingAddress" class="admin-input" style="font-size: 0.84rem; padding: 7px 10px;" placeholder="Billing address for invoice">
+                            </div>
+                            <div>
+                                <label style="font-size: 0.73rem; color: var(--admin-muted); display: block; margin-bottom: 3px;">Recipient Email for Invoice Dispatch</label>
+                                <input type="email" id="editInvEmail" class="admin-input" style="font-size: 0.84rem; padding: 7px 10px;" placeholder="customer@example.com">
+                            </div>
+                        </div>
+                        <div style="display: flex; justify-content: flex-end; gap: 8px; flex-wrap: wrap;">
+                            <button type="button" class="btn-admin-outline btn-sm" onclick="toggleInvoiceEditDrawer()" style="padding: 6px 12px;">Cancel</button>
+                            <button type="button" class="btn-admin-outline btn-sm" id="btnSaveRegenInvoice" onclick="saveAndRegenerateInvoice(false)" style="color: #81c784; border-color: rgba(129, 199, 132, 0.45); padding: 6px 14px; display: inline-flex; align-items: center; gap: 6px;">
+                                <i class="fa-solid fa-Arrows-rotate"></i> Save & Regenerate in DB
+                            </button>
+                            <button type="button" class="btn-admin-primary btn-sm" id="btnSaveEmailInvoice" onclick="saveAndRegenerateInvoice(true)" style="padding: 6px 14px; display: inline-flex; align-items: center; gap: 6px;">
+                                <i class="fa-solid fa-paper-plane"></i> Save & Email Updated Invoice
                             </button>
                         </div>
                     </div>
@@ -3245,6 +4112,9 @@
                         <span id="inspectTotalAmt" style="font-size: 1.4rem; font-weight: 700; color: var(--gold-light);">₹3,499</span>
                     </div>
                 </div>
+
+                <!-- RETURN CLAIM, MEDIA PROOF & FINANCE REFUND DESK -->
+                <div id="inspectReturnClaimContainer" style="margin-bottom: 20px;"></div>
 
                 <!-- UPDATE FULFILLMENT STATUS -->
                 <div class="form-group" style="background: rgba(0,0,0,0.25); border: 1px solid var(--admin-border); border-radius: 10px; padding: 16px;">
@@ -3650,7 +4520,6 @@
                                     <option value="pendants">💎 Pendants & Sets Only (CZ Pendant Sets, Broad & Medium Chain)</option>
                                 </optgroup>
                                 <optgroup label="── Specific CZMakers Subcategories ──">
-                                    <option value="choker-necklaces">Choker Necklaces</option>
                                     <option value="traditional-necklaces">Traditional Necklaces</option>
                                     <option value="bridal-necklaces">Bridal Necklaces</option>
                                     <option value="classic-necklace">Classic Necklaces</option>
@@ -3732,7 +4601,6 @@
                                             <option value="pendants">💎 Pendants & Sets Only</option>
                                         </optgroup>
                                         <optgroup label="Specific Subcategories Only">
-                                            <option value="choker-necklaces">Choker Necklaces</option>
                                             <option value="traditional-necklaces">Traditional Necklaces</option>
                                             <option value="bridal-necklaces">Bridal Necklaces</option>
                                             <option value="classic-necklace">Classic Necklaces</option>
@@ -3856,7 +4724,7 @@
     <div class="toast-container" id="adminToastContainer"></div>
 
     <!-- Scripts -->
-    <script src="admin.js?v=v46_direct_category_dropdown"></script>
+    <script src="admin.js?v=order_tracking_v20"></script>
 
     </body>
 </html>

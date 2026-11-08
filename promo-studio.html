@@ -1,0 +1,1652 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Sorèva AI Video & Campaign Studio — Scalio / Solo Edition</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,500;0,600;0,700;1,600&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css">
+    <style>
+        :root {
+            --bg-dark: #0e0b0a;
+            --bg-card: #171311;
+            --bg-card-elevated: #201a17;
+            --gold: #c5a059;
+            --gold-light: #e6c885;
+            --gold-dark: #967537;
+            --text-main: #f5f2eb;
+            --text-muted: #a69c94;
+            --border-gold: rgba(197, 160, 89, 0.32);
+            --border-subtle: rgba(255, 255, 255, 0.08);
+            --green: #4ade80;
+            --font-serif: 'Cormorant Garamond', Georgia, serif;
+            --font-sans: 'Plus Jakarta Sans', -apple-system, BlinkMacSystemFont, sans-serif;
+        }
+
+        * {
+            box-sizing: border-box;
+            margin: 0;
+            padding: 0;
+        }
+
+        body {
+            background: radial-gradient(circle at 15% 0%, rgba(197, 160, 89, 0.11), transparent 45%), var(--bg-dark);
+            color: var(--text-main);
+            font-family: var(--font-sans);
+            min-height: 100vh;
+            line-height: 1.5;
+        }
+
+        /* Top Navigation Header */
+        .studio-topbar {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            padding: 14px 28px;
+            background: rgba(18, 14, 13, 0.92);
+            backdrop-filter: blur(12px);
+            border-bottom: 1px solid var(--border-gold);
+            position: sticky;
+            top: 0;
+            z-index: 100;
+            flex-wrap: wrap;
+            gap: 14px;
+        }
+
+        .brand-lockup {
+            display: flex;
+            align-items: center;
+            gap: 14px;
+        }
+
+        .brand-logo {
+            font-family: var(--font-serif);
+            font-size: 1.75rem;
+            font-weight: 700;
+            letter-spacing: 3px;
+            color: var(--gold-light);
+            text-decoration: none;
+        }
+
+        .studio-badge {
+            display: inline-flex;
+            align-items: center;
+            gap: 6px;
+            padding: 4px 12px;
+            border-radius: 20px;
+            font-size: 0.75rem;
+            font-weight: 700;
+            text-transform: uppercase;
+            letter-spacing: 0.8px;
+            background: linear-gradient(135deg, rgba(197, 160, 89, 0.22), rgba(197, 160, 89, 0.08));
+            border: 1px solid var(--border-gold);
+            color: var(--gold-light);
+        }
+
+        .topbar-actions {
+            display: flex;
+            align-items: center;
+            gap: 10px;
+            flex-wrap: wrap;
+        }
+
+        .plan-pill {
+            display: inline-flex;
+            align-items: center;
+            gap: 7px;
+            padding: 6px 13px;
+            border-radius: 8px;
+            background: rgba(74, 222, 128, 0.1);
+            border: 1px solid rgba(74, 222, 128, 0.35);
+            color: #86efac;
+            font-size: 0.78rem;
+            font-weight: 600;
+        }
+
+        .btn {
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            gap: 8px;
+            padding: 9px 16px;
+            border-radius: 8px;
+            font-size: 0.84rem;
+            font-weight: 700;
+            cursor: pointer;
+            transition: all 0.18s ease;
+            border: 1px solid transparent;
+            text-decoration: none;
+            font-family: var(--font-sans);
+        }
+
+        .btn-gold {
+            background: linear-gradient(135deg, #d4af63, #9e7a36);
+            color: #120e0d;
+            box-shadow: 0 6px 20px rgba(197, 160, 89, 0.25);
+        }
+
+        .btn-gold:hover {
+            filter: brightness(1.08);
+            transform: translateY(-1px);
+        }
+
+        .btn-outline {
+            background: rgba(255, 255, 255, 0.03);
+            border-color: var(--border-gold);
+            color: var(--gold-light);
+        }
+
+        .btn-outline:hover {
+            background: rgba(197, 160, 89, 0.12);
+        }
+
+        .btn-green {
+            background: rgba(34, 197, 94, 0.16);
+            border-color: rgba(74, 222, 128, 0.45);
+            color: #4ade80;
+        }
+
+        .btn-green:hover {
+            background: rgba(34, 197, 94, 0.26);
+        }
+
+        /* Main 3-Column Studio Grid */
+        .studio-container {
+            max-width: 1680px;
+            margin: 0 auto;
+            padding: 22px 24px 48px;
+            display: grid;
+            grid-template-columns: 400px 1fr 440px;
+            gap: 22px;
+            align-items: start;
+        }
+
+        @media (max-width: 1360px) {
+            .studio-container {
+                grid-template-columns: 1fr 1fr;
+            }
+        }
+
+        @media (max-width: 920px) {
+            .studio-container {
+                grid-template-columns: 1fr;
+            }
+        }
+
+        .studio-card {
+            background: var(--bg-card);
+            border: 1px solid var(--border-subtle);
+            border-radius: 14px;
+            padding: 18px;
+            box-shadow: 0 12px 32px rgba(0, 0, 0, 0.35);
+            margin-bottom: 18px;
+        }
+
+        .studio-card.gold-border {
+            border-color: var(--border-gold);
+        }
+
+        .step-header {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            margin-bottom: 14px;
+            padding-bottom: 10px;
+            border-bottom: 1px solid var(--border-subtle);
+        }
+
+        .step-title {
+            display: flex;
+            align-items: center;
+            gap: 10px;
+            font-size: 1rem;
+            font-weight: 700;
+            color: #fff;
+        }
+
+        .step-num {
+            width: 26px;
+            height: 26px;
+            border-radius: 50%;
+            background: linear-gradient(135deg, var(--gold), var(--gold-dark));
+            color: #120e0d;
+            font-weight: 800;
+            font-size: 0.82rem;
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            flex-shrink: 0;
+        }
+
+        /* Dropzones */
+        .dropzone {
+            border: 2px dashed rgba(197, 160, 89, 0.45);
+            border-radius: 12px;
+            padding: 20px 16px;
+            text-align: center;
+            background: rgba(197, 160, 89, 0.04);
+            cursor: pointer;
+            transition: all 0.2s ease;
+            position: relative;
+        }
+
+        .dropzone:hover, .dropzone.dragover {
+            background: rgba(197, 160, 89, 0.12);
+            border-color: var(--gold-light);
+        }
+
+        .dropzone input[type="file"] {
+            position: absolute;
+            inset: 0;
+            opacity: 0;
+            cursor: pointer;
+        }
+
+        .form-group {
+            margin-bottom: 12px;
+        }
+
+        .form-label {
+            display: block;
+            font-size: 0.78rem;
+            font-weight: 600;
+            color: var(--text-muted);
+            margin-bottom: 5px;
+            text-transform: uppercase;
+            letter-spacing: 0.5px;
+        }
+
+        .studio-input, .studio-select, .studio-textarea {
+            width: 100%;
+            background: rgba(0, 0, 0, 0.35);
+            border: 1px solid rgba(255, 255, 255, 0.12);
+            border-radius: 8px;
+            padding: 9px 12px;
+            color: var(--text-main);
+            font-size: 0.86rem;
+            font-family: var(--font-sans);
+        }
+
+        .studio-input:focus, .studio-select:focus, .studio-textarea:focus {
+            outline: none;
+            border-color: var(--gold);
+        }
+
+        /* Mode Tabs */
+        .mode-tabs {
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 8px;
+            background: rgba(0, 0, 0, 0.35);
+            padding: 5px;
+            border-radius: 10px;
+            margin-bottom: 14px;
+            border: 1px solid var(--border-subtle);
+        }
+
+        .mode-tab {
+            padding: 9px 10px;
+            border-radius: 7px;
+            border: none;
+            background: transparent;
+            color: var(--text-muted);
+            font-size: 0.8rem;
+            font-weight: 700;
+            cursor: pointer;
+            transition: all 0.15s;
+            text-align: center;
+        }
+
+        .mode-tab.active {
+            background: rgba(197, 160, 89, 0.22);
+            color: var(--gold-light);
+            border: 1px solid rgba(197, 160, 89, 0.45);
+        }
+
+        /* Catalog Mini Picker */
+        .catalog-list {
+            max-height: 210px;
+            overflow-y: auto;
+            border: 1px solid var(--border-subtle);
+            border-radius: 9px;
+            background: rgba(0, 0, 0, 0.28);
+            padding: 6px;
+        }
+
+        .catalog-item {
+            display: flex;
+            align-items: center;
+            gap: 10px;
+            padding: 7px 9px;
+            border-radius: 7px;
+            cursor: pointer;
+            border: 1px solid transparent;
+            transition: all 0.15s;
+        }
+
+        .catalog-item:hover {
+            background: rgba(255, 255, 255, 0.04);
+        }
+
+        .catalog-item.active {
+            background: rgba(197, 160, 89, 0.18);
+            border-color: rgba(197, 160, 89, 0.5);
+        }
+
+        .catalog-item img {
+            width: 38px;
+            height: 38px;
+            border-radius: 6px;
+            object-fit: cover;
+            background: #120e0d;
+            border: 1px solid rgba(255, 255, 255, 0.1);
+        }
+
+        /* 9:16 Reel Canvas Container */
+        .reel-stage-wrap {
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            background: #090706;
+            border: 1px solid var(--border-gold);
+            border-radius: 16px;
+            padding: 14px;
+            position: relative;
+        }
+
+        #reelCanvas {
+            width: 100%;
+            max-width: 330px;
+            aspect-ratio: 9 / 16;
+            border-radius: 12px;
+            background: #120e0d;
+            box-shadow: 0 14px 40px rgba(0, 0, 0, 0.65);
+            display: block;
+        }
+
+        .queue-item {
+            display: flex;
+            align-items: center;
+            gap: 10px;
+            padding: 10px;
+            border-radius: 10px;
+            background: rgba(255, 255, 255, 0.025);
+            border: 1px solid var(--border-subtle);
+            margin-bottom: 8px;
+            cursor: pointer;
+            transition: all 0.15s;
+        }
+
+        .queue-item:hover, .queue-item.active {
+            border-color: var(--gold);
+            background: rgba(197, 160, 89, 0.11);
+        }
+
+        .toast-box {
+            position: fixed;
+            bottom: 24px;
+            right: 24px;
+            background: #1b1614;
+            border: 1px solid var(--gold);
+            color: #fff;
+            padding: 12px 18px;
+            border-radius: 10px;
+            box-shadow: 0 12px 30px rgba(0, 0, 0, 0.5);
+            font-size: 0.86rem;
+            font-weight: 600;
+            z-index: 9999;
+            display: none;
+            align-items: center;
+            gap: 10px;
+        }
+    </style>
+</head>
+<body>
+
+    <!-- TOP BAR -->
+    <header class="studio-topbar">
+        <div class="brand-lockup">
+            <a href="/admin.html" class="brand-logo">SORÈVA</a>
+            <span class="studio-badge">
+                <i class="fa-solid fa-wand-magic-sparkles"></i> AI Promotional Video &amp; Campaign Studio
+            </span>
+        </div>
+        <div class="topbar-actions">
+            <div class="plan-pill" title="Gemini App Bridge lets you use your existing Gemini subscription with ₹0 extra API charges">
+                <i class="fa-solid fa-circle-check"></i> Current Plan Mode Active (₹0 Extra API Cost)
+            </div>
+            <a href="/admin.html" class="btn btn-outline">
+                <i class="fa-solid fa-arrow-left"></i> Back to Master Admin
+            </a>
+            <a href="/" target="_blank" class="btn btn-outline">
+                <i class="fa-solid fa-store"></i> View Storefront
+            </a>
+        </div>
+    </header>
+
+    <!-- MAIN 3-COLUMN WORKSPACE -->
+    <main class="studio-container">
+
+        <!-- ================================================================ -->
+        <!-- COLUMN 1: POST JEWELRY PRODUCT & ANTIGRAVITY AGENT QUEUE         -->
+        <!-- ================================================================ -->
+        <div>
+            <div class="studio-card gold-border">
+                <div class="step-header">
+                    <div class="step-title">
+                        <span class="step-num">1</span>
+                        <span>Post Jewelry Product for Campaign</span>
+                    </div>
+                    <span style="font-size: 0.72rem; color: var(--gold-light); font-weight: 700;">UPLOAD OR PICK SKU</span>
+                </div>
+
+                <!-- Source Selector Tabs -->
+                <div class="mode-tabs">
+                    <button type="button" class="mode-tab active" id="tabBtnUploadNew" onclick="switchProductSourceMode('upload')">
+                        <i class="fa-solid fa-cloud-arrow-up"></i> Upload Photo / Video
+                    </button>
+                    <button type="button" class="mode-tab" id="tabBtnPickCatalog" onclick="switchProductSourceMode('catalog')">
+                        <i class="fa-solid fa-gem"></i> Pick from Catalog
+                    </button>
+                </div>
+
+                <!-- Option A: Upload New Jewelry Photo or Video -->
+                <div id="sourceUploadPane">
+                    <div class="dropzone" id="productMediaDropzone">
+                        <input type="file" id="productMediaInput" accept="image/*,video/*" onchange="handleProductMediaUpload(this.files)">
+                        <i class="fa-solid fa-gem" style="font-size: 1.7rem; color: var(--gold-light); margin-bottom: 8px; display: block;"></i>
+                        <div style="font-size: 0.88rem; font-weight: 700; color: #fff;">Drop Jewelry Photo or Video Here</div>
+                        <div style="font-size: 0.75rem; color: var(--text-muted); margin-top: 3px;">Auto-strips supplier watermarks &amp; preps for Gemini</div>
+                    </div>
+                </div>
+
+                <!-- Option B: Pick from Existing Sorèva Catalog -->
+                <div id="sourceCatalogPane" style="display: none;">
+                    <div style="display: flex; gap: 6px; margin-bottom: 8px;">
+                        <input type="text" id="catalogSearchInput" class="studio-input" placeholder="Search name or SKU (SRV-)..." oninput="renderCatalogList()">
+                        <select id="catalogCategoryFilter" class="studio-select" style="width: 130px;" onchange="renderCatalogList()">
+                            <option value="all">All Pieces</option>
+                            <option value="necklace">Necklaces</option>
+                            <option value="earrings">Earrings</option>
+                            <option value="rings">Rings</option>
+                            <option value="pendants">Pendants</option>
+                            <option value="wristwear">Wristwear</option>
+                        </select>
+                    </div>
+                    <div class="catalog-list" id="catalogListContainer">
+                        <div style="padding: 16px; text-align: center; color: var(--text-muted); font-size: 0.8rem;">Loading Sorèva catalog...</div>
+                    </div>
+                </div>
+
+                <!-- Active Product Details Form -->
+                <div style="margin-top: 14px; padding-top: 14px; border-top: 1px solid var(--border-subtle);">
+                    <div style="display: flex; gap: 12px; align-items: center; margin-bottom: 12px;">
+                        <img id="activeProductThumb" src="assets/placeholder-jewelry.svg" alt="Preview" style="width: 64px; height: 64px; border-radius: 10px; object-fit: cover; border: 1px solid var(--gold); background: #120e0d; flex-shrink: 0;">
+                        <div style="flex: 1; min-width: 0;">
+                            <div style="font-size: 0.7rem; color: var(--gold-light); font-weight: 700; text-transform: uppercase; letter-spacing: 0.8px;" id="activeProductSkuBadge">CUSTOM UPLOAD</div>
+                            <input type="text" id="activeProductTitle" class="studio-input" style="margin-top: 4px; font-weight: 700;" placeholder="e.g. Marquise Solitaire Diamond-Inspired Necklace" oninput="refreshPromptsAndCanvas()">
+                        </div>
+                    </div>
+
+                    <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 10px;">
+                        <div class="form-group">
+                            <label class="form-label">Category</label>
+                            <select id="activeProductCategory" class="studio-select" onchange="refreshPromptsAndCanvas()">
+                                <option value="necklace">Necklace / Set</option>
+                                <option value="earrings">Earrings / Studs</option>
+                                <option value="rings">Solitaire / Cocktail Ring</option>
+                                <option value="pendants">Chain Pendant</option>
+                                <option value="wristwear">Bracelet / Bangle</option>
+                            </select>
+                        </div>
+                        <div class="form-group">
+                            <label class="form-label">Offer / Price Badge</label>
+                            <input type="text" id="activeProductPrice" class="studio-input" placeholder="₹1,890 • Free Shipping" value="₹1,890 • Certified AAA+ CZ" oninput="refreshPromptsAndCanvas()">
+                        </div>
+                    </div>
+
+                    <div class="form-group">
+                        <label class="form-label">Campaign Vibe &amp; Aesthetic</label>
+                        <select id="activeCampaignVibe" class="studio-select" onchange="refreshPromptsAndCanvas()">
+                            <option value="diamond_atelier">💎 Diamond Solitaire Atelier (Obsidian Velvet &amp; Starlight Fire)</option>
+                            <option value="royal_bridal">👑 Royal Bridal Heritage (Warm Palace Chandelier Glow)</option>
+                            <option value="indo_western">🥂 Modern Cocktail Luxury (Champagne Silk &amp; Soft Bokeh)</option>
+                            <option value="festive_sale">✨ Festive Limited Offer (High-Conversion Promo Reel)</option>
+                        </select>
+                    </div>
+
+                    <div class="form-group">
+                        <label class="form-label">Instructions for Antigravity Agent (Optional)</label>
+                        <textarea id="activeAgentNotes" class="studio-textarea" rows="2" placeholder="e.g. Focus on the emerald-cut center stone sparkle, make a 10s Instagram Reel for bridal season..."></textarea>
+                    </div>
+
+                    <button type="button" class="btn btn-gold" style="width: 100%; padding: 12px;" onclick="saveCurrentProductToQueue()">
+                        <i class="fa-solid fa-thumbtack"></i> Pin Product to Antigravity Queue
+                    </button>
+                </div>
+            </div>
+
+            <!-- Saved Agent Queue Card -->
+            <div class="studio-card">
+                <div class="step-header">
+                    <div class="step-title">
+                        <i class="fa-solid fa-layer-group" style="color: var(--gold-light);"></i>
+                        <span>Pinned Products Queue (<span id="queueCountBadge">0</span>)</span>
+                    </div>
+                    <span style="font-size: 0.72rem; color: var(--text-muted);">Synced with Antigravity</span>
+                </div>
+                <div style="font-size: 0.78rem; color: var(--text-muted); margin-bottom: 10px;">
+                    Any jewelry piece pinned here is saved to <code>data/promo-studio-queue.json</code> so you can tell Antigravity in chat: <em>"Work on the product I pinned in the studio."</em>
+                </div>
+                <div id="agentQueueList" style="max-height: 280px; overflow-y: auto;">
+                    <!-- Populated by JS -->
+                </div>
+            </div>
+        </div>
+
+        <!-- ================================================================ -->
+        <!-- COLUMN 2: GEMINI VIDEO WORKFLOW (BRIDGE + MULTI-ANGLE + API)     -->
+        <!-- ================================================================ -->
+        <div>
+            <div class="studio-card gold-border">
+                <div class="step-header">
+                    <div class="step-title">
+                        <span class="step-num">2</span>
+                        <span>Get Raw AI Video from Gemini</span>
+                    </div>
+                    <span style="font-size: 0.72rem; color: #4ade80; font-weight: 700;">EXACT GEMINI WORKFLOW</span>
+                </div>
+
+                <!-- Workflow Tabs -->
+                <div class="mode-tabs" style="grid-template-columns: 1fr 1fr 1fr;">
+                    <button type="button" class="mode-tab active" id="wfTabBridge" onclick="switchGeminiWorkflowTab('bridge')">
+                        <i class="fa-solid fa-bolt"></i> Gemini App Bridge (₹0)
+                    </button>
+                    <button type="button" class="mode-tab" id="wfTabModelAngles" onclick="switchGeminiWorkflowTab('angles')">
+                        <i class="fa-solid fa-camera-retro"></i> 4-Angle Motion (₹0)
+                    </button>
+                    <button type="button" class="mode-tab" id="wfTabDirectApi" onclick="switchGeminiWorkflowTab('api')">
+                        <i class="fa-solid fa-code"></i> Direct Gemini API
+                    </button>
+                </div>
+
+                <!-- TAB A: GEMINI APP BRIDGE (CURRENT PLAN — ₹0 EXTRA API COST) -->
+                <div id="wfPaneBridge">
+                    <div style="padding: 12px 14px; border-radius: 10px; background: rgba(74, 222, 128, 0.08); border: 1px solid rgba(74, 222, 128, 0.3); margin-bottom: 14px; font-size: 0.8rem; color: #d1fae5;">
+                        <strong><i class="fa-solid fa-circle-info"></i> Zero Extra API Charges:</strong> Uses your existing Gemini App plan. Copy our auto-engineered jewelry prompt &amp; clean photo below into Gemini, then drop Gemini's video back here for instant luxury editing!
+                    </div>
+
+                    <!-- Step 2A: Clean Reference Photo + Prompt -->
+                    <div style="background: rgba(0,0,0,0.3); border: 1px solid var(--border-subtle); border-radius: 10px; padding: 12px; margin-bottom: 14px;">
+                        <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 8px; flex-wrap: wrap; gap: 8px;">
+                            <span style="font-size: 0.78rem; font-weight: 700; color: var(--gold-light);">
+                                STEP A: Auto-Cleaned Photo &amp; Tailored Gemini Video Prompt
+                            </span>
+                            <div style="display: flex; gap: 6px;">
+                                <a id="btnDownloadCleanPhoto" href="#" download="soreva_clean_piece.jpg" class="btn btn-outline" style="padding: 5px 10px; font-size: 0.75rem;">
+                                    <i class="fa-solid fa-download"></i> 1. Download Clean Photo
+                                </a>
+                                <button type="button" class="btn btn-gold" style="padding: 5px 12px; font-size: 0.75rem;" onclick="copyGeminiPromptAndOpenApp()">
+                                    <i class="fa-solid fa-up-right-from-square"></i> 2. Copy Prompt &amp; Open Gemini App
+                                </button>
+                            </div>
+                        </div>
+                        <textarea id="geminiPromptBox" class="studio-textarea" rows="4" style="font-size: 0.8rem; line-height: 1.45;"></textarea>
+                    </div>
+
+                    <!-- Step 2B: Drop Raw Video from Gemini App -->
+                    <div class="dropzone" id="geminiVideoDropzone" style="border-color: rgba(74, 222, 128, 0.5); background: rgba(74, 222, 128, 0.04);">
+                        <input type="file" id="geminiRawVideoInput" accept="video/*" onchange="handleRawGeminiVideoUpload(this.files)">
+                        <i class="fa-solid fa-film" style="font-size: 1.7rem; color: #4ade80; margin-bottom: 8px; display: block;"></i>
+                        <div style="font-size: 0.9rem; font-weight: 700; color: #fff;">3. Drop Video from Gemini App Here (MP4 / MOV)</div>
+                        <div style="font-size: 0.76rem; color: var(--text-muted); margin-top: 4px;">
+                            As soon as you drop the video from Gemini, our studio automatically applies Sorèva luxury grading, diamond sparkles, hooks &amp; price tags on the right!
+                        </div>
+                    </div>
+                </div>
+
+                <!-- TAB B: BUILT-IN 4-ANGLE AI MODEL STUDIO MOTION REEL (₹0 COST, NO EXTERNAL VIDEO NEEDED) -->
+                <div id="wfPaneModelAngles" style="display: none;">
+                    <div style="padding: 12px 14px; border-radius: 10px; background: rgba(197, 160, 89, 0.1); border: 1px solid var(--border-gold); margin-bottom: 14px; font-size: 0.8rem; color: var(--gold-light);">
+                        <strong><i class="fa-solid fa-wand-magic-sparkles"></i> Instant Multi-Angle Reel (₹0 API Fee):</strong> Don't want to wait for an external video? Click below to synthesize 4 luxury model angles (Front 0°, 45° Profile, Macro 10x Loupe, Side 90°) and animate them directly in the 9:16 Reel Editor!
+                    </div>
+                    <button type="button" class="btn btn-gold" id="btnGenModelAnglesStudio" style="width: 100%; padding: 12px; margin-bottom: 14px;" onclick="generateModelAnglesForReel()">
+                        <i class="fa-solid fa-wand-magic-sparkles"></i> Generate 4 Model Portraits &amp; Load into Reel Editor
+                    </button>
+                    <div id="studioAnglesPreviewGrid" style="display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px;">
+                        <!-- Populated with 4 angles when generated -->
+                    </div>
+                </div>
+
+                <!-- TAB C: DIRECT GEMINI OMNI 1.2 FLASH API (`gemini-omni-1.2-flash`) -->
+                <div id="wfPaneDirectApi" style="display: none;">
+                    <div style="padding: 12px 14px; border-radius: 10px; background: rgba(251, 191, 36, 0.1); border: 1px solid rgba(251, 191, 36, 0.35); margin-bottom: 14px; font-size: 0.79rem; color: #fde68a;">
+                        <strong><i class="fa-solid fa-bolt"></i> Direct Gemini Developer API (`gemini-omni-1.2-flash`):</strong> Google bills direct API video calls separately from the consumer Gemini App (~$0.10 USD / ~₹8.50 INR per second of 720p video on Paid Tier). Paste a key below if you want 1-click API video generation.
+                    </div>
+                    <div class="form-group">
+                        <label class="form-label">Gemini Developer API Key (`GEMINI_API_KEY`)</label>
+                        <input type="password" id="directGeminiApiKey" class="studio-input" placeholder="AIzaSy... (Saved securely in data/ai-studio-config.json)">
+                    </div>
+                    <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-bottom: 12px;">
+                        <div class="form-group">
+                            <label class="form-label">Duration</label>
+                            <select id="directGeminiDuration" class="studio-select">
+                                <option value="5">5 Seconds (~$0.50)</option>
+                                <option value="8" selected>8 Seconds (~$0.80)</option>
+                                <option value="10">10 Seconds (~$1.00)</option>
+                            </select>
+                        </div>
+                        <div class="form-group">
+                            <label class="form-label">Resolution</label>
+                            <select id="directGeminiResolution" class="studio-select">
+                                <option value="720p" selected>720p Vertical (9:16)</option>
+                                <option value="1080p">1080p Full HD (9:16)</option>
+                            </select>
+                        </div>
+                    </div>
+                    <button type="button" class="btn btn-gold" id="btnCallGeminiOmniApi" style="width: 100%; padding: 12px;" onclick="generateVideoViaGeminiOmniApi()">
+                        <i class="fa-solid fa-play"></i> Auto-Generate Raw Video via Gemini Omni 1.2 Flash
+                    </button>
+                </div>
+            </div>
+
+            <!-- AI GENERATED INSTAGRAM AD COPY, HOOKS & HASHTAGS -->
+            <div class="studio-card">
+                <div class="step-header">
+                    <div class="step-title">
+                        <i class="fa-brands fa-instagram" style="color: #f472b6; font-size: 1.15rem;"></i>
+                        <span>Auto-Generated Instagram Reel Caption &amp; Hashtags</span>
+                    </div>
+                    <button type="button" class="btn btn-outline" style="padding: 5px 10px; font-size: 0.75rem;" onclick="copyInstagramCaption()">
+                        <i class="fa-solid fa-copy"></i> Copy Caption + Tags
+                    </button>
+                </div>
+                <div class="form-group">
+                    <label class="form-label">On-Screen Video Hook Text (Editable — Live on Reel Canvas)</label>
+                    <input type="text" id="reelHookInput" class="studio-input" value="DIAMOND-INSPIRED BRILLIANCE ✨" oninput="refreshCanvasOverlays()">
+                </div>
+                <div class="form-group" style="margin-bottom: 0;">
+                    <label class="form-label">Instagram Caption &amp; High-Reach Jewelry Hashtags</label>
+                    <textarea id="igCaptionTextarea" class="studio-textarea" rows="6" style="font-size: 0.81rem; line-height: 1.45;"></textarea>
+                </div>
+            </div>
+        </div>
+
+        <!-- ================================================================ -->
+        <!-- COLUMN 3: AUTOMATED LUXURY REEL EDITOR & 1-CLICK EXPORT          -->
+        <!-- ================================================================ -->
+        <div>
+            <div class="studio-card gold-border">
+                <div class="step-header">
+                    <div class="step-title">
+                        <span class="step-num">3</span>
+                        <span>Automated Sorèva Reel Editor (9:16)</span>
+                    </div>
+                    <span id="editorSourceBadge" style="font-size: 0.72rem; background: rgba(197,160,89,0.2); color: var(--gold-light); padding: 3px 9px; border-radius: 12px; font-weight: 700;">LIVE MOTION CANVAS</span>
+                </div>
+
+                <!-- 9:16 Interactive Video Canvas -->
+                <div class="reel-stage-wrap">
+                    <canvas id="reelCanvas" width="720" height="1280"></canvas>
+                    <!-- Hidden video element for playing uploaded/Gemini MP4 -->
+                    <video id="sourceVideoEl" loop muted playsinline crossorigin="anonymous" style="display: none;"></video>
+                </div>
+
+                <!-- Editor Customization Controls -->
+                <div style="margin-top: 14px; display: grid; grid-template-columns: 1fr 1fr; gap: 8px;">
+                    <label style="display: flex; align-items: center; gap: 7px; font-size: 0.79rem; padding: 7px 10px; border-radius: 8px; background: rgba(255,255,255,0.03); border: 1px solid var(--border-subtle); cursor: pointer;">
+                        <input type="checkbox" id="chkSparkles" checked style="accent-color: var(--gold);">
+                        <span>✨ Diamond Sparkle Flares</span>
+                    </label>
+                    <label style="display: flex; align-items: center; gap: 7px; font-size: 0.79rem; padding: 7px 10px; border-radius: 8px; background: rgba(255,255,255,0.03); border: 1px solid var(--border-subtle); cursor: pointer;">
+                        <input type="checkbox" id="chkBrandHeader" checked style="accent-color: var(--gold);">
+                        <span>👑 Sorèva Luxury Crest</span>
+                    </label>
+                    <label style="display: flex; align-items: center; gap: 7px; font-size: 0.79rem; padding: 7px 10px; border-radius: 8px; background: rgba(255,255,255,0.03); border: 1px solid var(--border-subtle); cursor: pointer;">
+                        <input type="checkbox" id="chkPriceCard" checked style="accent-color: var(--gold);">
+                        <span>🏷️ Price &amp; CTA Lower-Third</span>
+                    </label>
+                    <label style="display: flex; align-items: center; gap: 7px; font-size: 0.79rem; padding: 7px 10px; border-radius: 8px; background: rgba(255,255,255,0.03); border: 1px solid var(--border-subtle); cursor: pointer;">
+                        <input type="checkbox" id="chkLoupeInset" checked style="accent-color: var(--gold);">
+                        <span>🔍 10x Macro Loupe Inset</span>
+                    </label>
+                </div>
+
+                <div style="margin-top: 10px; display: grid; grid-template-columns: 1fr 1fr; gap: 8px;">
+                    <div class="form-group" style="margin: 0;">
+                        <label class="form-label">Color Grade Filter</label>
+                        <select id="reelColorGrade" class="studio-select">
+                            <option value="warm_gold">✨ Warm Golden Atelier</option>
+                            <option value="diamond_crisp">💎 Crisp Diamond Brilliance</option>
+                            <option value="royal_noir">🌙 Royal Obsidian Noir</option>
+                        </select>
+                    </div>
+                    <div class="form-group" style="margin: 0;">
+                        <label class="form-label">Reel Export Length</label>
+                        <select id="reelExportDuration" class="studio-select">
+                            <option value="6">6 Seconds (Fast Hook)</option>
+                            <option value="8" selected>8 Seconds (Instagram Ideal)</option>
+                            <option value="12">12 Seconds (Full Showcase)</option>
+                        </select>
+                    </div>
+                </div>
+
+                <!-- Export & Download Actions -->
+                <div style="margin-top: 14px; display: flex; flex-direction: column; gap: 8px;">
+                    <button type="button" class="btn btn-gold" id="btnExportReelVideo" style="width: 100%; padding: 13px; font-size: 0.92rem;" onclick="recordAndExportEditedReel()">
+                        <i class="fa-solid fa-clapperboard"></i> Render &amp; Download Edited Promotional Video
+                    </button>
+                    <div id="exportProgressText" style="display: none; text-align: center; font-size: 0.78rem; color: var(--gold-light); font-weight: 600;"></div>
+                </div>
+            </div>
+        </div>
+
+    </main>
+
+    <!-- TOAST NOTIFICATION -->
+    <div class="toast-box" id="studioToast">
+        <i class="fa-solid fa-circle-check" style="color: var(--gold-light);"></i>
+        <span id="studioToastMsg">Saved!</span>
+    </div>
+
+    <script>
+        // ====================================================================
+        // STATE & INITIALIZATION
+        // ====================================================================
+        let catalogProducts = [];
+        let studioQueue = [];
+        let activeState = {
+            id: '',
+            productId: '',
+            sku: 'CUSTOM-PIECE',
+            title: 'Marquise Solitaire Diamond-Inspired Necklace',
+            category: 'necklace',
+            price: '₹1,890 • Certified AAA+ CZ',
+            imageUrl: '',
+            cleanImageUrl: '',
+            rawVideoUrl: '',
+            editedVideoUrl: '',
+            vibe: 'diamond_atelier',
+            modelAngleUrls: []
+        };
+
+        const loadedImages = {}; // cache of Image objects for canvas rendering
+        let sparkles = [];
+        let animFrameId = null;
+        let startTime = performance.now();
+
+        function showStudioToast(msg) {
+            const box = document.getElementById('studioToast');
+            const txt = document.getElementById('studioToastMsg');
+            if (!box || !txt) return;
+            txt.textContent = msg;
+            box.style.display = 'inline-flex';
+            clearTimeout(window._toastTimer);
+            window._toastTimer = setTimeout(() => {
+                box.style.display = 'none';
+            }, 3600);
+        }
+
+        function initSparkles() {
+            sparkles = [];
+            for (let i = 0; i < 26; i++) {
+                sparkles.push({
+                    x: Math.random() * 720,
+                    y: 180 + Math.random() * 820,
+                    size: 6 + Math.random() * 16,
+                    phase: Math.random() * Math.PI * 2,
+                    speed: 1.5 + Math.random() * 2.8,
+                    hue: Math.random() > 0.5 ? '#fff8e7' : '#e6c885'
+                });
+            }
+        }
+
+        async function initPromoStudio() {
+            initSparkles();
+            await Promise.all([
+                fetchCatalogProducts(),
+                fetchPromoQueue()
+            ]);
+            refreshPromptsAndCanvas();
+            startCanvasLoop();
+        }
+
+        async function fetchCatalogProducts() {
+            try {
+                const res = await fetch('/api/store-data');
+                const data = await res.json();
+                catalogProducts = (data.products || []).filter(p => !(p.disabled == 1 || p.active === false));
+                renderCatalogList();
+                // Default to first catalog item if nothing uploaded yet
+                if (catalogProducts.length > 0 && !activeState.imageUrl) {
+                    selectCatalogProduct(catalogProducts[0].id, false);
+                }
+            } catch (e) {
+                console.warn('Could not load store catalog:', e);
+            }
+        }
+
+        async function fetchPromoQueue() {
+            try {
+                const res = await fetch('/api/promo-studio/queue');
+                const data = await res.json();
+                studioQueue = data.items || [];
+                renderQueueList();
+            } catch (e) {
+                console.warn('Could not load promo queue:', e);
+            }
+        }
+
+        // ====================================================================
+        // SOURCE SELECTION & FILE UPLOADS
+        // ====================================================================
+        function switchProductSourceMode(mode) {
+            document.getElementById('tabBtnUploadNew').classList.toggle('active', mode === 'upload');
+            document.getElementById('tabBtnPickCatalog').classList.toggle('active', mode === 'catalog');
+            document.getElementById('sourceUploadPane').style.display = mode === 'upload' ? 'block' : 'none';
+            document.getElementById('sourceCatalogPane').style.display = mode === 'catalog' ? 'block' : 'none';
+        }
+
+        function switchGeminiWorkflowTab(tab) {
+            document.getElementById('wfTabBridge').classList.toggle('active', tab === 'bridge');
+            document.getElementById('wfTabModelAngles').classList.toggle('active', tab === 'angles');
+            document.getElementById('wfTabDirectApi').classList.toggle('active', tab === 'api');
+            document.getElementById('wfPaneBridge').style.display = tab === 'bridge' ? 'block' : 'none';
+            document.getElementById('wfPaneModelAngles').style.display = tab === 'angles' ? 'block' : 'none';
+            document.getElementById('wfPaneDirectApi').style.display = tab === 'api' ? 'block' : 'none';
+        }
+
+        function renderCatalogList() {
+            const box = document.getElementById('catalogListContainer');
+            if (!box) return;
+            const q = (document.getElementById('catalogSearchInput')?.value || '').trim().toLowerCase();
+            const cat = (document.getElementById('catalogCategoryFilter')?.value || 'all').toLowerCase();
+
+            let list = catalogProducts;
+            if (cat !== 'all') {
+                list = list.filter(p => (p.category || '').toLowerCase().includes(cat));
+            }
+            if (q) {
+                list = list.filter(p =>
+                    (p.name && p.name.toLowerCase().includes(q)) ||
+                    (p.sku && p.sku.toLowerCase().includes(q)) ||
+                    (p.id && String(p.id).toLowerCase().includes(q))
+                );
+            }
+
+            const slice = list.slice(0, 50);
+            if (!slice.length) {
+                box.innerHTML = `<div style="padding: 14px; text-align: center; color: var(--text-muted); font-size: 0.8rem;">No matching pieces found.</div>`;
+                return;
+            }
+
+            box.innerHTML = slice.map(p => {
+                const isAct = String(activeState.productId) === String(p.id);
+                const img = p.primaryImg || (p.images && p.images[0]?.url) || 'assets/placeholder-jewelry.svg';
+                return `
+                <div class="catalog-item ${isAct ? 'active' : ''}" onclick="selectCatalogProduct('${p.id}', true)">
+                    <img src="${img}" onerror="this.onerror=null;this.src='assets/placeholder-jewelry.svg';">
+                    <div style="flex: 1; min-width: 0;">
+                        <div style="font-size: 0.81rem; font-weight: 700; color: #fff; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;">${(p.name || '').replace(/</g, '&lt;')}</div>
+                        <div style="font-size: 0.72rem; color: var(--text-muted);">${p.sku || p.id} • ₹${Number(p.price || 1890).toLocaleString('en-IN')}</div>
+                    </div>
+                </div>`;
+            }).join('');
+        }
+
+        function selectCatalogProduct(prodId, notify = true) {
+            const p = catalogProducts.find(x => String(x.id) === String(prodId));
+            if (!p) return;
+            const img = p.primaryImg || (p.images && p.images[0]?.url) || '';
+            activeState.id = '';
+            activeState.productId = String(p.id);
+            activeState.sku = p.sku || String(p.id);
+            activeState.title = p.name || 'Sorèva Diamond-Inspired Piece';
+            activeState.category = (p.category || 'necklace').toLowerCase();
+            activeState.price = `₹${Number(p.price || 1890).toLocaleString('en-IN')} • Free Insured Delivery`;
+            activeState.imageUrl = img;
+            activeState.cleanImageUrl = img;
+            activeState.rawVideoUrl = '';
+            activeState.modelAngleUrls = [];
+
+            const vidEl = document.getElementById('sourceVideoEl');
+            if (vidEl) {
+                vidEl.pause();
+                vidEl.removeAttribute('src');
+            }
+
+            syncFormFromActiveState();
+            renderCatalogList();
+            if (notify) showStudioToast(`Loaded "${activeState.title}" into Studio!`);
+        }
+
+        function syncFormFromActiveState() {
+            document.getElementById('activeProductThumb').src = activeState.cleanImageUrl || activeState.imageUrl || 'assets/placeholder-jewelry.svg';
+            document.getElementById('activeProductSkuBadge').textContent = activeState.sku || 'CUSTOM UPLOAD';
+            document.getElementById('activeProductTitle').value = activeState.title || '';
+            document.getElementById('activeProductPrice').value = activeState.price || '';
+            const catSel = document.getElementById('activeProductCategory');
+            if (catSel) {
+                const c = (activeState.category || 'necklace').toLowerCase();
+                if (c.includes('ear')) catSel.value = 'earrings';
+                else if (c.includes('ring')) catSel.value = 'rings';
+                else if (c.includes('pend')) catSel.value = 'pendants';
+                else if (c.includes('wrist') || c.includes('brace') || c.includes('bang')) catSel.value = 'wristwear';
+                else catSel.value = 'necklace';
+            }
+            const dlBtn = document.getElementById('btnDownloadCleanPhoto');
+            if (dlBtn) {
+                dlBtn.href = activeState.cleanImageUrl || activeState.imageUrl || '#';
+            }
+            preloadCanvasImage(activeState.cleanImageUrl || activeState.imageUrl);
+            refreshPromptsAndCanvas();
+        }
+
+        function preloadCanvasImage(url) {
+            if (!url) return;
+            if (loadedImages[url]) return;
+            const img = new Image();
+            img.crossOrigin = 'anonymous';
+            img.src = url;
+            loadedImages[url] = img;
+        }
+
+        async function handleProductMediaUpload(files) {
+            if (!files || !files.length) return;
+            const file = files[0];
+            showStudioToast(`Uploading "${file.name}"...`);
+
+            const reader = new FileReader();
+            reader.onload = async (e) => {
+                try {
+                    const res = await fetch('/api/promo-studio/upload-media', {
+                        method: 'POST',
+                        headers: { 'Content-Type': 'application/json' },
+                        body: JSON.stringify({
+                            filename: file.name,
+                            data: e.target.result,
+                            stripWatermark: true
+                        })
+                    });
+                    const data = await res.json();
+                    if (!res.ok || !data.success) {
+                        showStudioToast(data.error || 'Upload failed');
+                        return;
+                    }
+                    activeState.id = '';
+                    activeState.productId = '';
+                    activeState.sku = 'UPLOAD-' + Math.floor(1000 + Math.random() * 9000);
+                    const cleanBaseTitle = file.name.replace(/\.[^.]+$/, '').replace(/[_-]+/g, ' ');
+                    if (!document.getElementById('activeProductTitle').value || activeState.title.includes('Marquise')) {
+                        activeState.title = `Sorèva ${cleanBaseTitle.charAt(0).toUpperCase() + cleanBaseTitle.slice(1)}`;
+                    }
+
+                    if (data.mediaType === 'video') {
+                        activeState.rawVideoUrl = data.url;
+                        loadVideoIntoCanvas(data.url);
+                        showStudioToast('✓ Video uploaded & loaded into 9:16 Luxury Editor!');
+                    } else {
+                        activeState.imageUrl = data.url;
+                        activeState.cleanImageUrl = data.cleanUrl || data.url;
+                        syncFormFromActiveState();
+                        showStudioToast('✓ Jewelry photo cleaned & prepped for Gemini + Reel Editor!');
+                    }
+                } catch (err) {
+                    console.error(err);
+                    showStudioToast('Error uploading file');
+                }
+            };
+            reader.readAsDataURL(file);
+        }
+
+        async function handleRawGeminiVideoUpload(files) {
+            if (!files || !files.length) return;
+            const file = files[0];
+            showStudioToast(`Loading Gemini video "${file.name}" into Reel Editor...`);
+
+            const reader = new FileReader();
+            reader.onload = async (e) => {
+                try {
+                    const res = await fetch('/api/promo-studio/upload-media', {
+                        method: 'POST',
+                        headers: { 'Content-Type': 'application/json' },
+                        body: JSON.stringify({
+                            filename: file.name,
+                            data: e.target.result,
+                            stripWatermark: false
+                        })
+                    });
+                    const data = await res.json();
+                    if (res.ok && data.success) {
+                        activeState.rawVideoUrl = data.url;
+                        loadVideoIntoCanvas(data.url);
+                        showStudioToast('✨ Gemini video loaded! Auto-editing with Sorèva branding & sparkles.');
+                    } else {
+                        showStudioToast(data.error || 'Failed to upload video');
+                    }
+                } catch (err) {
+                    console.error(err);
+                    showStudioToast('Error loading Gemini video');
+                }
+            };
+            reader.readAsDataURL(file);
+        }
+
+        function loadVideoIntoCanvas(videoUrl) {
+            const vidEl = document.getElementById('sourceVideoEl');
+            if (!vidEl) return;
+            vidEl.src = videoUrl;
+            vidEl.muted = true;
+            vidEl.loop = true;
+            vidEl.play().catch(e => console.warn('Video play notice:', e));
+            const badge = document.getElementById('editorSourceBadge');
+            if (badge) {
+                badge.textContent = 'GEMINI VIDEO LOADED';
+                badge.style.background = 'rgba(74, 222, 128, 0.2)';
+                badge.style.color = '#4ade80';
+            }
+        }
+
+        // ====================================================================
+        // PROMPT & AD COPY GENERATOR (GEMINI APP BRIDGE)
+        // ====================================================================
+        function refreshPromptsAndCanvas() {
+            activeState.title = document.getElementById('activeProductTitle')?.value || 'Sorèva Diamond-Inspired Jewellery';
+            activeState.category = document.getElementById('activeProductCategory')?.value || 'necklace';
+            activeState.price = document.getElementById('activeProductPrice')?.value || '₹1,890';
+            activeState.vibe = document.getElementById('activeCampaignVibe')?.value || 'diamond_atelier';
+
+            const catLabels = {
+                necklace: 'diamond-inspired necklace draped on a luxury obsidian velvet bust or graceful model collarbone',
+                earrings: 'pair of diamond-cut chandelier/stud earrings catching warm rim light',
+                rings: 'solitaire diamond-inspired cocktail ring worn on an elegant manicured hand',
+                pendants: 'delicate diamond-inspired chain pendant resting on satin',
+                wristwear: 'diamond-cut tennis bracelet / royal bangle glistening under studio spotlights'
+            };
+
+            const vibePrompts = {
+                diamond_atelier: 'dark obsidian velvet atelier setting, dramatic rim lighting, intense natural rainbow prism fire and starlight caustics glinting off every cubic zirconia facet, ultra-smooth slow-motion macro orbital camera push-in',
+                royal_bridal: 'opulent Indian royal palace background with warm golden chandelier bokeh, worn by an elegant royal bridal model in crimson and gold zari couture, soft cinematic camera movement highlighting stone brilliance',
+                indo_western: 'modern haute joaillerie editorial studio with champagne silk drapes, soft golden-hour sunlight rays, luxury Vogue-style slow-motion pan across the facets',
+                festive_sale: 'festive luxury golden shimmer background with warm bokeh particles, dramatic macro turntable rotation showcasing 360-degree diamond fire'
+            };
+
+            const pieceDesc = catLabels[activeState.category] || catLabels.necklace;
+            const sceneDesc = vibePrompts[activeState.vibe] || vibePrompts.diamond_atelier;
+
+            const geminiPrompt = `Use this uploaded jewelry image as the exact reference piece (preserve every stone setting, cut, and metal detail identically). Create a cinematic 9:16 vertical luxury commercial video for Sorèva Haute Joaillerie featuring this ${pieceDesc} (${activeState.title}). Scene & Motion: ${sceneDesc}. Photorealistic 8k macro jewelry cinematography, natural diamond dispersion flares, zero text overlays.`;
+
+            const promptBox = document.getElementById('geminiPromptBox');
+            if (promptBox) promptBox.value = geminiPrompt;
+
+            // Update Hook & Instagram Caption
+            const hookMap = {
+                diamond_atelier: 'DIAMOND-INSPIRED BRILLIANCE ✨',
+                royal_bridal: 'THE ROYAL BRIDAL EDIT 👑',
+                indo_western: 'EFFORTLESS COCKTAIL LUXURY 🥂',
+                festive_sale: 'FESTIVE SPARKLE OFFER ✨'
+            };
+            const hookInput = document.getElementById('reelHookInput');
+            if (hookInput && (!hookInput.dataset.userEdited)) {
+                hookInput.value = hookMap[activeState.vibe] || 'DIAMOND-INSPIRED BRILLIANCE ✨';
+            }
+
+            const caption = `✨ Unveil timeless diamond-inspired brilliance with the ${activeState.title} by Sorèva.\n\nCrafted with hand-set AAA+ Austrian Cubic Zirconia facets that capture the exact fire and clarity of fine diamonds—designed for your most unforgettable moments.\n\n💎 Piece: ${activeState.title} (${activeState.sku})\n🏷️ Exclusive Offer: ${activeState.price}\n🚚 Free Insured Pan-India Delivery | Luxury Gift Packaging\n\n👉 Shop now at soreva.in (Link in Bio) or DM us to order!\n\n#Soreva #SorevaJewels #DiamondInspiredJewellery #ImitationJewellery #LuxuryDemiFine #CubicZirconiaJewellery #IndianBridalJewellery #StatementJewellery #JewelleryReels #SorevaMoments`;
+
+            const capBox = document.getElementById('igCaptionTextarea');
+            if (capBox) capBox.value = caption;
+        }
+
+        function refreshCanvasOverlays() {
+            const hookInput = document.getElementById('reelHookInput');
+            if (hookInput) hookInput.dataset.userEdited = '1';
+        }
+
+        function copyGeminiPromptAndOpenApp() {
+            const promptBox = document.getElementById('geminiPromptBox');
+            if (promptBox) {
+                navigator.clipboard.writeText(promptBox.value);
+            }
+            showStudioToast('✓ Prompt copied! Upload your clean photo & paste the prompt in Gemini.');
+            window.open('https://gemini.google.com/app', '_blank');
+        }
+
+        function copyInstagramCaption() {
+            const capBox = document.getElementById('igCaptionTextarea');
+            if (capBox) {
+                navigator.clipboard.writeText(capBox.value);
+                showStudioToast('✓ Instagram Caption & Hashtags copied to clipboard!');
+            }
+        }
+
+        // ====================================================================
+        // 4-ANGLE AI MODEL STUDIO GENERATOR & DIRECT GEMINI API
+        // ====================================================================
+        async function generateModelAnglesForReel() {
+            const btn = document.getElementById('btnGenModelAnglesStudio');
+            if (btn) {
+                btn.disabled = true;
+                btn.innerHTML = `<i class="fa-solid fa-circle-notch fa-spin"></i> Synthesizing 4 Luxury Model Angles...`;
+            }
+            try {
+                const payload = {
+                    productId: activeState.productId || activeState.sku,
+                    product: {
+                        id: activeState.productId || activeState.sku,
+                        name: activeState.title,
+                        category: activeState.category,
+                        primaryImg: activeState.cleanImageUrl || activeState.imageUrl
+                    },
+                    angles: ['front', 'three_quarter', 'macro', 'side'],
+                    persona: activeState.vibe === 'diamond_atelier' ? 'velvet_bust' : 'royal_bridal',
+                    lighting: 'warm_gold'
+                };
+                const res = await fetch('/api/admin/ai-studio/generate', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify(payload)
+                });
+                const data = await res.json();
+                if (res.ok && data.success && Array.isArray(data.generated)) {
+                    activeState.modelAngleUrls = data.generated.map(g => g.url);
+                    activeState.modelAngleUrls.forEach(u => preloadCanvasImage(u));
+                    const grid = document.getElementById('studioAnglesPreviewGrid');
+                    if (grid) {
+                        grid.innerHTML = data.generated.map(g => `
+                            <div style="border-radius: 8px; overflow: hidden; border: 1px solid var(--border-gold);">
+                                <img src="${g.url}" style="width: 100%; aspect-ratio: 4/5; object-fit: cover; display: block;">
+                                <div style="font-size: 0.65rem; text-align: center; padding: 3px; background: #120e0d; color: var(--gold-light);">${g.angleLabel.split(' ')[0]}</div>
+                            </div>
+                        `).join('');
+                    }
+                    const badge = document.getElementById('editorSourceBadge');
+                    if (badge) {
+                        badge.textContent = '4-ANGLE MODEL REEL ACTIVE';
+                    }
+                    showStudioToast('✨ Generated 4 luxury model angles & loaded multi-scene Reel animation!');
+                } else {
+                    showStudioToast(data.error || 'Could not generate model angles');
+                }
+            } catch (e) {
+                console.error(e);
+                showStudioToast('Error generating model angles');
+            } finally {
+                if (btn) {
+                    btn.disabled = false;
+                    btn.innerHTML = `<i class="fa-solid fa-wand-magic-sparkles"></i> Generate 4 Model Portraits & Load into Reel Editor`;
+                }
+            }
+        }
+
+        async function generateVideoViaGeminiOmniApi() {
+            const btn = document.getElementById('btnCallGeminiOmniApi');
+            const apiKey = document.getElementById('directGeminiApiKey')?.value.trim() || '';
+            const duration = Number(document.getElementById('directGeminiDuration')?.value || 8);
+            const resolution = document.getElementById('directGeminiResolution')?.value || '720p';
+            const prompt = document.getElementById('geminiPromptBox')?.value || '';
+
+            if (btn) {
+                btn.disabled = true;
+                btn.innerHTML = `<i class="fa-solid fa-circle-notch fa-spin"></i> Calling Gemini Omni 1.2 Flash...`;
+            }
+            try {
+                const res = await fetch('/api/promo-studio/gemini-video', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({
+                        apiKey: apiKey,
+                        prompt: prompt,
+                        imageUrl: activeState.cleanImageUrl || activeState.imageUrl,
+                        duration: duration,
+                        resolution: resolution,
+                        aspectRatio: '9:16'
+                    })
+                });
+                const data = await res.json();
+                if (res.ok && data.success && data.videoUrl) {
+                    activeState.rawVideoUrl = data.videoUrl;
+                    loadVideoIntoCanvas(data.videoUrl);
+                    showStudioToast('✨ Gemini Omni 1.2 Flash video generated & loaded into editor!');
+                } else {
+                    alert(data.error || 'Gemini API video generation failed.');
+                }
+            } catch (e) {
+                console.error(e);
+                showStudioToast('Error calling Gemini API');
+            } finally {
+                if (btn) {
+                    btn.disabled = false;
+                    btn.innerHTML = `<i class="fa-solid fa-play"></i> Auto-Generate Raw Video via Gemini Omni 1.2 Flash`;
+                }
+            }
+        }
+
+        // ====================================================================
+        // ANTIGRAVITY QUEUE SAVE / LOAD
+        // ====================================================================
+        async function saveCurrentProductToQueue() {
+            const payload = {
+                id: activeState.id || undefined,
+                productId: activeState.productId,
+                sku: activeState.sku,
+                title: document.getElementById('activeProductTitle')?.value || activeState.title,
+                category: document.getElementById('activeProductCategory')?.value || activeState.category,
+                price: document.getElementById('activeProductPrice')?.value || activeState.price,
+                imageUrl: activeState.imageUrl,
+                cleanImageUrl: activeState.cleanImageUrl || activeState.imageUrl,
+                rawVideoUrl: activeState.rawVideoUrl,
+                editedVideoUrl: activeState.editedVideoUrl,
+                vibe: document.getElementById('activeCampaignVibe')?.value || activeState.vibe,
+                geminiPrompt: document.getElementById('geminiPromptBox')?.value || '',
+                hookText: document.getElementById('reelHookInput')?.value || '',
+                caption: document.getElementById('igCaptionTextarea')?.value || '',
+                agentNotes: document.getElementById('activeAgentNotes')?.value || '',
+                status: activeState.rawVideoUrl ? 'Video Ready / Queued' : 'Pinned for Antigravity Agent'
+            };
+
+            try {
+                const res = await fetch('/api/promo-studio/queue/save', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify(payload)
+                });
+                const data = await res.json();
+                if (res.ok && data.success) {
+                    activeState.id = data.item.id;
+                    studioQueue = data.items || [];
+                    renderQueueList();
+                    showStudioToast(`📌 Pinned "${data.item.title}" for Antigravity Agent!`);
+                }
+            } catch (e) {
+                console.error(e);
+                showStudioToast('Failed to save to queue');
+            }
+        }
+
+        function renderQueueList() {
+            const box = document.getElementById('agentQueueList');
+            const badge = document.getElementById('queueCountBadge');
+            if (badge) badge.textContent = studioQueue.length;
+            if (!box) return;
+
+            if (!studioQueue.length) {
+                box.innerHTML = `<div style="padding: 18px; text-align: center; color: var(--text-muted); font-size: 0.8rem; border: 1px dashed var(--border-subtle); border-radius: 8px;">No products pinned yet. Upload or pick a piece above and click <strong>Pin Product to Antigravity Queue</strong>.</div>`;
+                return;
+            }
+
+            box.innerHTML = studioQueue.map(item => {
+                const thumb = item.cleanImageUrl || item.imageUrl || 'assets/placeholder-jewelry.svg';
+                const hasVid = Boolean(item.rawVideoUrl || item.editedVideoUrl);
+                return `
+                <div class="queue-item ${activeState.id === item.id ? 'active' : ''}" onclick="loadQueueItem('${item.id}')">
+                    <img src="${thumb}" style="width: 44px; height: 44px; border-radius: 7px; object-fit: cover; background: #120e0d; border: 1px solid var(--border-gold); flex-shrink: 0;" onerror="this.onerror=null;this.src='assets/placeholder-jewelry.svg';">
+                    <div style="flex: 1; min-width: 0;">
+                        <div style="font-size: 0.82rem; font-weight: 700; color: #fff; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;">${(item.title || '').replace(/</g, '&lt;')}</div>
+                        <div style="font-size: 0.71rem; color: var(--gold-light); display: flex; gap: 6px; align-items: center;">
+                            <span>${item.sku || 'CUSTOM'}</span>
+                            <span>•</span>
+                            <span style="color: ${hasVid ? '#4ade80' : '#fbbf24'};">${hasVid ? '🎬 Video Attached' : '📌 Pinned for Agent'}</span>
+                        </div>
+                    </div>
+                    <button type="button" class="btn btn-outline" style="padding: 5px 8px; font-size: 0.72rem; color: #f87171; border-color: rgba(248,113,113,0.3);" onclick="event.stopPropagation(); deleteQueueItem('${item.id}')" title="Remove">
+                        <i class="fa-solid fa-trash"></i>
+                    </button>
+                </div>`;
+            }).join('');
+        }
+
+        function loadQueueItem(id) {
+            const item = studioQueue.find(x => String(x.id) === String(id));
+            if (!item) return;
+            activeState = {
+                ...activeState,
+                ...item,
+                modelAngleUrls: []
+            };
+            document.getElementById('activeAgentNotes').value = item.agentNotes || '';
+            if (item.rawVideoUrl) {
+                loadVideoIntoCanvas(item.rawVideoUrl);
+            }
+            syncFormFromActiveState();
+            renderQueueList();
+            showStudioToast(`Loaded pinned item "${item.title}"`);
+        }
+
+        async function deleteQueueItem(id) {
+            try {
+                const res = await fetch('/api/promo-studio/queue/delete', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ id })
+                });
+                const data = await res.json();
+                if (res.ok && data.success) {
+                    studioQueue = data.items || [];
+                    renderQueueList();
+                }
+            } catch (e) {
+                console.error(e);
+            }
+        }
+
+        // ====================================================================
+        // 9:16 LUXURY REEL CANVAS COMPOSITOR & RECORDER
+        // ====================================================================
+        function drawFourPointStar(ctx, x, y, size, alpha, color) {
+            ctx.save();
+            ctx.translate(x, y);
+            ctx.globalAlpha = Math.max(0, Math.min(1, alpha));
+            ctx.fillStyle = color;
+            ctx.beginPath();
+            for (let i = 0; i < 4; i++) {
+                ctx.lineTo(Math.cos((i * Math.PI) / 2) * size, Math.sin((i * Math.PI) / 2) * size);
+                ctx.lineTo(
+                    Math.cos(((i + 0.5) * Math.PI) / 2) * (size * 0.22),
+                    Math.sin(((i + 0.5) * Math.PI) / 2) * (size * 0.22)
+                );
+            }
+            ctx.closePath();
+            ctx.fill();
+            ctx.restore();
+        }
+
+        function renderReelFrame(now) {
+            const canvas = document.getElementById('reelCanvas');
+            if (!canvas) return;
+            const ctx = canvas.getContext('2d');
+            const W = canvas.width;   // 720
+            const H = canvas.height;  // 1280
+            const t = (now - startTime) / 1000;
+
+            // 1. Background
+            ctx.fillStyle = '#0f0c0b';
+            ctx.fillRect(0, 0, W, H);
+
+            const vidEl = document.getElementById('sourceVideoEl');
+            const hasActiveVideo = vidEl && vidEl.readyState >= 2 && !vidEl.paused && vidEl.src;
+
+            // 2. Draw Video OR Animated Luxury Ken Burns Photo / 4-Angle Sequence
+            ctx.save();
+            const grade = document.getElementById('reelColorGrade')?.value || 'warm_gold';
+            if (grade === 'warm_gold') {
+                ctx.filter = 'contrast(1.06) saturate(1.12) brightness(1.02)';
+            } else if (grade === 'diamond_crisp') {
+                ctx.filter = 'contrast(1.14) saturate(1.05) brightness(1.05)';
+            } else if (grade === 'royal_noir') {
+                ctx.filter = 'contrast(1.22) saturate(0.92) brightness(0.92)';
+            }
+
+            if (hasActiveVideo) {
+                const vw = vidEl.videoWidth || 720;
+                const vh = vidEl.videoHeight || 1280;
+                const scale = Math.max(W / vw, H / vh);
+                const dw = vw * scale;
+                const dh = vh * scale;
+                ctx.drawImage(vidEl, (W - dw) / 2, (H - dh) / 2, dw, dh);
+            } else {
+                // Multi-angle slideshow or smooth Ken Burns zoom on clean product image
+                let imgUrl = activeState.cleanImageUrl || activeState.imageUrl;
+                if (activeState.modelAngleUrls && activeState.modelAngleUrls.length > 0) {
+                    const idx = Math.floor(t / 2.2) % activeState.modelAngleUrls.length;
+                    imgUrl = activeState.modelAngleUrls[idx];
+                }
+                const imgObj = loadedImages[imgUrl];
+                if (imgObj && imgObj.complete && imgObj.naturalWidth > 0) {
+                    const iw = imgObj.naturalWidth;
+                    const ih = imgObj.naturalHeight;
+                    const zoom = 1.04 + 0.08 * Math.sin(t * 0.85);
+                    const baseScale = Math.max(W / iw, (H * 0.78) / ih) * zoom;
+                    const dw = iw * baseScale;
+                    const dh = ih * baseScale;
+                    const panX = Math.cos(t * 0.6) * 18;
+                    const panY = Math.sin(t * 0.5) * 14;
+                    ctx.drawImage(imgObj, (W - dw) / 2 + panX, (H - dh) / 2 + panY - 20, dw, dh);
+                }
+            }
+            ctx.restore();
+
+            // 3. Top & Bottom Luxury Vignette Gradients
+            const topGrad = ctx.createLinearGradient(0, 0, 0, 280);
+            topGrad.addColorStop(0, 'rgba(10, 8, 7, 0.88)');
+            topGrad.addColorStop(1, 'rgba(10, 8, 7, 0)');
+            ctx.fillStyle = topGrad;
+            ctx.fillRect(0, 0, W, 280);
+
+            const botGrad = ctx.createLinearGradient(0, H - 420, 0, H);
+            botGrad.addColorStop(0, 'rgba(10, 8, 7, 0)');
+            botGrad.addColorStop(0.55, 'rgba(10, 8, 7, 0.78)');
+            botGrad.addColorStop(1, 'rgba(10, 8, 7, 0.96)');
+            ctx.fillStyle = botGrad;
+            ctx.fillRect(0, H - 420, W, 420);
+
+            // 4. Animated Diamond Sparkle Flares
+            if (document.getElementById('chkSparkles')?.checked) {
+                for (const sp of sparkles) {
+                    const pulse = (Math.sin(t * sp.speed + sp.phase) + 1) * 0.5;
+                    if (pulse > 0.35) {
+                        drawFourPointStar(ctx, sp.x, sp.y, sp.size * pulse, (pulse - 0.35) * 1.3, sp.hue);
+                    }
+                }
+            }
+
+            // 5. 10x Macro Craftsmanship Loupe Inset (Top-Right / Mid-Right)
+            const refImg = loadedImages[activeState.cleanImageUrl || activeState.imageUrl];
+            if (document.getElementById('chkLoupeInset')?.checked && refImg && refImg.complete && refImg.naturalWidth > 0) {
+                const r = 92;
+                const cx = W - 118;
+                const cy = H - 365;
+                ctx.save();
+                ctx.beginPath();
+                ctx.arc(cx, cy, r, 0, Math.PI * 2);
+                ctx.closePath();
+                ctx.clip();
+                ctx.fillStyle = '#14100f';
+                ctx.fillRect(cx - r, cy - r, r * 2, r * 2);
+                // Draw magnified center of jewelry piece
+                const sw = refImg.naturalWidth * 0.45;
+                const sh = refImg.naturalHeight * 0.45;
+                const sx = (refImg.naturalWidth - sw) / 2;
+                const sy = (refImg.naturalHeight - sh) / 2;
+                ctx.drawImage(refImg, sx, sy, sw, sh, cx - r, cy - r, r * 2, r * 2);
+                ctx.restore();
+
+                // Double Gold Rim
+                ctx.strokeStyle = '#d4af63';
+                ctx.lineWidth = 4;
+                ctx.beginPath();
+                ctx.arc(cx, cy, r, 0, Math.PI * 2);
+                ctx.stroke();
+
+                ctx.fillStyle = 'rgba(18, 14, 13, 0.9)';
+                ctx.strokeStyle = 'rgba(212, 175, 99, 0.7)';
+                ctx.lineWidth = 1.5;
+                ctx.beginPath();
+                ctx.roundRect(cx - 64, cy + r - 16, 128, 28, 14);
+                ctx.fill();
+                ctx.stroke();
+                ctx.fillStyle = '#e6c885';
+                ctx.font = '700 13px "Plus Jakarta Sans", sans-serif';
+                ctx.textAlign = 'center';
+                ctx.fillText('10x MACRO FACET', cx, cy + r + 3);
+            }
+
+            // 6. Top Sorèva Brand Header & Hook Banner
+            if (document.getElementById('chkBrandHeader')?.checked) {
+                ctx.textAlign = 'center';
+                ctx.fillStyle = '#e6c885';
+                ctx.font = '700 34px "Cormorant Garamond", Georgia, serif';
+                ctx.fillText('S O R È V A', W / 2, 68);
+
+                ctx.fillStyle = 'rgba(245, 242, 235, 0.75)';
+                ctx.font = '600 13px "Plus Jakarta Sans", sans-serif';
+                ctx.fillText('HAUTE JOAILLERIE • DIAMOND-INSPIRED', W / 2, 92);
+
+                const hookText = (document.getElementById('reelHookInput')?.value || '').trim();
+                if (hookText) {
+                    ctx.save();
+                    ctx.font = '800 18px "Plus Jakarta Sans", sans-serif';
+                    const tw = Math.min(W - 80, ctx.measureText(hookText).width + 44);
+                    ctx.fillStyle = 'rgba(18, 14, 13, 0.82)';
+                    ctx.strokeStyle = 'rgba(212, 175, 99, 0.75)';
+                    ctx.lineWidth = 1.8;
+                    ctx.beginPath();
+                    ctx.roundRect((W - tw) / 2, 114, tw, 42, 21);
+                    ctx.fill();
+                    ctx.stroke();
+
+                    ctx.fillStyle = '#fff';
+                    ctx.fillText(hookText, W / 2, 141);
+                    ctx.restore();
+                }
+            }
+
+            // 7. Bottom Product Title, Price & Call-To-Action Card
+            if (document.getElementById('chkPriceCard')?.checked) {
+                const cardX = 36;
+                const cardY = H - 235;
+                const cardW = W - 72;
+                const cardH = 188;
+
+                ctx.save();
+                ctx.fillStyle = 'rgba(20, 16, 15, 0.88)';
+                ctx.strokeStyle = 'rgba(197, 160, 89, 0.65)';
+                ctx.lineWidth = 2;
+                ctx.beginPath();
+                ctx.roundRect(cardX, cardY, cardW, cardH, 20);
+                ctx.fill();
+                ctx.stroke();
+
+                // Product Title
+                ctx.textAlign = 'left';
+                ctx.fillStyle = '#ffffff';
+                ctx.font = '700 26px "Cormorant Garamond", Georgia, serif';
+                const titleStr = (activeState.title || 'Sorèva Luxury Piece').slice(0, 38);
+                ctx.fillText(titleStr, cardX + 26, cardY + 46);
+
+                // Price / Offer Pill
+                ctx.fillStyle = '#e6c885';
+                ctx.font = '700 19px "Plus Jakarta Sans", sans-serif';
+                ctx.fillText(activeState.price || '₹1,890 • Certified AAA+ CZ', cardX + 26, cardY + 82);
+
+                // Bottom CTA Button Bar inside card
+                const btnY = cardY + 110;
+                const btnGrad = ctx.createLinearGradient(cardX + 24, btnY, cardX + cardW - 24, btnY);
+                btnGrad.addColorStop(0, '#d4af63');
+                btnGrad.addColorStop(1, '#9e7a36');
+                ctx.fillStyle = btnGrad;
+                ctx.beginPath();
+                ctx.roundRect(cardX + 24, btnY, cardW - 48, 52, 12);
+                ctx.fill();
+
+                ctx.textAlign = 'center';
+                ctx.fillStyle = '#120e0d';
+                ctx.font = '800 17px "Plus Jakarta Sans", sans-serif';
+                ctx.fillText('SHOP NOW AT SOREVA.IN  •  LINK IN BIO', W / 2, btnY + 32);
+                ctx.restore();
+            }
+        }
+
+        function startCanvasLoop() {
+            function loop(now) {
+                renderReelFrame(now);
+                animFrameId = requestAnimationFrame(loop);
+            }
+            animFrameId = requestAnimationFrame(loop);
+        }
+
+        // ====================================================================
+        // 1-CLICK VIDEO RECORDING & EXPORT
+        // ====================================================================
+        async function recordAndExportEditedReel() {
+            const canvas = document.getElementById('reelCanvas');
+            const btn = document.getElementById('btnExportReelVideo');
+            const prog = document.getElementById('exportProgressText');
+            const durationSec = Number(document.getElementById('reelExportDuration')?.value || 8);
+
+            if (!canvas || !window.MediaRecorder) {
+                alert('MediaRecorder is not supported in this browser.');
+                return;
+            }
+
+            if (btn) btn.disabled = true;
+            if (prog) {
+                prog.style.display = 'block';
+                prog.textContent = `Recording 9:16 Luxury Reel (0 / ${durationSec}s)...`;
+            }
+
+            const stream = canvas.captureStream(30);
+            let mimeType = 'video/mp4';
+            if (!MediaRecorder.isTypeSupported(mimeType)) {
+                mimeType = MediaRecorder.isTypeSupported('video/webm;codecs=vp9') ? 'video/webm;codecs=vp9' : 'video/webm';
+            }
+
+            const chunks = [];
+            const recorder = new MediaRecorder(stream, { mimeType, videoBitsPerSecond: 6000000 });
+            recorder.ondataavailable = (e) => {
+                if (e.data && e.data.size > 0) chunks.push(e.data);
+            };
+
+            recorder.onstop = async () => {
+                const blob = new Blob(chunks, { type: mimeType });
+                const ext = mimeType.includes('mp4') ? 'mp4' : 'webm';
+                const dlUrl = URL.createObjectURL(blob);
+                const safeSlug = (activeState.sku || 'soreva_reel').toLowerCase().replace(/[^a-z0-9]+/g, '_');
+                const filename = `soreva_promo_${safeSlug}_${Date.now()}.${ext}`;
+
+                // Trigger browser download immediately
+                const a = document.createElement('a');
+                a.href = dlUrl;
+                a.download = filename;
+                document.body.appendChild(a);
+                a.click();
+                a.remove();
+
+                if (prog) prog.textContent = 'Saving edited video to Sorèva Campaign Studio...';
+
+                // Also upload to server so Antigravity & Storefront have the file
+                const reader = new FileReader();
+                reader.onload = async (ev) => {
+                    try {
+                        const upRes = await fetch('/api/promo-studio/upload-media', {
+                            method: 'POST',
+                            headers: { 'Content-Type': 'application/json' },
+                            body: JSON.stringify({
+                                filename: filename,
+                                data: ev.target.result,
+                                stripWatermark: false
+                            })
+                        });
+                        const upData = await upRes.json();
+                        if (upRes.ok && upData.success) {
+                            activeState.editedVideoUrl = upData.url;
+                            await saveCurrentProductToQueue();
+                        }
+                    } catch (err) {
+                        console.warn('Could not save backup of reel to server:', err);
+                    } finally {
+                        if (btn) btn.disabled = false;
+                        if (prog) prog.style.display = 'none';
+                        showStudioToast(`🎬 Exported & Downloaded "${filename}"!`);
+                    }
+                };
+                reader.readAsDataURL(blob);
+            };
+
+            recorder.start(200);
+            let elapsed = 0;
+            const iv = setInterval(() => {
+                elapsed++;
+                if (prog) prog.textContent = `Rendering 9:16 Luxury Reel (${elapsed} / ${durationSec}s)...`;
+                if (elapsed >= durationSec) {
+                    clearInterval(iv);
+                    if (recorder.state === 'recording') recorder.stop();
+                }
+            }, 1000);
+        }
+
+        window.addEventListener('DOMContentLoaded', initPromoStudio);
+    </script>
+</body>
+</html>

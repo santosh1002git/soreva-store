@@ -21,7 +21,7 @@
     <link rel="icon" href="data:image/svg+xml,<svg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 100 100%22><text y=%22.9em%22 font-size=%2290%22>💎</text></svg>">
 
     <!-- Custom Stylesheet with Cache-Buster -->
-    <link rel="stylesheet" href="styles.css?v=fast_v3">
+    <link rel="stylesheet" href="styles.css?v=fast_v19">
 
     <!-- Inline Critical Styles for Intro Screen (Guarantees zero-delay rendering without cache issues) -->
     <style>
@@ -257,6 +257,12 @@
                         </div>
                         <ul class="user-dropdown-items">
                             <li>
+                                <button type="button" class="user-dropdown-link" onclick="if (typeof closeUserDropdown === 'function') closeUserDropdown(); openCustomerOrdersModal();">
+                                    <i class="fa-solid fa-file-invoice-dollar" style="color: #c5a059;"></i>
+                                    <span>My Orders &amp; Tax Invoices</span>
+                                </button>
+                            </li>
+                            <li>
                                 <button type="button" class="user-dropdown-link" onclick="if (typeof closeUserDropdown === 'function') closeUserDropdown(); openWishlistDrawer();">
                                     <i class="fa-solid fa-heart" style="color: #e02424;"></i>
                                     <span>Saved Favourites (<strong class="wishlist-count-badge">0</strong>)</span>
@@ -311,20 +317,19 @@
                         <a href="catalog.html?cat=earrings" class="cat-nav-link">Earrings <i class="fa-solid fa-chevron-down" style="font-size: 0.6rem; margin-left: 4px;"></i></a>
                         <div class="nav-dropdown-menu">
                             <a href="catalog.html?cat=earrings">All Earrings</a>
-                            <a href="catalog.html?cat=earrings&sub=Jhumka%20Earrings">Royal Jhumkas</a>
-                            <a href="catalog.html?cat=earrings&sub=Big%20Size%20Earrings">Statement Earrings</a>
-                            <a href="catalog.html?cat=earrings&sub=Medium%20Earrings">Elegant Drops</a>
+                            <a href="catalog.html?cat=earrings&sub=Jhumka%20Earrings">Jhumka Earrings</a>
+                            <a href="catalog.html?cat=earrings&sub=Big%20Size%20Earrings">Big Size Earrings</a>
+                            <a href="catalog.html?cat=earrings&sub=Medium%20Earrings">Medium Earrings</a>
                             <a href="catalog.html?cat=earrings&sub=Tops%20%26%20Studs">Tops &amp; Studs</a>
-                            <a href="catalog.html?cat=earrings&sub=Small%20Earrings">Minimal Earrings</a>
+                            <a href="catalog.html?cat=earrings&sub=Small%20Earrings">Small Earrings</a>
                         </div>
                     </li>
 
                     <!-- 3. Finger Ring -->
                     <li class="nav-dropdown-item">
-                        <a href="catalog.html?cat=rings" class="cat-nav-link">Finger Rings <i class="fa-solid fa-chevron-down" style="font-size: 0.6rem; margin-left: 4px;"></i></a>
+                        <a href="catalog.html?cat=rings&sub=CZ%20Finger%20Rings" class="cat-nav-link">Finger Rings <i class="fa-solid fa-chevron-down" style="font-size: 0.6rem; margin-left: 4px;"></i></a>
                         <div class="nav-dropdown-menu">
-                            <a href="catalog.html?cat=rings">All Finger Rings</a>
-                            <a href="catalog.html?cat=rings&sub=CZ%20Finger%20Rings">CZ Statement Rings</a>
+                            <a href="catalog.html?cat=rings&sub=CZ%20Finger%20Rings">CZ Finger Rings</a>
                         </div>
                     </li>
 
@@ -608,11 +613,15 @@
                     </p>
                     <div class="footer-contact-item">
                         <i class="fa-solid fa-phone"></i>
-                        <a href="tel:+919741118940" id="footerContactPhone">+91 98200 12345</a>
+                        <a href="tel:+919741118940" id="footerContactPhone">+91 97411 18940</a>
                     </div>
                     <div class="footer-contact-item">
                         <i class="fa-solid fa-envelope"></i>
                         <a href="mailto:support@soreva.in" id="footerContactEmail">support@soreva.in</a>
+                    </div>
+                    <div class="footer-contact-item">
+                        <i class="fa-solid fa-file-invoice"></i>
+                        <span>GST No: 29AFZFS8289K1ZF</span>
                     </div>
                 </div>
 
@@ -637,7 +646,6 @@
                         <li><a href="return-exchange-policy.html">Return & Exchange Policy</a></li>
                         <li><a href="privacy-policy.html">Privacy Policy</a></li>
                         <li><a href="terms-conditions.html">Terms &amp; Conditions</a></li>
-                        <li><a href="javascript:void(0)" onclick="showToast('Track order details sent via SMS & Email upon dispatch.')">Track Your Order</a></li>
                         <li><a href="contact-us.html">Contact Us</a></li>
                     </ul>
                 </div>
@@ -851,41 +859,41 @@
                         <form id="checkoutOrderForm" onsubmit="handlePlaceOrder(event)">
                             <div style="margin-bottom: 14px;">
                                 <label style="display: block; font-size: 0.82rem; margin-bottom: 5px; color: rgba(251,248,245,0.8);">Full Name *</label>
-                                <input type="text" id="chkCustName" required placeholder="e.g. Radhika Merchant" style="width: 100%; box-sizing: border-box; padding: 10px 14px; background: rgba(255,255,255,0.06); border: 1px solid rgba(197,160,89,0.3); border-radius: 8px; color: #fff; font-size: 0.9rem;">
+                                <input type="text" id="chkCustName" required placeholder="" style="width: 100%; box-sizing: border-box; padding: 10px 14px; background: rgba(255,255,255,0.06); border: 1px solid rgba(197,160,89,0.3); border-radius: 8px; color: #fff; font-size: 0.9rem;">
                             </div>
 
                             <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin-bottom: 14px;">
                                 <div>
                                     <label style="display: block; font-size: 0.82rem; margin-bottom: 5px; color: rgba(251,248,245,0.8);">Email *</label>
-                                    <input type="email" id="chkCustEmail" required placeholder="radhika@example.com" style="width: 100%; box-sizing: border-box; padding: 10px 14px; background: rgba(255,255,255,0.06); border: 1px solid rgba(197,160,89,0.3); border-radius: 8px; color: #fff; font-size: 0.9rem;">
+                                    <input type="email" id="chkCustEmail" required placeholder="" style="width: 100%; box-sizing: border-box; padding: 10px 14px; background: rgba(255,255,255,0.06); border: 1px solid rgba(197,160,89,0.3); border-radius: 8px; color: #fff; font-size: 0.9rem;">
                                 </div>
                                 <div>
                                     <label style="display: block; font-size: 0.82rem; margin-bottom: 5px; color: rgba(251,248,245,0.8);">Phone Number *</label>
-                                    <input type="tel" id="chkCustPhone" required placeholder="+91 98200 12345" style="width: 100%; box-sizing: border-box; padding: 10px 14px; background: rgba(255,255,255,0.06); border: 1px solid rgba(197,160,89,0.3); border-radius: 8px; color: #fff; font-size: 0.9rem;">
+                                    <input type="tel" id="chkCustPhone" required placeholder="" style="width: 100%; box-sizing: border-box; padding: 10px 14px; background: rgba(255,255,255,0.06); border: 1px solid rgba(197,160,89,0.3); border-radius: 8px; color: #fff; font-size: 0.9rem;">
                                 </div>
                             </div>
 
                                                         <!-- ADDRESS LINE 1: FLAT / BUILDING / STREET -->
                             <div style="margin-bottom: 12px;">
                                 <label for="chkCustAddress" style="display: block; font-size: 0.82rem; margin-bottom: 5px; color: rgba(251,248,245,0.85); font-weight: 500;">Flat, House No., Building, Apartment *</label>
-                                <input type="text" id="chkCustAddress" required placeholder="e.g. Flat 402, Sea Crest Towers, 12th Road" style="width: 100%; box-sizing: border-box; padding: 10px 14px; background: rgba(255,255,255,0.06); border: 1px solid rgba(197,160,89,0.3); border-radius: 8px; color: #fff; font-size: 0.9rem;">
+                                <input type="text" id="chkCustAddress" required placeholder="" style="width: 100%; box-sizing: border-box; padding: 10px 14px; background: rgba(255,255,255,0.06); border: 1px solid rgba(197,160,89,0.3); border-radius: 8px; color: #fff; font-size: 0.9rem;">
                             </div>
 
                             <!-- ADDRESS LINE 2: AREA / LANDMARK / SECTOR -->
                             <div style="margin-bottom: 12px;">
                                 <label for="chkCustAddressLine2" style="display: block; font-size: 0.82rem; margin-bottom: 5px; color: rgba(251,248,245,0.85); font-weight: 500;">Area, Street, Landmark / Sector (Optional)</label>
-                                <input type="text" id="chkCustAddressLine2" placeholder="e.g. Near Palladium Mall, High Street Phoenix" style="width: 100%; box-sizing: border-box; padding: 10px 14px; background: rgba(255,255,255,0.06); border: 1px solid rgba(197,160,89,0.3); border-radius: 8px; color: #fff; font-size: 0.9rem;">
+                                <input type="text" id="chkCustAddressLine2" placeholder="" style="width: 100%; box-sizing: border-box; padding: 10px 14px; background: rgba(255,255,255,0.06); border: 1px solid rgba(197,160,89,0.3); border-radius: 8px; color: #fff; font-size: 0.9rem;">
                             </div>
 
                             <!-- PIN CODE & CITY -->
                             <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin-bottom: 12px;">
                                 <div>
                                     <label for="chkCustPincode" style="display: block; font-size: 0.82rem; margin-bottom: 5px; color: rgba(251,248,245,0.85); font-weight: 500;">Postal / PIN Code *</label>
-                                    <input type="text" id="chkCustPincode" required placeholder="e.g. 400013" maxlength="10" oninput="handlePincodeLookup(this.value)" style="width: 100%; box-sizing: border-box; padding: 10px 14px; background: rgba(255,255,255,0.06); border: 1px solid rgba(197,160,89,0.3); border-radius: 8px; color: #fff; font-size: 0.9rem;">
+                                    <input type="text" id="chkCustPincode" required placeholder="" maxlength="10" oninput="handlePincodeLookup(this.value)" style="width: 100%; box-sizing: border-box; padding: 10px 14px; background: rgba(255,255,255,0.06); border: 1px solid rgba(197,160,89,0.3); border-radius: 8px; color: #fff; font-size: 0.9rem;">
                                 </div>
                                 <div>
                                     <label for="chkCustCity" style="display: block; font-size: 0.82rem; margin-bottom: 5px; color: rgba(251,248,245,0.85); font-weight: 500;">Town / City *</label>
-                                    <input type="text" id="chkCustCity" required placeholder="e.g. Mumbai" style="width: 100%; box-sizing: border-box; padding: 10px 14px; background: rgba(255,255,255,0.06); border: 1px solid rgba(197,160,89,0.3); border-radius: 8px; color: #fff; font-size: 0.9rem;">
+                                    <input type="text" id="chkCustCity" required placeholder="" style="width: 100%; box-sizing: border-box; padding: 10px 14px; background: rgba(255,255,255,0.06); border: 1px solid rgba(197,160,89,0.3); border-radius: 8px; color: #fff; font-size: 0.9rem;">
                                 </div>
                             </div>
 
@@ -893,11 +901,89 @@
                             <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin-bottom: 12px;">
                                 <div>
                                     <label for="chkCustState" style="display: block; font-size: 0.82rem; margin-bottom: 5px; color: rgba(251,248,245,0.85); font-weight: 500;">State *</label>
-                                    <input type="text" id="chkCustState" required placeholder="e.g. Maharashtra" style="width: 100%; box-sizing: border-box; padding: 10px 14px; background: rgba(255,255,255,0.06); border: 1px solid rgba(197,160,89,0.3); border-radius: 8px; color: #fff; font-size: 0.9rem;">
+                                    <input type="text" id="chkCustState" required placeholder="" style="width: 100%; box-sizing: border-box; padding: 10px 14px; background: rgba(255,255,255,0.06); border: 1px solid rgba(197,160,89,0.3); border-radius: 8px; color: #fff; font-size: 0.9rem;">
                                 </div>
                                 <div>
                                     <label for="chkCustCountry" style="display: block; font-size: 0.82rem; margin-bottom: 5px; color: rgba(251,248,245,0.85); font-weight: 500;">Country</label>
-                                    <input type="text" id="chkCustCountry" readonly value="India" style="width: 100%; box-sizing: border-box; padding: 10px 14px; background: rgba(255,255,255,0.03); border: 1px solid rgba(255,255,255,0.1); border-radius: 8px; color: #c5a059; font-weight: 600; font-size: 0.9rem; cursor: not-allowed;">
+                                    <select id="chkCustCountry" required style="width: 100%; box-sizing: border-box; padding: 10px 14px; background: rgba(255,255,255,0.06); border: 1px solid rgba(197,160,89,0.3); border-radius: 8px; color: #c5a059; font-weight: 600; font-size: 0.9rem; cursor: pointer;">
+                                        <option value="India" selected style="background: #1c1614; color: #fff;">India</option>
+                                        <option value="United Arab Emirates" style="background: #1c1614; color: #fff;">United Arab Emirates</option>
+                                        <option value="United States" style="background: #1c1614; color: #fff;">United States</option>
+                                        <option value="United Kingdom" style="background: #1c1614; color: #fff;">United Kingdom</option>
+                                        <option value="Canada" style="background: #1c1614; color: #fff;">Canada</option>
+                                        <option value="Australia" style="background: #1c1614; color: #fff;">Australia</option>
+                                        <option value="Singapore" style="background: #1c1614; color: #fff;">Singapore</option>
+                                        <option value="Malaysia" style="background: #1c1614; color: #fff;">Malaysia</option>
+                                        <option value="Germany" style="background: #1c1614; color: #fff;">Germany</option>
+                                        <option value="France" style="background: #1c1614; color: #fff;">France</option>
+                                        <option value="Saudi Arabia" style="background: #1c1614; color: #fff;">Saudi Arabia</option>
+                                        <option value="Qatar" style="background: #1c1614; color: #fff;">Qatar</option>
+                                        <option value="Kuwait" style="background: #1c1614; color: #fff;">Kuwait</option>
+                                        <option value="Oman" style="background: #1c1614; color: #fff;">Oman</option>
+                                        <option value="Bahrain" style="background: #1c1614; color: #fff;">Bahrain</option>
+                                        <option value="New Zealand" style="background: #1c1614; color: #fff;">New Zealand</option>
+                                        <option value="South Africa" style="background: #1c1614; color: #fff;">South Africa</option>
+                                        <option value="Mauritius" style="background: #1c1614; color: #fff;">Mauritius</option>
+                                        <option value="Nepal" style="background: #1c1614; color: #fff;">Nepal</option>
+                                        <option value="Sri Lanka" style="background: #1c1614; color: #fff;">Sri Lanka</option>
+                                        <option value="Bangladesh" style="background: #1c1614; color: #fff;">Bangladesh</option>
+                                        <option value="Italy" style="background: #1c1614; color: #fff;">Italy</option>
+                                        <option value="Spain" style="background: #1c1614; color: #fff;">Spain</option>
+                                        <option value="Netherlands" style="background: #1c1614; color: #fff;">Netherlands</option>
+                                        <option value="Switzerland" style="background: #1c1614; color: #fff;">Switzerland</option>
+                                        <option value="Belgium" style="background: #1c1614; color: #fff;">Belgium</option>
+                                        <option value="Sweden" style="background: #1c1614; color: #fff;">Sweden</option>
+                                        <option value="Norway" style="background: #1c1614; color: #fff;">Norway</option>
+                                        <option value="Denmark" style="background: #1c1614; color: #fff;">Denmark</option>
+                                        <option value="Ireland" style="background: #1c1614; color: #fff;">Ireland</option>
+                                        <option value="Austria" style="background: #1c1614; color: #fff;">Austria</option>
+                                        <option value="Portugal" style="background: #1c1614; color: #fff;">Portugal</option>
+                                        <option value="Greece" style="background: #1c1614; color: #fff;">Greece</option>
+                                        <option value="Poland" style="background: #1c1614; color: #fff;">Poland</option>
+                                        <option value="Japan" style="background: #1c1614; color: #fff;">Japan</option>
+                                        <option value="South Korea" style="background: #1c1614; color: #fff;">South Korea</option>
+                                        <option value="Hong Kong" style="background: #1c1614; color: #fff;">Hong Kong</option>
+                                        <option value="Thailand" style="background: #1c1614; color: #fff;">Thailand</option>
+                                        <option value="Indonesia" style="background: #1c1614; color: #fff;">Indonesia</option>
+                                        <option value="Philippines" style="background: #1c1614; color: #fff;">Philippines</option>
+                                        <option value="Vietnam" style="background: #1c1614; color: #fff;">Vietnam</option>
+                                        <option value="Maldives" style="background: #1c1614; color: #fff;">Maldives</option>
+                                        <option value="Kenya" style="background: #1c1614; color: #fff;">Kenya</option>
+                                        <option value="Nigeria" style="background: #1c1614; color: #fff;">Nigeria</option>
+                                        <option value="Egypt" style="background: #1c1614; color: #fff;">Egypt</option>
+                                        <option value="Brazil" style="background: #1c1614; color: #fff;">Brazil</option>
+                                        <option value="Mexico" style="background: #1c1614; color: #fff;">Mexico</option>
+                                        <option value="Other" style="background: #1c1614; color: #fff;">Other</option>
+                                    </select>
+                                </div>
+                            </div>
+
+                            <!-- COMMERCIAL / B2B GST CUSTOMER OPTION -->
+                            <div id="chkCommercialOrderSection" style="margin-bottom: 14px; background: rgba(197,160,89,0.08); border: 1px dashed rgba(197,160,89,0.4); border-radius: 10px; padding: 12px 14px;">
+                                <label for="chkIsCommercialOrder" style="display: flex; align-items: center; gap: 10px; cursor: pointer; user-select: none; margin: 0;">
+                                    <input type="checkbox" id="chkIsCommercialOrder" onchange="toggleCheckoutGstFields(this.checked)" style="width: 17px; height: 17px; accent-color: #c5a059; cursor: pointer;">
+                                    <span style="font-size: 0.86rem; font-weight: 600; color: #dfbd7c;">
+                                        <i class="fa-solid fa-building-columns" style="margin-right: 5px; color: #c5a059;"></i> Commercial / Business Order (Add Customer GSTIN for Input Tax Credit)
+                                    </span>
+                                </label>
+                                <div id="chkCommercialGstWrap" style="display: none; margin-top: 12px; padding-top: 12px; border-top: 1px solid rgba(197,160,89,0.22);">
+                                    <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-bottom: 10px;">
+                                        <div>
+                                            <label for="chkCustGstin" style="display: block; font-size: 0.78rem; margin-bottom: 4px; color: rgba(251,248,245,0.85); font-weight: 500;">Customer 15-Digit GSTIN *</label>
+                                            <input type="text" id="chkCustGstin" maxlength="15" placeholder="" oninput="handleCustGstinInput(this)" style="width: 100%; box-sizing: border-box; padding: 9px 12px; background: rgba(0,0,0,0.35); border: 1px solid rgba(197,160,89,0.4); border-radius: 7px; color: #fff; font-size: 0.86rem; text-transform: uppercase; font-family: monospace; letter-spacing: 0.5px;">
+                                        </div>
+                                        <div>
+                                            <label for="chkCompanyName" style="display: block; font-size: 0.78rem; margin-bottom: 4px; color: rgba(251,248,245,0.85); font-weight: 500;">Business / Trade Name *</label>
+                                            <input type="text" id="chkCompanyName" placeholder="" style="width: 100%; box-sizing: border-box; padding: 9px 12px; background: rgba(0,0,0,0.35); border: 1px solid rgba(197,160,89,0.4); border-radius: 7px; color: #fff; font-size: 0.86rem;">
+                                        </div>
+                                    </div>
+                                    <div>
+                                        <label for="chkBillingAddress" style="display: block; font-size: 0.78rem; margin-bottom: 4px; color: rgba(251,248,245,0.8); font-weight: 500;">Registered GST Billing Address (Optional — leave blank if same as shipping)</label>
+                                        <input type="text" id="chkBillingAddress" placeholder="" style="width: 100%; box-sizing: border-box; padding: 9px 12px; background: rgba(0,0,0,0.35); border: 1px solid rgba(197,160,89,0.3); border-radius: 7px; color: #fff; font-size: 0.84rem;">
+                                    </div>
+                                    <div id="chkGstinLiveHint" style="font-size: 0.74rem; color: rgba(251,248,245,0.65); margin-top: 6px;">
+                                        <i class="fa-solid fa-circle-info" style="color: #c5a059;"></i> Your GSTIN &amp; Business Name will be printed on the HSN 711319 Tax Invoice for B2B GSTR-1 / ITC filing.
+                                    </div>
                                 </div>
                             </div>
 
@@ -947,7 +1033,7 @@
                             <!-- CHECKOUT PROMO COUPON CODE SECTION -->
                             <div id="chkCouponContainer" style="margin-bottom: 16px; border-top: 1px dashed rgba(197,160,89,0.25); padding-top: 14px;">
                                 <div id="chkCouponInputWrap" style="display: flex; gap: 8px;">
-                                    <input type="text" id="chkCouponCodeInput" placeholder="Coupon Code (e.g. LAUNCH15)" style="flex: 1; min-width: 0; background: rgba(0,0,0,0.4); border: 1px solid rgba(197,160,89,0.35); border-radius: 6px; padding: 10px 12px; color: #fff; font-size: 0.85rem; text-transform: uppercase; font-family: inherit; outline: none; transition: border-color 0.2s;" onkeydown="if(event.key==='Enter'){event.preventDefault();handleCheckoutApplyCoupon();}" onfocus="this.style.borderColor='#c5a059';" onblur="this.style.borderColor='rgba(197,160,89,0.35)';">
+                                    <input type="text" id="chkCouponCodeInput" placeholder="" style="flex: 1; min-width: 0; background: rgba(0,0,0,0.4); border: 1px solid rgba(197,160,89,0.35); border-radius: 6px; padding: 10px 12px; color: #fff; font-size: 0.85rem; text-transform: uppercase; font-family: inherit; outline: none; transition: border-color 0.2s;" onkeydown="if(event.key==='Enter'){event.preventDefault();handleCheckoutApplyCoupon();}" onfocus="this.style.borderColor='#c5a059';" onblur="this.style.borderColor='rgba(197,160,89,0.35)';">
                                     <button type="button" id="chkApplyCouponBtn" onclick="handleCheckoutApplyCoupon()" style="background: linear-gradient(135deg, #c5a059, #967537); color: #120e0d; border: none; border-radius: 6px; padding: 0 16px; font-weight: 700; font-size: 0.82rem; cursor: pointer; text-transform: uppercase; letter-spacing: 0.5px; transition: transform 0.15s, opacity 0.15s; white-space: nowrap;" onmouseover="this.style.transform='translateY(-1px)';" onmouseout="this.style.transform='none';">
                                         Apply
                                     </button>
@@ -979,7 +1065,7 @@
                                 <span id="chkGstAmount">₹0</span>
                             </div>
                             <div style="display: flex; justify-content: space-between; margin-bottom: 12px; font-size: 0.9rem; color: #81c784;">
-                                <span>Complimentary Insured Shipping</span>
+                                <span>Complimentary Shipping</span>
                                 <span>Free</span>
                             </div>
                             <div style="display: flex; justify-content: space-between; font-size: 1.25rem; font-weight: 700; color: #dfbd7c; border-top: 1px dashed rgba(197,160,89,0.3); padding-top: 10px;">
@@ -1001,12 +1087,16 @@
                     Thank you, <strong id="successCustName" style="color: #fff;"></strong>! Your bespoke jewellery order has been received and routed into our atelier queue.
                 </p>
 
-                <div style="background: rgba(197,160,89,0.12); border: 1px solid #c5a059; border-radius: 12px; max-width: 440px; margin: 0 auto 24px; padding: 18px 24px; text-align: left;">
+                <div style="background: rgba(197,160,89,0.12); border: 1px solid #c5a059; border-radius: 12px; max-width: 440px; margin: 0 auto 18px; padding: 18px 24px; text-align: left;">
                     <div style="display: flex; justify-content: space-between; margin-bottom: 8px;">
                         <span style="color: rgba(251,248,245,0.7); font-size: 0.88rem;">Order Number</span>
                         <strong style="font-family: monospace; font-size: 1.05rem; color: #c5a059;" id="successOrderNum">SRV-2026-1085</strong>
                     </div>
-                                        <div style="display: flex; justify-content: space-between; margin-bottom: 8px;">
+                    <div style="display: flex; justify-content: space-between; margin-bottom: 8px;">
+                        <span style="color: rgba(251,248,245,0.7); font-size: 0.88rem;">Tax Invoice (GST HSN 7113)</span>
+                        <strong style="font-family: monospace; font-size: 0.95rem; color: #81c784;" id="successInvoiceNum">INV-2026-1085</strong>
+                    </div>
+                    <div style="display: flex; justify-content: space-between; margin-bottom: 8px;">
                         <span style="color: rgba(251,248,245,0.7); font-size: 0.88rem;">Payment Method</span>
                         <strong style="color: #81c784;" id="successPaymentMethod">Razorpay (Verified)</strong>
                     </div>
@@ -1024,8 +1114,18 @@
                     </div>
                 </div>
 
-                <div style="display: flex; gap: 14px; justify-content: center;">
-                    <button class="btn-primary" onclick="closeCheckoutModal()" style="padding: 12px 28px; background: #c5a059; color: #120e0d; border: none; border-radius: 6px; font-weight: 600; cursor: pointer;">
+                <div style="font-size: 0.84rem; color: #81c784; margin-bottom: 16px;">
+                    <i class="fa-solid fa-envelope-circle-check"></i> Official Tax Invoice retained in your Order Details &amp; dispatched to your email.
+                </div>
+
+                <div style="display: flex; gap: 12px; justify-content: center; flex-wrap: wrap;">
+                    <a id="successInvoiceBtn" href="#" target="_blank" class="btn-primary" style="padding: 12px 20px; background: transparent; color: #dfbd7c; border: 1px solid #c5a059; border-radius: 6px; font-weight: 600; text-decoration: none; display: inline-flex; align-items: center; gap: 8px;">
+                        <i class="fa-solid fa-file-invoice-dollar"></i> View &amp; Print Tax Invoice
+                    </a>
+                    <button type="button" class="btn-primary" onclick="closeCheckoutModal(); openCustomerOrdersModal();" style="padding: 12px 20px; background: rgba(197,160,89,0.16); color: #f5f2eb; border: 1px solid rgba(197,160,89,0.45); border-radius: 6px; font-weight: 600; cursor: pointer; display: inline-flex; align-items: center; gap: 8px;">
+                        <i class="fa-solid fa-receipt"></i> My Orders &amp; Invoices
+                    </button>
+                    <button class="btn-primary" onclick="closeCheckoutModal()" style="padding: 12px 24px; background: #c5a059; color: #120e0d; border: none; border-radius: 6px; font-weight: 600; cursor: pointer;">
                         <i class="fa-solid fa-gem"></i> Continue Shopping
                     </button>
                 </div>
@@ -1063,14 +1163,17 @@
                         <label class="auth-form-label" for="loginEmail">Email Address</label>
                         <div class="auth-input-wrapper">
                             <i class="fa-regular fa-envelope auth-input-icon"></i>
-                            <input type="email" id="loginEmail" class="auth-input" placeholder="e.g. client@soreva.in" required autocomplete="email">
+                            <input type="email" id="loginEmail" class="auth-input" placeholder="" required autocomplete="email">
                         </div>
                     </div>
                     <div class="auth-form-group">
-                        <label class="auth-form-label" for="loginPassword">Password</label>
+                        <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 6px;">
+                            <label class="auth-form-label" for="loginPassword" style="margin-bottom: 0;">Password</label>
+                            <a id="forgotPasswordLink" href="javascript:void(0)" onclick="switchAuthTab('reset')" style="font-size: 0.78rem; color: #b58d3d; font-weight: 600; text-decoration: underline;">Forgot Password?</a>
+                        </div>
                         <div class="auth-input-wrapper">
                             <i class="fa-solid fa-lock auth-input-icon"></i>
-                            <input type="password" id="loginPassword" class="auth-input" placeholder="Enter your account password" required autocomplete="current-password">
+                            <input type="password" id="loginPassword" class="auth-input" placeholder="" required autocomplete="current-password">
                             <button type="button" class="auth-password-toggle" onclick="toggleAuthPasswordVisibility('loginPassword', this)">
                                 <i class="fa-regular fa-eye"></i>
                             </button>
@@ -1084,6 +1187,8 @@
                     <div class="auth-footer-notes">
                         <span>New to the Maison? </span>
                         <a href="javascript:void(0)" onclick="switchAuthTab('register')">Create an Account</a>
+                        <span style="margin: 0 6px;">&bull;</span>
+                        <a href="javascript:void(0)" onclick="switchAuthTab('reset')">Reset Password</a>
                     </div>
                 </form>
 
@@ -1093,28 +1198,28 @@
                         <label class="auth-form-label" for="regName">Full Name</label>
                         <div class="auth-input-wrapper">
                             <i class="fa-regular fa-user auth-input-icon"></i>
-                            <input type="text" id="regName" class="auth-input" placeholder="e.g. Sonal Belchada" required autocomplete="name">
+                            <input type="text" id="regName" class="auth-input" placeholder="" required autocomplete="name">
                         </div>
                     </div>
                     <div class="auth-form-group">
                         <label class="auth-form-label" for="regEmail">Email Address</label>
                         <div class="auth-input-wrapper">
                             <i class="fa-regular fa-envelope auth-input-icon"></i>
-                            <input type="email" id="regEmail" class="auth-input" placeholder="e.g. sonal@soreva.in" required autocomplete="email">
+                            <input type="email" id="regEmail" class="auth-input" placeholder="" required autocomplete="email">
                         </div>
                     </div>
                     <div class="auth-form-group">
                         <label class="auth-form-label" for="regPhone">Mobile Number (For Concierge Updates)</label>
                         <div class="auth-input-wrapper">
                             <i class="fa-solid fa-phone auth-input-icon"></i>
-                            <input type="tel" id="regPhone" class="auth-input" placeholder="+91 98765 43210" autocomplete="tel">
+                            <input type="tel" id="regPhone" class="auth-input" placeholder="" autocomplete="tel">
                         </div>
                     </div>
                     <div class="auth-form-group">
                         <label class="auth-form-label" for="regPassword">Create Password</label>
                         <div class="auth-input-wrapper">
                             <i class="fa-solid fa-lock auth-input-icon"></i>
-                            <input type="password" id="regPassword" class="auth-input" placeholder="Minimum 6 characters" minlength="6" required autocomplete="new-password">
+                            <input type="password" id="regPassword" class="auth-input" placeholder="" minlength="6" required autocomplete="new-password">
                             <button type="button" class="auth-password-toggle" onclick="toggleAuthPasswordVisibility('regPassword', this)">
                                 <i class="fa-regular fa-eye"></i>
                             </button>
@@ -1133,7 +1238,7 @@
         </div>
     </div>
 
-    <script src="app.js?v=fast_v3"></script>
+    <script src="app.js?v=fast_v20"></script>
 
     </body>
 </html>
