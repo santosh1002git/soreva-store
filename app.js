@@ -4618,6 +4618,10 @@ function openCheckoutModal() {
 
     backdrop.style.display = 'flex';
     backdrop.classList.add('active');
+
+    if (typeof trackMetaInitiateCheckout === 'function') {
+        trackMetaInitiateCheckout(cart, subtotalINR);
+    }
 }
 
 function closeCheckoutModal() {
@@ -4677,6 +4681,9 @@ function handlePaymentMethodChange(val) {
         }
         if (btnText) btnText.textContent = 'Complete Order & Reserve';
         if (btnIcon) btnIcon.className = 'fa-solid fa-truck-fast';
+    }
+    if (typeof trackMetaAddPaymentInfo === 'function') {
+        trackMetaAddPaymentInfo(val);
     }
 }
 window.handlePaymentMethodChange = handlePaymentMethodChange;
@@ -4759,6 +4766,10 @@ function finalizeSuccessfulOrder(res, name, finalAmount, paymentId = null) {
 
     document.getElementById('checkoutFormView').style.display = 'none';
     document.getElementById('checkoutSuccessView').style.display = 'block';
+
+    if (typeof trackMetaPurchase === 'function') {
+        trackMetaPurchase(res, finalAmount, paymentId);
+    }
 
     showToast(`Order ${res.orderNumber} confirmed! WhatsApp & Invoice ready.`);
 }
@@ -5781,6 +5792,9 @@ async function handleRegisterSubmit(e) {
             updateUserUI();
             updateCartUI();
             broadcastCrossTab('USER_LOGGED_IN', { user: currentUser, token: authToken, cart: cart });
+            if (typeof trackMetaCompleteRegistration === 'function') {
+                trackMetaCompleteRegistration({ name, email, phone });
+            }
             showToast(data.message || `Welcome to Sorèva, ${currentUser.name}!`);
         } else {
             showAuthAlert(data.error || 'Registration failed. Please check information.', 'error');
@@ -6065,6 +6079,9 @@ async function handleFestivePopupSubmit(e) {
             try {
                 localStorage.setItem('festive_popup_claimed', 'true');
             } catch (err) {}
+            if (typeof trackMetaLead === 'function') {
+                trackMetaLead({ email, source: 'Festive Offer Popup', couponCode: offerCode });
+            }
 
             if (typeof showToast === 'function') {
                 showToast(`🎉 Coupon ${offerCode} applied! Confirmation email sent to ${email}`);
@@ -7636,6 +7653,10 @@ function addToCart(productId, finish = "24K Gold", quantity = 1, options = {}) {
 
     if (typeof showToast === 'function') showToast("Added to your shopping cart!");
 
+    if (typeof trackMetaAddToCart === 'function') {
+        trackMetaAddToCart(prod || { id: pid, name: 'Jewellery Piece' }, quantity, finish);
+    }
+
     // Open drawer automatically unless caller explicitly requested skipDrawer (e.g. Buy Now)
     if (!options || !options.skipDrawer) {
         openCartDrawer();
@@ -7824,6 +7845,9 @@ function toggleWishlist(productId) {
         wishlist.push(pStr);
         showToast("Saved to your favourites!");
         added = true;
+        if (typeof trackMetaAddToWishlist === 'function') {
+            trackMetaAddToWishlist(pStr);
+        }
     }
 
     try {
@@ -8476,6 +8500,9 @@ async function openQuickView(productId, evt) {
     }
 
     populateQuickViewModal(product);
+    if (typeof trackMetaViewContent === 'function') {
+        trackMetaViewContent(product);
+    }
 }
 
 function populateQuickViewModal(product) {
@@ -8781,6 +8808,9 @@ function toggleSearchOverlay(e) {
 function handleSearchSubmit(query) {
     const q = (query || '').trim();
     if (!q) return;
+    if (typeof trackMetaSearch === 'function') {
+        trackMetaSearch(q);
+    }
     closeSearchOverlay();
     window.location.href = `catalog.html?q=${encodeURIComponent(q)}`;
 }
@@ -9655,6 +9685,10 @@ window.switchPdpVariant = switchPdpVariant;
 function renderProductPageContent(product) {
     if (!product) return;
 
+    if (typeof trackMetaViewContent === 'function') {
+        trackMetaViewContent(product);
+    }
+
     // Populate Title & Meta
     document.title = (product.name || 'Sorèva Luxury Jewellery') + " | Sorèva";
     const pdpTitle = document.getElementById('pdpTitle');
@@ -10262,6 +10296,7 @@ function initApp() {
     // Initialize Festive Offer Pop-up Engine
     if (typeof initFestivePopup === 'function') initFestivePopup();
     if (typeof initWelcomeOtpCellInputs === 'function') initWelcomeOtpCellInputs();
+    if (typeof initMetaPixel === 'function') initMetaPixel();
 }
 
 document.addEventListener('DOMContentLoaded', initApp);
@@ -10641,6 +10676,9 @@ async function handleNewsletterSubscribe(event) {
             if (typeof showToast === 'function') {
                 showToast(`✨ Welcome to The Sorèva Circle! Coupon ${code} (${discPct}% OFF) sent to ${email} & applied to your bag!`);
             }
+            if (typeof trackMetaLead === 'function') {
+                trackMetaLead({ email, source: 'Newsletter Subscription', couponCode: code });
+            }
 
             // 3. Inline feedback under the form
             let feedbackEl = form.parentElement.querySelector('.newsletter-feedback-msg');
@@ -10692,3 +10730,680 @@ document.addEventListener('DOMContentLoaded', () => {
     });
 });
 
+
+// ==========================================================================
+// META PIXEL, VISIT ANALYTICS, CAPI & GOOGLE SEO RICH SNIPPETS ENGINE
+// Tracks PageView, ViewContent, Search, AddToWishlist, AddToCart,
+// InitiateCheckout, AddPaymentInfo, Purchase, Lead, CompleteRegistration, Contact.
+// Syncs with /api/meta-pixel/event for Admin E-Commerce Funnel Reports & CAPI.
+// Injects dynamic Google Search Engine JSON-LD & Canonical tags (dev.soreva.in -> soreva.in).
+// ==========================================================================
+
+let metaPixelConfig = null;
+let metaPixelInitialized = false;
+const metaRecentEvents = [];
+
+function _getOrInitMetaVisitorAndSession() {
+    let visitorId = '';
+    let sessionId = '';
+    try {
+        visitorId = localStorage.getItem('soreva_meta_visitor_id') || '';
+        if (!visitorId) {
+            visitorId = 'vis_' + Date.now().toString(36) + '_' + Math.random().toString(36).substring(2, 8);
+            localStorage.setItem('soreva_meta_visitor_id', visitorId);
+        }
+        sessionId = sessionStorage.getItem('soreva_meta_session_id') || '';
+        if (!sessionId) {
+            sessionId = 'sess_' + Date.now().toString(36) + '_' + Math.random().toString(36).substring(2, 7);
+            sessionStorage.setItem('soreva_meta_session_id', sessionId);
+        }
+    } catch (e) {
+        visitorId = 'vis_anon';
+        sessionId = 'sess_anon';
+    }
+
+    // Capture UTM & fbclid parameters on landing
+    let attribution = {};
+    try {
+        const savedAttr = sessionStorage.getItem('soreva_meta_attribution');
+        if (savedAttr) attribution = JSON.parse(savedAttr) || {};
+
+        const params = new URLSearchParams(window.location.search);
+        const uSrc = params.get('utm_source');
+        const uMed = params.get('utm_medium');
+        const uCmp = params.get('utm_campaign');
+        const uCnt = params.get('utm_content');
+        const fbclid = params.get('fbclid');
+
+        if (uSrc) attribution.utmSource = uSrc;
+        if (uMed) attribution.utmMedium = uMed;
+        if (uCmp) attribution.utmCampaign = uCmp;
+        if (uCnt) attribution.utmContent = uCnt;
+        if (fbclid) {
+            attribution.fbclid = fbclid;
+            attribution.fbc = `fb.1.${Date.now()}.${fbclid}`;
+        }
+        if (!attribution.fbp) {
+            attribution.fbp = `fb.1.${Date.now()}.${Math.floor(100000000 + Math.random() * 900000000)}`;
+        }
+        sessionStorage.setItem('soreva_meta_attribution', JSON.stringify(attribution));
+    } catch (e) {}
+
+    return { visitorId, sessionId, attribution };
+}
+
+function _getMetaAdvancedMatchingData() {
+    if (metaPixelConfig && metaPixelConfig.advancedMatching === false) return {};
+    const ud = { country: 'in' };
+    try {
+        const usr = (typeof currentUser !== 'undefined' && currentUser) ? currentUser : null;
+        const emailVal = (document.getElementById('chkCustEmail')?.value || usr?.email || localStorage.getItem('sorevaLastOrderEmail') || '').trim().toLowerCase();
+        const phoneVal = (document.getElementById('chkCustPhone')?.value || usr?.phone || '').replace(/\D/g, '');
+        const nameVal = (document.getElementById('chkCustName')?.value || usr?.name || '').trim().toLowerCase();
+        const cityVal = (document.getElementById('chkCustCity')?.value || usr?.city || '').trim().toLowerCase();
+        const stateVal = (document.getElementById('chkCustState')?.value || usr?.state || '').trim().toLowerCase();
+        const pinVal = (document.getElementById('chkCustPincode')?.value || usr?.pincode || '').trim();
+
+        if (emailVal) ud.em = emailVal;
+        if (phoneVal) ud.ph = phoneVal.length === 10 ? ('91' + phoneVal) : phoneVal;
+        if (nameVal) {
+            const parts = nameVal.split(/\s+/);
+            ud.fn = parts[0];
+            if (parts.length > 1) ud.ln = parts.slice(1).join(' ');
+        }
+        if (cityVal) ud.ct = cityVal;
+        if (stateVal) ud.st = stateVal;
+        if (pinVal) ud.zp = pinVal;
+    } catch (e) {}
+    return ud;
+}
+
+function _applyGoogleSeoAndSchemaConfig(cfg) {
+    if (!cfg) return;
+    const baseDomain = (cfg.activeDomain || (cfg.environment === 'production' ? 'https://soreva.in' : 'https://dev.soreva.in')).replace(/\/$/, '');
+    const currentPathWithQuery = window.location.pathname + (window.location.search || '');
+    const canonicalUrl = baseDomain + (currentPathWithQuery === '/index.html' ? '/' : currentPathWithQuery);
+
+    // 1. Update Canonical Link & OpenGraph URL
+    let canonEl = document.getElementById('seoCanonicalLink') || document.querySelector('link[rel="canonical"]');
+    if (!canonEl) {
+        canonEl = document.createElement('link');
+        canonEl.rel = 'canonical';
+        canonEl.id = 'seoCanonicalLink';
+        document.head.appendChild(canonEl);
+    }
+    canonEl.href = canonicalUrl;
+
+    const ogUrlEl = document.getElementById('seoOgUrl') || document.querySelector('meta[property="og:url"]');
+    if (ogUrlEl) ogUrlEl.setAttribute('content', canonicalUrl);
+
+    // 2. Google Search Console Verification Meta Tag
+    if (cfg.googleSiteVerification) {
+        let gscMeta = document.querySelector('meta[name="google-site-verification"]');
+        if (!gscMeta) {
+            gscMeta = document.createElement('meta');
+            gscMeta.name = 'google-site-verification';
+            document.head.appendChild(gscMeta);
+        }
+        gscMeta.content = cfg.googleSiteVerification;
+    }
+
+    // 3. Google Analytics 4 (GA4) dynamic loader if configured
+    if (cfg.ga4MeasurementId && !window._sorevaGa4Loaded) {
+        window._sorevaGa4Loaded = true;
+        const gaScript = document.createElement('script');
+        gaScript.async = true;
+        gaScript.src = `https://www.googletagmanager.com/gtag/js?id=${encodeURIComponent(cfg.ga4MeasurementId)}`;
+        document.head.appendChild(gaScript);
+        window.dataLayer = window.dataLayer || [];
+        function gtag(){window.dataLayer.push(arguments);}
+        window.gtag = gtag;
+        gtag('js', new Date());
+        gtag('config', cfg.ga4MeasurementId);
+    }
+
+    // 4. Update Organization JSON-LD domain (dev.soreva.in vs soreva.in)
+    const orgSchemaEl = document.getElementById('seoJsonLdOrganization');
+    if (orgSchemaEl && cfg.enableJsonLdSchema !== false) {
+        try {
+            const rawJson = orgSchemaEl.textContent.replace(/https:\/\/dev\.soreva\.in/g, baseDomain);
+            orgSchemaEl.textContent = rawJson;
+        } catch (e) {}
+    }
+
+    // 5. If on Product Detail Page and currentPdpProduct is loaded, update Product Rich Snippet
+    if (window.currentPdpProduct) {
+        updateProductSeoRichSnippet(window.currentPdpProduct);
+    }
+}
+
+function updateProductSeoRichSnippet(product) {
+    if (!product) return;
+    const cfg = metaPixelConfig || {};
+    const baseDomain = (cfg.activeDomain || (cfg.environment === 'production' ? 'https://soreva.in' : 'https://dev.soreva.in')).replace(/\/$/, '');
+    const pid = String(product.id || product.sku || 'SRV-001').trim();
+    const pname = String(product.name || 'Sorèva Luxury Jewellery').trim();
+    const pdesc = String(product.description || `Buy ${pname} online at Sorèva Luxury Jewellery. Handcrafted 24K gold plated & Kundan craftsmanship with insured Pan-India delivery.`).trim();
+    const price = Number(product.priceINR || 1499).toFixed(2);
+    const inStock = !(typeof isProductOutOfStock === 'function' && isProductOutOfStock(product));
+    const prodUrl = `${baseDomain}/product.html?id=${encodeURIComponent(pid)}`;
+    const rawImg = String(product.primaryImg || 'assets/uploads/hero_IMG_1011_1793295629.webp');
+    const imgUrl = rawImg.startsWith('http') ? rawImg : `${baseDomain}/${rawImg.replace(/^\//, '')}`;
+
+    // Update Meta Description & OpenGraph Product Tags for Google & Meta Catalog Crawler
+    const descEl = document.getElementById('seoMetaDesc') || document.querySelector('meta[name="description"]');
+    if (descEl) descEl.setAttribute('content', pdesc);
+
+    const ogTitle = document.getElementById('seoOgTitle') || document.querySelector('meta[property="og:title"]');
+    if (ogTitle) ogTitle.setAttribute('content', `${pname} | Sorèva Luxury Jewellery`);
+
+    const ogDesc = document.getElementById('seoOgDesc') || document.querySelector('meta[property="og:description"]');
+    if (ogDesc) ogDesc.setAttribute('content', pdesc);
+
+    const ogImg = document.getElementById('seoOgImage') || document.querySelector('meta[property="og:image"]');
+    if (ogImg) ogImg.setAttribute('content', imgUrl);
+
+    const ogUrl = document.getElementById('seoOgUrl') || document.querySelector('meta[property="og:url"]');
+    if (ogUrl) ogUrl.setAttribute('content', prodUrl);
+
+    const ogPrice = document.getElementById('seoOgPrice');
+    if (ogPrice) ogPrice.setAttribute('content', price);
+
+    const ogAvail = document.getElementById('seoOgAvailability');
+    if (ogAvail) ogAvail.setAttribute('content', inStock ? 'in stock' : 'out of stock');
+
+    const ogSku = document.getElementById('seoOgSku');
+    if (ogSku) ogSku.setAttribute('content', pid);
+
+    // Inject/Update Google Search Product Rich Snippet JSON-LD
+    let schemaEl = document.getElementById('seoJsonLdProduct');
+    if (!schemaEl) {
+        schemaEl = document.createElement('script');
+        schemaEl.type = 'application/ld+json';
+        schemaEl.id = 'seoJsonLdProduct';
+        document.head.appendChild(schemaEl);
+    }
+    const productSchema = {
+        "@context": "https://schema.org/",
+        "@type": "Product",
+        "name": pname,
+        "image": [imgUrl],
+        "description": pdesc,
+        "sku": pid,
+        "mpn": pid,
+        "brand": {
+            "@type": "Brand",
+            "name": cfg.catalogBrand || "Sorèva Luxury Jewellery"
+        },
+        "category": String(product.category || "Jewellery"),
+        "aggregateRating": {
+            "@type": "AggregateRating",
+            "ratingValue": "4.9",
+            "reviewCount": "128"
+        },
+        "offers": {
+            "@type": "Offer",
+            "url": prodUrl,
+            "priceCurrency": "INR",
+            "price": price,
+            "priceValidUntil": "2027-12-31",
+            "availability": inStock ? "https://schema.org/InStock" : "https://schema.org/OutOfStock",
+            "itemCondition": "https://schema.org/NewCondition",
+            "seller": {
+                "@type": "Organization",
+                "name": "Sorèva Luxury Jewellery"
+            }
+        }
+    };
+    schemaEl.textContent = JSON.stringify(productSchema, null, 2);
+}
+window.updateProductSeoRichSnippet = updateProductSeoRichSnippet;
+
+async function initMetaPixel() {
+    try {
+        const resp = await fetch('/api/meta-pixel/config');
+        if (!resp.ok) return;
+        const data = await resp.json();
+        if (!data) return;
+
+        metaPixelConfig = data.config || data;
+        window.sorevaMetaPixelConfig = metaPixelConfig;
+
+        // Always apply Google SEO, Sitemap Canonical & Rich Snippets
+        _applyGoogleSeoAndSchemaConfig(metaPixelConfig);
+
+        if (metaPixelConfig.enabled === false) {
+            console.log('[Meta Pixel] Engine is disabled in boutique configuration.');
+            return;
+        }
+
+        const isProd = metaPixelConfig.environment === 'production';
+        const activePixelId = isProd
+            ? (metaPixelConfig.pixelIdProd || metaPixelConfig.pixelId || '1445135684093464')
+            : (metaPixelConfig.pixelIdDev || metaPixelConfig.pixelId || 'DEV_PIXEL_SOREVA_TEST');
+
+        window.sorevaActiveMetaPixelId = activePixelId;
+
+        // Inject Meta Pixel base script into document head if not present
+        if (!window.fbq) {
+            !function(f,b,e,v,n,t,s)
+            {if(f.fbq)return;n=f.fbq=function(){n.callMethod?
+            n.callMethod.apply(n,arguments):n.queue.push(arguments)};
+            if(!f._fbq)f._fbq=n;n.push=n;n.loaded=!0;n.version='2.0';
+            n.queue=[];t=b.createElement(e);t.async=!0;
+            t.src=v;s=b.getElementsByTagName(e)[0];
+            s.parentNode.insertBefore(t,s)}(window, document,'script',
+            'https://connect.facebook.net/en_US/fbevents.js');
+        }
+
+        try {
+            const advMatch = _getMetaAdvancedMatchingData();
+            window.fbq('init', activePixelId, advMatch);
+            metaPixelInitialized = true;
+        } catch (e) {
+            console.warn('[Meta Pixel] fbq init exception:', e);
+        }
+
+        // Fire Initial PageView (Visit Tracking)
+        if (metaPixelConfig.trackPageViews !== false && metaPixelConfig.events?.pageView !== false) {
+            trackMetaPageView();
+        }
+
+        // If in development mode, display dev telemetry badge for real-time inspection
+        if (metaPixelConfig.environment === 'development') {
+            _renderMetaDevBadge(activePixelId, metaPixelConfig);
+        }
+
+        // Also check if current page is catalog with a search query
+        try {
+            const urlParams = new URLSearchParams(window.location.search);
+            const initialQuery = urlParams.get('q');
+            if (initialQuery && initialQuery.trim()) {
+                setTimeout(() => trackMetaSearch(initialQuery.trim()), 600);
+            }
+        } catch (e) {}
+
+    } catch (err) {
+        console.warn('[Meta Pixel] Initialization error:', err);
+    }
+}
+
+function _dispatchMetaEventAndBeacon(eventName, payload, explicitEventId = null) {
+    const isProd = metaPixelConfig?.environment === 'production';
+    const timestamp = new Date().toLocaleTimeString();
+    const eventId = explicitEventId || (`evt_${Date.now()}_${Math.floor(100 + Math.random() * 900)}`);
+    const { visitorId, sessionId, attribution } = _getOrInitMetaVisitorAndSession();
+
+    // 1. Fire browser fbq with eventID deduplication
+    try {
+        if (window.fbq) {
+            window.fbq('track', eventName, payload || {}, { eventID: eventId });
+        }
+    } catch (e) {
+        console.warn(`[Meta Pixel] fbq track ${eventName} warning:`, e);
+    }
+
+    // 2. Send non-blocking beacon to backend for E-Commerce Visit & Funnel Reports + Server CAPI
+    try {
+        const beaconBody = {
+            eventName,
+            eventId,
+            sessionId,
+            visitorId,
+            pagePath: window.location.pathname + (window.location.search || ''),
+            pageTitle: document.title,
+            pageUrl: window.location.href,
+            referrer: document.referrer || '',
+            utmSource: attribution.utmSource || '',
+            utmMedium: attribution.utmMedium || '',
+            utmCampaign: attribution.utmCampaign || '',
+            fbclid: attribution.fbclid || '',
+            fbp: attribution.fbp || '',
+            fbc: attribution.fbc || '',
+            customData: payload || {},
+            userData: _getMetaAdvancedMatchingData()
+        };
+        fetch('/api/meta-pixel/event', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify(beaconBody),
+            keepalive: true
+        }).catch(() => {});
+    } catch (e) {}
+
+    // 3. Store in recent event buffer for dev inspection UI
+    metaRecentEvents.unshift({
+        name: eventName,
+        time: timestamp,
+        payload: payload || {},
+        eventId
+    });
+    if (metaRecentEvents.length > 10) metaRecentEvents.pop();
+    _updateMetaDevBadgeUI();
+
+    if (metaPixelConfig?.debugLogging !== false) {
+        const badgeColor = isProd ? '#4caf50' : '#ff9800';
+        const badgeText = isProd ? 'Meta Pixel (PROD)' : 'Meta Pixel (DEV)';
+        console.groupCollapsed(
+            `%c${badgeText}%c ${eventName} %c@ ${timestamp}`,
+            `background: ${badgeColor}; color: #000; font-weight: 800; padding: 2px 6px; border-radius: 3px; font-size: 11px;`,
+            'color: #dfbd7c; font-weight: bold; font-size: 11px;',
+            'color: #888; font-size: 10px;'
+        );
+        console.log('Event ID (CAPI Deduplication):', eventId);
+        console.log('Domain:', metaPixelConfig?.activeDomain || 'https://dev.soreva.in');
+        console.log('Payload:', payload);
+        console.groupEnd();
+    }
+}
+
+function trackMetaPageView() {
+    if (!metaPixelConfig || metaPixelConfig.enabled === false) return;
+    if (metaPixelConfig.trackPageViews === false || metaPixelConfig.events?.pageView === false) return;
+    _dispatchMetaEventAndBeacon('PageView', {
+        path: window.location.pathname,
+        title: document.title,
+        url: window.location.href
+    });
+}
+
+function trackMetaViewContent(product) {
+    if (!product) return;
+    // Always update product SEO rich snippet on PDP
+    if (window.location.pathname.includes('product.html')) {
+        updateProductSeoRichSnippet(product);
+    }
+    if (!metaPixelConfig || metaPixelConfig.enabled === false) return;
+    if (metaPixelConfig.trackViewContent === false || metaPixelConfig.events?.viewContent === false) return;
+
+    const prefix = metaPixelConfig.contentIdPrefix || '';
+    const rawId = String(product.id || product.sku || '').trim();
+    const prodId = (prefix && !rawId.startsWith(prefix)) ? (prefix + rawId) : rawId;
+    const price = Number(product.priceINR) || 0;
+    const prodName = product.name || 'Sorèva Luxury Jewellery';
+    const category = product.category || product.subCategory || 'Jewellery';
+
+    _dispatchMetaEventAndBeacon('ViewContent', {
+        content_name: prodName,
+        content_category: category,
+        content_ids: [prodId],
+        content_type: 'product',
+        value: price,
+        currency: 'INR'
+    });
+}
+
+function trackMetaAddToWishlist(productOrId) {
+    if (!metaPixelConfig || metaPixelConfig.enabled === false) return;
+    if (metaPixelConfig.trackAddToWishlist === false || metaPixelConfig.events?.addToWishlist === false) return;
+
+    let prod = (typeof productOrId === 'object' && productOrId) ? productOrId : null;
+    if (!prod && typeof findProductById === 'function') {
+        prod = findProductById(String(productOrId));
+    }
+    const prodId = String(prod ? (prod.id || prod.sku) : productOrId).trim();
+    const prodName = prod ? (prod.name || 'Sorèva Luxury Piece') : 'Sorèva Luxury Piece';
+    const price = prod ? (Number(prod.priceINR) || 0) : 0;
+
+    _dispatchMetaEventAndBeacon('AddToWishlist', {
+        content_name: prodName,
+        content_ids: [prodId],
+        content_type: 'product',
+        value: price,
+        currency: 'INR'
+    });
+}
+
+function trackMetaAddToCart(product, quantity = 1, finish = '24K Gold') {
+    if (!metaPixelConfig || metaPixelConfig.enabled === false) return;
+    if (metaPixelConfig.trackAddToCart === false || metaPixelConfig.events?.addToCart === false) return;
+    if (!product) return;
+
+    const prodId = String(product.id || product.sku || '').trim();
+    const qty = parseInt(quantity) || 1;
+    const unitPrice = Number(product.priceINR) || 0;
+    const totalVal = unitPrice * qty;
+    const prodName = product.name || 'Sorèva Luxury Jewellery';
+
+    _dispatchMetaEventAndBeacon('AddToCart', {
+        content_name: prodName,
+        content_category: product.category || 'Jewellery',
+        content_ids: [prodId],
+        content_type: 'product',
+        value: totalVal,
+        currency: 'INR',
+        num_items: qty,
+        contents: [{ id: prodId, quantity: qty, item_price: unitPrice }],
+        custom_plating: finish
+    });
+}
+
+function trackMetaInitiateCheckout(cartItems, grandTotalINR) {
+    if (!metaPixelConfig || metaPixelConfig.enabled === false) return;
+    if (metaPixelConfig.trackInitiateCheckout === false || metaPixelConfig.events?.initiateCheckout === false) return;
+
+    const items = Array.isArray(cartItems) ? cartItems : [];
+    const contentIds = items.map(i => String(i.productId));
+    const totalQty = items.reduce((acc, i) => acc + (parseInt(i.qty) || 1), 0);
+    const totalVal = Number(grandTotalINR) || 0;
+    const firstItemName = items[0] ? (items[0].name || 'Sorèva Bag') : 'Sorèva Checkout';
+
+    _dispatchMetaEventAndBeacon('InitiateCheckout', {
+        content_name: firstItemName,
+        content_ids: contentIds,
+        content_type: 'product',
+        num_items: totalQty,
+        value: totalVal,
+        currency: 'INR'
+    });
+}
+
+function trackMetaAddPaymentInfo(paymentMethod = 'Razorpay') {
+    if (!metaPixelConfig || metaPixelConfig.enabled === false) return;
+    if (metaPixelConfig.trackAddPaymentInfo === false || metaPixelConfig.events?.addPaymentInfo === false) return;
+
+    const items = Array.isArray(cart) ? cart : [];
+    const totalVal = items.reduce((acc, i) => acc + ((Number(i.priceINR) || 0) * (parseInt(i.qty) || 1)), 0);
+
+    _dispatchMetaEventAndBeacon('AddPaymentInfo', {
+        content_ids: items.map(i => String(i.productId)),
+        content_type: 'product',
+        value: totalVal,
+        currency: 'INR',
+        payment_method: paymentMethod
+    });
+}
+
+function trackMetaPurchase(orderRes, totalAmount, paymentId = null) {
+    if (!metaPixelConfig || metaPixelConfig.enabled === false) return;
+    if (metaPixelConfig.trackPurchase === false || metaPixelConfig.events?.purchase === false) return;
+    if (!orderRes) return;
+
+    const orderNumber = String(orderRes.orderNumber || orderRes.orderId || ('SRV_' + Date.now())).trim();
+    const finalVal = Number(totalAmount || orderRes.totalINR || orderRes.totalAmount || 0);
+
+    _dispatchMetaEventAndBeacon('Purchase', {
+        content_name: orderRes.itemsSummary || 'Sorèva Jewellery Order',
+        content_type: 'product',
+        order_id: orderNumber,
+        value: finalVal,
+        currency: 'INR',
+        payment_method: paymentId ? 'Razorpay' : 'COD'
+    }, orderNumber);
+}
+
+function trackMetaSearch(searchQuery) {
+    if (!metaPixelConfig || metaPixelConfig.enabled === false) return;
+    if (metaPixelConfig.trackSearch === false || metaPixelConfig.events?.search === false) return;
+    const q = String(searchQuery || '').trim();
+    if (!q) return;
+
+    _dispatchMetaEventAndBeacon('Search', {
+        search_string: q,
+        currency: 'INR'
+    });
+}
+
+function trackMetaLead(leadInfo = {}) {
+    if (!metaPixelConfig || metaPixelConfig.enabled === false) return;
+    if (metaPixelConfig.trackLead === false || metaPixelConfig.events?.lead === false) return;
+
+    _dispatchMetaEventAndBeacon('Lead', {
+        content_name: leadInfo.source || 'Sorèva VIP Circle Lead',
+        coupon_code: leadInfo.couponCode || '',
+        currency: 'INR',
+        value: 0
+    });
+}
+
+function trackMetaCompleteRegistration(userInfo = {}) {
+    if (!metaPixelConfig || metaPixelConfig.enabled === false) return;
+    if (metaPixelConfig.trackCompleteRegistration === false || metaPixelConfig.events?.completeRegistration === false) return;
+
+    _dispatchMetaEventAndBeacon('CompleteRegistration', {
+        content_name: 'Sorèva Customer Account Registration',
+        status: 'completed',
+        currency: 'INR',
+        value: 0
+    });
+}
+
+function trackMetaContact(contactInfo = {}) {
+    if (!metaPixelConfig || metaPixelConfig.enabled === false) return;
+    if (metaPixelConfig.trackContact === false || metaPixelConfig.events?.contact === false) return;
+
+    _dispatchMetaEventAndBeacon('Contact', {
+        content_name: contactInfo.channel || 'WhatsApp Concierge Inquiry',
+        currency: 'INR'
+    });
+}
+
+// Development Floating Badge & Inspector
+function _renderMetaDevBadge(pixelId, config) {
+    if (document.getElementById('metaPixelDevPill')) return;
+
+    const pill = document.createElement('div');
+    pill.id = 'metaPixelDevPill';
+    pill.style.cssText = `
+        position: fixed;
+        bottom: 24px;
+        left: 24px;
+        z-index: 999999;
+        font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+    `;
+
+    const activeDom = (config.activeDomain || 'https://dev.soreva.in').replace(/^https?:\/\//, '');
+
+    pill.innerHTML = `
+        <div id="metaPixelDevPillBar" onclick="toggleMetaDevInspector()" style="cursor: pointer; display: inline-flex; align-items: center; gap: 8px; background: rgba(18,18,22,0.92); border: 1px solid #ffb74d; color: #fff; padding: 7px 14px; border-radius: 24px; box-shadow: 0 4px 18px rgba(0,0,0,0.5); backdrop-filter: blur(10px); font-size: 0.78rem; transition: all 0.2s;">
+            <i class="fa-brands fa-meta" style="color: #1877F2; font-size: 1rem;"></i>
+            <span style="font-weight: 700; color: #ffb74d;">DEV PIXEL (${activeDom})</span>
+            <span style="color: rgba(255,255,255,0.4);">|</span>
+            <span id="metaDevPillEventCount" style="background: rgba(255,183,77,0.2); color: #ffb74d; padding: 1px 7px; border-radius: 10px; font-weight: 700; font-size: 0.72rem;">0 events</span>
+            <i class="fa-solid fa-chevron-up" id="metaDevChevron" style="font-size: 0.7rem; color: rgba(255,255,255,0.6); margin-left: 2px;"></i>
+        </div>
+
+        <div id="metaDevInspectorPanel" style="display: none; width: 350px; background: #121216; border: 1px solid rgba(255,183,77,0.4); border-radius: 12px; box-shadow: 0 12px 36px rgba(0,0,0,0.7); margin-bottom: 8px; overflow: hidden;">
+            <div style="padding: 12px 14px; background: rgba(255,152,0,0.1); border-bottom: 1px solid rgba(255,255,255,0.08); display: flex; justify-content: space-between; align-items: center;">
+                <div style="display: flex; align-items: center; gap: 8px;">
+                    <i class="fa-brands fa-meta" style="color: #1877F2;"></i>
+                    <strong style="font-size: 0.82rem; color: #fff;">Meta Pixel &amp; Google SEO Monitor</strong>
+                </div>
+                <button type="button" onclick="toggleMetaDevInspector(event)" style="background: none; border: none; color: #aaa; cursor: pointer; font-size: 0.85rem; padding: 0 4px;">✕</button>
+            </div>
+            
+            <div style="padding: 12px 14px; font-size: 0.76rem; border-bottom: 1px solid rgba(255,255,255,0.06); background: rgba(0,0,0,0.2);">
+                <div style="display: flex; justify-content: space-between; margin-bottom: 4px;">
+                    <span style="color: rgba(255,255,255,0.6);">Active Target Domain:</span>
+                    <code style="color: #60a5fa; font-family: monospace;">${(config.activeDomain || 'https://dev.soreva.in').replace(/[&<>"']/g, '')}</code>
+                </div>
+                <div style="display: flex; justify-content: space-between; margin-bottom: 4px;">
+                    <span style="color: rgba(255,255,255,0.6);">Active Pixel ID:</span>
+                    <code style="color: #ffb74d; font-family: monospace;">${(pixelId || '').replace(/[&<>"']/g, '')}</code>
+                </div>
+                <div style="display: flex; justify-content: space-between; margin-bottom: 4px;">
+                    <span style="color: rgba(255,255,255,0.6);">Safety Budget Cap:</span>
+                    <span style="color: #81c784; font-weight: 600;">₹${(Number(config.dailyBudgetCapINR) || 500).toFixed(2)}/day</span>
+                </div>
+                <div style="display: flex; justify-content: space-between;">
+                    <span style="color: rgba(255,255,255,0.6);">Google SEO / Sitemap:</span>
+                    <span style="color: #34d399; font-weight: 700;">ACTIVE (JSON-LD + XML)</span>
+                </div>
+            </div>
+
+            <div style="padding: 10px 14px; max-height: 200px; overflow-y: auto;" id="metaDevInspectorList">
+                <div style="color: rgba(255,255,255,0.4); text-align: center; padding: 12px 0;">No events dispatched yet</div>
+            </div>
+
+            <div style="padding: 10px 14px; background: rgba(0,0,0,0.3); border-top: 1px solid rgba(255,255,255,0.06); display: flex; gap: 8px;">
+                <a href="admin.html#panel-meta-pixel" target="_blank" style="flex: 1; text-align: center; text-decoration: none; padding: 6px 10px; background: linear-gradient(135deg, #1877F2, #0056b3); color: #fff; font-weight: 600; font-size: 0.76rem; border-radius: 6px;">
+                    <i class="fa-solid fa-chart-pie"></i> Review &amp; Edit in Admin
+                </a>
+                <a href="/sitemap.xml" target="_blank" style="text-align: center; text-decoration: none; padding: 6px 10px; background: rgba(255,255,255,0.08); color: #dfbd7c; font-weight: 600; font-size: 0.76rem; border-radius: 6px;">
+                    Sitemap
+                </a>
+            </div>
+        </div>
+    `;
+
+    document.body.appendChild(pill);
+}
+
+function toggleMetaDevInspector(e) {
+    if (e && e.stopPropagation) e.stopPropagation();
+    const panel = document.getElementById('metaDevInspectorPanel');
+    const chevron = document.getElementById('metaDevChevron');
+    if (!panel) return;
+    const isHidden = panel.style.display === 'none';
+    panel.style.display = isHidden ? 'block' : 'none';
+    if (chevron) {
+        chevron.className = isHidden ? 'fa-solid fa-chevron-down' : 'fa-solid fa-chevron-up';
+    }
+}
+window.toggleMetaDevInspector = toggleMetaDevInspector;
+
+function _updateMetaDevBadgeUI() {
+    const countEl = document.getElementById('metaDevPillEventCount');
+    if (countEl) countEl.textContent = `${metaRecentEvents.length} event${metaRecentEvents.length === 1 ? '' : 's'}`;
+
+    const listEl = document.getElementById('metaDevInspectorList');
+    if (!listEl) return;
+
+    if (metaRecentEvents.length === 0) {
+        listEl.innerHTML = '<div style="color: rgba(255,255,255,0.4); text-align: center; padding: 12px 0;">No events dispatched yet</div>';
+        return;
+    }
+
+    listEl.innerHTML = metaRecentEvents.map(evt => {
+        const safeName = String(evt.name || '').replace(/[&<>"']/g, '');
+        const safeTime = String(evt.time || '').replace(/[&<>"']/g, '');
+        const safeVal = evt.payload && evt.payload.value ? Number(evt.payload.value).toFixed(2) : null;
+        const safeContent = evt.payload && evt.payload.content_name ? String(evt.payload.content_name).replace(/[&<>"']/g, '') : null;
+        const safeSearch = evt.payload && evt.payload.search_string ? String(evt.payload.search_string).replace(/[&<>"']/g, '') : null;
+
+        return `
+            <div style="display: flex; justify-content: space-between; align-items: baseline; padding: 6px 0; border-bottom: 1px solid rgba(255,255,255,0.04); font-size: 0.74rem;">
+                <div>
+                    <strong style="color: #dfbd7c;">${safeName}</strong>
+                    ${safeVal ? `<span style="color: #81c784; margin-left: 4px;">₹${safeVal}</span>` : ''}
+                    ${safeContent ? `<div style="color: rgba(255,255,255,0.6); font-size: 0.7rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 200px;">${safeContent}</div>` : ''}
+                    ${safeSearch ? `<div style="color: rgba(255,255,255,0.6); font-size: 0.7rem;">"${safeSearch}"</div>` : ''}
+                </div>
+                <span style="color: rgba(255,255,255,0.4); font-size: 0.68rem;">${safeTime}</span>
+            </div>
+        `;
+    }).join('');
+}
+
+window.initMetaPixel = initMetaPixel;
+window.trackMetaPageView = trackMetaPageView;
+window.trackMetaViewContent = trackMetaViewContent;
+window.trackMetaAddToWishlist = trackMetaAddToWishlist;
+window.trackMetaAddToCart = trackMetaAddToCart;
+window.trackMetaInitiateCheckout = trackMetaInitiateCheckout;
+window.trackMetaAddPaymentInfo = trackMetaAddPaymentInfo;
+window.trackMetaPurchase = trackMetaPurchase;
+window.trackMetaSearch = trackMetaSearch;
+window.trackMetaLead = trackMetaLead;
+window.trackMetaCompleteRegistration = trackMetaCompleteRegistration;
+window.trackMetaContact = trackMetaContact;

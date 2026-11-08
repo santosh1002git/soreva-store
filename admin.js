@@ -577,6 +577,8 @@ async function saveAllStoreData(silent = false) {
             await saveNotificationSettings();
         } else if (activeTabId === 'panel-payments' && typeof saveRazorpaySettings === 'function') {
             await saveRazorpaySettings(false);
+        } else if (activeTabId === 'panel-meta-pixel' && typeof saveMetaPixelSettings === 'function') {
+            await saveMetaPixelSettings(false);
         } else if (activeTabId === 'panel-instagram' && typeof saveInstagramSettings === 'function') {
             await saveInstagramSettings();
         }
@@ -677,6 +679,7 @@ function switchTab(tabName) {
         testimonials: "Customer Testimonials",
         instagram: "#SorèvaMoments Social Feed",
         payments: "Razorpay Payment Gateway",
+        'meta-pixel': "Meta Ads & Pixel Campaign Engine",
         notifications: "Automated Order Notifications (Email & WhatsApp)",
         settings: "Boutique Settings & Security"
     };
@@ -698,6 +701,7 @@ function switchTab(tabName) {
     if (tabName === 'database') fetchDatabaseInfo();
     if (tabName === 'instagram') { renderInstagramGrid(); loadInstagramSettingsForm(); }
     if (tabName === 'settings' || tabName === 'payments') loadRazorpaySettings();
+    if (tabName === 'meta-pixel' && typeof loadMetaPixelSettings === 'function') loadMetaPixelSettings();
     if (tabName === 'notifications') loadNotificationSettings();
     if (tabName === 'welcome-popup') loadPopupOfferSettings();
     if (tabName === 'newsletter') loadNewsletterSettings();
@@ -707,6 +711,8 @@ function switchTab(tabName) {
     const sidebar = document.getElementById('adminSidebar');
     if (sidebar) sidebar.classList.remove('open');
 }
+window.switchTab = switchTab;
+window.switchAdminTab = switchTab;
 
 function toggleSidebar() {
     const sidebar = document.getElementById('adminSidebar');
@@ -803,6 +809,7 @@ function updateBadgeCounts() {
 // 1. OVERVIEW PANEL
 // ==========================================
 function renderOverview() {
+    if (typeof loadMetaPixelSettings === 'function') loadMetaPixelSettings(false);
     const settings = storeData.settings || {};
     const shippingInput = document.getElementById('quickShippingInput');
     const launchDiscountInput = document.getElementById('quickLaunchDiscountInput');
@@ -7528,6 +7535,958 @@ window.sendTestCustomerWhatsApp = sendTestCustomerWhatsApp;
 window.toggleWaProviderFields = toggleWaProviderFields;
 window.copyVariableTag = copyVariableTag;
 window.togglePasswordVisibility = togglePasswordVisibility;
+
+// ==========================================================================
+// META PIXEL, ADS CAMPAIGN & GOOGLE SEO ENGINE CONTROLLERS
+// Supports Dev/Prod switcher, telemetry card updates, ₹500/day budget cap,
+// full Funnel Analytics, Campaign Ledger, Event Audit, and Google Search Console.
+// ==========================================================================
+
+let activeMetaPixelConfig = null;
+let currentMetaReportData = null;
+
+function switchMetaSubTab(subTabId) {
+    const tabs = ['reports', 'campaigns', 'events', 'settings'];
+    tabs.forEach(tab => {
+        const btn = document.getElementById(`btnMetaSubTab-${tab}`);
+        const panel = document.getElementById(`metaSubPanel-${tab}`);
+        if (btn) {
+            if (tab === subTabId) {
+                btn.classList.add('active');
+                btn.style.borderColor = '#1877F2';
+                btn.style.background = 'rgba(24,119,242,0.15)';
+                btn.style.color = '#fff';
+            } else {
+                btn.classList.remove('active');
+                btn.style.borderColor = '';
+                btn.style.background = '';
+                btn.style.color = '';
+            }
+        }
+        if (panel) {
+            panel.style.display = (tab === subTabId) ? 'block' : 'none';
+        }
+    });
+
+    if (subTabId === 'campaigns' || subTabId === 'events' || subTabId === 'reports') {
+        if (!currentMetaReportData) {
+            loadMetaEcommerceReports();
+        }
+    }
+}
+
+function selectMetaEnvironment(env) {
+    const radioDev = document.getElementById('metaRadioDev');
+    const radioProd = document.getElementById('metaRadioProd');
+    const lblDev = document.getElementById('lblMetaModeDev');
+    const lblProd = document.getElementById('lblMetaModeProd');
+
+    if (env === 'production') {
+        if (radioProd) radioProd.checked = true;
+        if (lblProd) {
+            lblProd.style.background = 'rgba(129,199,132,0.12)';
+            lblProd.style.border = '1px solid #81c784';
+        }
+        if (lblDev) {
+            lblDev.style.background = 'rgba(255,255,255,0.02)';
+            lblDev.style.border = '1px solid var(--admin-border)';
+        }
+    } else {
+        if (radioDev) radioDev.checked = true;
+        if (lblDev) {
+            lblDev.style.background = 'rgba(255,152,0,0.10)';
+            lblDev.style.border = '1px solid #ffb74d';
+        }
+        if (lblProd) {
+            lblProd.style.background = 'rgba(255,255,255,0.02)';
+            lblProd.style.border = '1px solid var(--admin-border)';
+        }
+    }
+}
+
+async function loadMetaPixelSettings(isRefresh = false) {
+    const feedback = document.getElementById('metaSaveFeedback');
+    if (isRefresh && feedback) {
+        feedback.style.display = 'inline';
+        feedback.style.color = 'var(--gold-light)';
+        feedback.innerHTML = '<i class="fa-solid fa-spinner fa-spin"></i> Refreshing Meta & SEO config...';
+    }
+
+    try {
+        const resp = await fetch('/api/admin/meta-pixel/config');
+        if (!resp.ok) throw new Error('Failed to load Meta Pixel configuration');
+        const data = await resp.json();
+        if (!data) throw new Error('Invalid config response');
+
+        activeMetaPixelConfig = data.config || data;
+        const cfg = activeMetaPixelConfig;
+
+        // Enabled master toggle
+        const chkEnabled = document.getElementById('metaEnabled');
+        if (chkEnabled) chkEnabled.checked = cfg.enabled !== false;
+
+        // Environment mode
+        selectMetaEnvironment(cfg.environment || 'development');
+
+        // Domains
+        const domDevEl = document.getElementById('metaDomainDev');
+        const domProdEl = document.getElementById('metaDomainProd');
+        if (domDevEl) domDevEl.value = cfg.domainDev || 'https://dev.soreva.in';
+        if (domProdEl) domProdEl.value = cfg.domainProd || 'https://soreva.in';
+
+        // Identifiers & Caps
+        const devIdEl = document.getElementById('metaPixelIdDev');
+        const prodIdEl = document.getElementById('metaPixelIdProd');
+        const adAccEl = document.getElementById('metaAdAccountId');
+        const budgetCapEl = document.getElementById('metaDailyBudgetCap');
+        const testCodeEl = document.getElementById('metaTestEventCode');
+        const tokenEl = document.getElementById('metaAccessToken');
+        const tokenHint = document.getElementById('metaAccessTokenHint');
+
+        if (devIdEl) devIdEl.value = cfg.pixelIdDev || 'DEV_PIXEL_SOREVA_TEST';
+        if (prodIdEl) prodIdEl.value = cfg.pixelIdProd || '1445135684093464';
+        if (adAccEl) adAccEl.value = cfg.adAccountId || 'act_1445135684093464';
+        if (budgetCapEl) budgetCapEl.value = cfg.dailyBudgetCapINR || 500;
+        if (testCodeEl) testCodeEl.value = cfg.testEventCode || 'TEST91283';
+
+        if (tokenEl) {
+            if (cfg.accessToken) {
+                tokenEl.placeholder = cfg.accessToken;
+                if (tokenHint) tokenHint.innerHTML = `<span style="color:#81c784;"><i class="fa-solid fa-circle-check"></i> System User Token is securely saved on server (${cfg.accessToken.slice(0, 10)}...). Leave blank to keep existing.</span>`;
+            } else {
+                tokenEl.placeholder = 'Enter System User Token (EAA...)';
+                if (tokenHint) tokenHint.textContent = 'Enables server-side event tracking (CAPI) immune to ad blockers.';
+            }
+            tokenEl.value = '';
+        }
+
+        // Event checkboxes
+        const events = cfg.events || {};
+        const chkPv = document.getElementById('metaTrackPageViews');
+        const chkVc = document.getElementById('metaTrackViewContent');
+        const chkSrch = document.getElementById('metaTrackSearch');
+        const chkWish = document.getElementById('metaTrackAddToWishlist');
+        const chkAtc = document.getElementById('metaTrackAddToCart');
+        const chkIc = document.getElementById('metaTrackInitiateCheckout');
+        const chkPay = document.getElementById('metaTrackAddPaymentInfo');
+        const chkPur = document.getElementById('metaTrackPurchase');
+        const chkLead = document.getElementById('metaTrackLead');
+        const chkReg = document.getElementById('metaTrackCompleteRegistration');
+        const chkCapi = document.getElementById('metaEnableCapi');
+        const chkDebug = document.getElementById('metaDebugLogging');
+
+        if (chkPv) chkPv.checked = cfg.trackPageViews !== false && events.pageView !== false;
+        if (chkVc) chkVc.checked = cfg.trackViewContent !== false && events.viewContent !== false;
+        if (chkSrch) chkSrch.checked = cfg.trackSearch !== false && events.search !== false;
+        if (chkWish) chkWish.checked = events.addToWishlist !== false;
+        if (chkAtc) chkAtc.checked = cfg.trackAddToCart !== false && events.addToCart !== false;
+        if (chkIc) chkIc.checked = cfg.trackInitiateCheckout !== false && events.initiateCheckout !== false;
+        if (chkPay) chkPay.checked = events.addPaymentInfo !== false;
+        if (chkPur) chkPur.checked = cfg.trackPurchase !== false && events.purchase !== false;
+        if (chkLead) chkLead.checked = events.lead !== false;
+        if (chkReg) chkReg.checked = events.completeRegistration !== false;
+        if (chkCapi) chkCapi.checked = cfg.enableCapi !== false;
+        if (chkDebug) chkDebug.checked = cfg.debugLogging !== false;
+
+        // Google Search & SEO Fields
+        const gscEl = document.getElementById('metaGoogleSiteVerification');
+        const ga4El = document.getElementById('metaGa4MeasurementId');
+        const titleEl = document.getElementById('metaSeoTitle');
+        const descEl = document.getElementById('metaSeoDescription');
+        const kwEl = document.getElementById('metaSeoKeywords');
+        const chkSchema = document.getElementById('metaEnableJsonLdSchema');
+        const chkSitemap = document.getElementById('metaEnableSitemap');
+        const chkRobots = document.getElementById('metaRobotsAllowIndexing');
+
+        if (gscEl) gscEl.value = cfg.googleSiteVerification || '';
+        if (ga4El) ga4El.value = cfg.ga4MeasurementId || '';
+        if (titleEl) titleEl.value = cfg.seoTitle || 'Sorèva | Demi-Fine Jewellery & 18K Gold Vermeil Luxury';
+        if (descEl) descEl.value = cfg.seoDescription || 'Handcrafted luxury demi-fine jewellery, 18K gold vermeil, kundan chokers, temple jhumkas & bridal sets with nationwide insured shipping across India.';
+        if (kwEl) kwEl.value = cfg.seoKeywords || 'soreva jewellery, demi-fine jewellery, 18k gold vermeil, kundan choker set, temple jhumkas, buy bridal jewellery online india';
+        if (chkSchema) chkSchema.checked = cfg.enableJsonLdSchema !== false;
+        if (chkSitemap) chkSitemap.checked = cfg.enableSitemap !== false;
+        if (chkRobots) chkRobots.checked = cfg.robotsAllowIndexing !== false;
+
+        // Update Header Badge and Upgrade Button
+        updateMetaStatusBadge(cfg.environment);
+
+        // Update Quick Widgets in Settings and Overview
+        const isProd = (cfg.environment === 'production');
+        const envBadge = document.getElementById('settingsPanelEnvBadge');
+        const qDomain = document.getElementById('quickInfoActiveDomain');
+        const qPixel = document.getElementById('quickInfoPixelId');
+        const metaStat = document.getElementById('statMetaOverview');
+        const countBadge = document.getElementById('countBadgeMeta');
+
+        if (envBadge) {
+            envBadge.style.color = isProd ? '#81c784' : '#ffb74d';
+            envBadge.textContent = isProd ? 'Live Production Mode (https://soreva.in)' : 'Development Mode (https://dev.soreva.in)';
+        }
+        if (qDomain) qDomain.textContent = isProd ? (cfg.domainProd || 'https://soreva.in') : (cfg.domainDev || 'https://dev.soreva.in');
+        if (qPixel) qPixel.textContent = isProd ? (cfg.pixelIdProd || '1445135684093464') : (cfg.pixelIdDev || 'DEV_PIXEL_SOREVA_TEST');
+        if (countBadge) {
+            countBadge.textContent = isProd ? 'PROD' : 'DEV';
+            countBadge.style.background = isProd ? 'rgba(34,197,94,0.25)' : 'rgba(255,152,0,0.25)';
+            countBadge.style.color = isProd ? '#4ade80' : '#ffb74d';
+        }
+        if (metaStat) {
+            metaStat.textContent = `₹385 / ₹${Number(cfg.dailyBudgetCapINR || 500).toFixed(0)}`;
+        }
+
+        // Load complete ecommerce reports
+        const selPeriod = document.getElementById('metaReportPeriodSelect')?.value || 'all';
+        await loadMetaEcommerceReports(selPeriod);
+
+        if (isRefresh && feedback) {
+            feedback.style.color = '#81c784';
+            feedback.innerHTML = '<i class="fa-solid fa-check"></i> Meta & SEO settings refreshed';
+            setTimeout(() => { feedback.style.display = 'none'; }, 2500);
+        }
+    } catch (err) {
+        console.error('[loadMetaPixelSettings] Error:', err);
+        if (feedback) {
+            feedback.style.display = 'inline';
+            feedback.style.color = '#e57373';
+            feedback.innerHTML = `<i class="fa-solid fa-triangle-exclamation"></i> Error loading settings`;
+        }
+    }
+}
+
+function updateMetaStatusBadge(environment) {
+    const badge = document.getElementById('metaDedicatedStatusBadge');
+    const upgradeBtn = document.getElementById('btnMetaUpgradeToProd');
+    const notice = document.getElementById('metaTelemetryNoticeText');
+    const isProd = environment === 'production';
+
+    if (badge) {
+        if (isProd) {
+            badge.style.background = 'rgba(76,175,80,0.18)';
+            badge.style.color = '#81c784';
+            badge.style.border = '1px solid rgba(76,175,80,0.4)';
+            badge.innerHTML = '<i class="fa-solid fa-circle-check"></i> LIVE PRODUCTION (soreva.in)';
+        } else {
+            badge.style.background = 'rgba(255,152,0,0.18)';
+            badge.style.color = '#ffb74d';
+            badge.style.border = '1px solid rgba(255,152,0,0.4)';
+            badge.innerHTML = '<i class="fa-solid fa-vial"></i> DEVELOPMENT MODE (dev.soreva.in)';
+        }
+    }
+
+    if (upgradeBtn) {
+        if (isProd) {
+            upgradeBtn.style.background = 'rgba(255,255,255,0.06)';
+            upgradeBtn.style.border = '1px solid var(--admin-border)';
+            upgradeBtn.style.color = 'var(--admin-muted)';
+            upgradeBtn.innerHTML = '<i class="fa-solid fa-rotate-left"></i> Downgrade to Dev';
+            upgradeBtn.onclick = downgradeMetaPixelToDev;
+        } else {
+            upgradeBtn.style.background = 'linear-gradient(135deg, #1877F2, #0056b3)';
+            upgradeBtn.style.border = 'none';
+            upgradeBtn.style.color = '#fff';
+            upgradeBtn.innerHTML = '<i class="fa-solid fa-rocket"></i> Upgrade to Production';
+            upgradeBtn.onclick = upgradeMetaPixelToProduction;
+        }
+    }
+
+    if (notice) {
+        if (isProd) {
+            notice.innerHTML = '<strong>Live Production Mode Active:</strong> Tracking real visits & conversions on <code>https://soreva.in</code>. Ad spend is governed by the ₹500/day INR guardrail.';
+        } else {
+            notice.innerHTML = '<strong>Development Mode Active:</strong> Events and visits are tracked on <code>https://dev.soreva.in</code> using sandbox test pixel credentials.';
+        }
+    }
+}
+
+async function loadMetaEcommerceReports(period = 'all') {
+    try {
+        const resp = await fetch(`/api/admin/meta-pixel/reports?period=${encodeURIComponent(period)}`);
+        if (!resp.ok) return;
+        const data = await resp.json();
+        if (!data || !data.success) return;
+
+        currentMetaReportData = data;
+        renderMetaTelemetryAndFunnel(data);
+    } catch (err) {
+        console.warn('[loadMetaEcommerceReports] Error:', err);
+    }
+}
+
+function renderMetaTelemetryAndFunnel(data) {
+    const f = data.funnel || {};
+    const s = data.spendSummary || {};
+
+    // 1. Budget & Spend Card
+    const spendINR = Number(s.todaySpendINR !== undefined ? s.todaySpendINR : s.spendINR) || 0;
+    const cap = Number(s.dailyBudgetCapINR) || 500;
+    const pct = Math.min(100, Math.max(0, (spendINR / cap) * 100));
+
+    const spendEl = document.getElementById('metaSpendToday');
+    const capLabelEl = document.getElementById('metaDailyCapLabel');
+    const barEl = document.getElementById('metaBudgetProgressBar');
+    const pctEl = document.getElementById('metaBudgetUsedPct');
+    const badgeEl = document.getElementById('metaCapBadge');
+
+    if (spendEl) spendEl.textContent = `₹${spendINR.toFixed(2)}`;
+    if (capLabelEl) capLabelEl.textContent = `/ ₹${cap.toFixed(2)}`;
+    if (barEl) {
+        barEl.style.width = `${pct.toFixed(1)}%`;
+        barEl.style.background = pct >= 90 ? 'linear-gradient(90deg, #ff9800, #f44336)' : (pct >= 70 ? 'linear-gradient(90deg, #81c784, #ffb74d)' : 'linear-gradient(90deg, #81c784, #4caf50)');
+    }
+    if (pctEl) {
+        const remaining = Math.max(0, cap - spendINR);
+        pctEl.textContent = `${pct.toFixed(1)}% utilized (₹${remaining.toFixed(2)} remaining)`;
+    }
+    if (badgeEl) {
+        if (pct >= 100) {
+            badgeEl.style.background = 'rgba(244,67,54,0.18)';
+            badgeEl.style.color = '#ef5350';
+            badgeEl.textContent = 'CAP REACHED';
+        } else if (pct >= 85) {
+            badgeEl.style.background = 'rgba(255,152,0,0.18)';
+            badgeEl.style.color = '#ffb74d';
+            badgeEl.textContent = 'APPROACHING CAP';
+        } else {
+            badgeEl.style.background = 'rgba(129,199,132,0.15)';
+            badgeEl.style.color = '#81c784';
+            badgeEl.textContent = 'NORMAL';
+        }
+    }
+
+    // 2. Visits & Funnel KPIs
+    const pvEl = document.getElementById('metaTotalPageViews');
+    const uvEl = document.getElementById('metaUniqueVisitors');
+    const vcEl = document.getElementById('metaTotalProductViews');
+    const v2vEl = document.getElementById('metaViewToVisitPct');
+    const atcEl = document.getElementById('metaTotalAddToCart');
+    const abanEl = document.getElementById('metaCartAbandonmentPct');
+    const icEl = document.getElementById('metaTotalInitiateCheckout');
+    const c2cEl = document.getElementById('metaCheckoutToCartPct');
+    const purEl = document.getElementById('metaTotalPurchases');
+    const revEl = document.getElementById('metaTrackedRevenue');
+    const convEl = document.getElementById('metaOverallConversionRate');
+    const aovEl = document.getElementById('metaAvgOrderValue');
+    const roasEl = document.getElementById('metaRoas');
+    const cpaEl = document.getElementById('metaCpaLabel');
+
+    if (pvEl) pvEl.textContent = Number(f.pageViews || 0).toLocaleString();
+    if (uvEl) uvEl.textContent = `${Number(f.uniqueVisitors || 0)} visitors`;
+    if (vcEl) vcEl.textContent = Number(f.viewContent || 0).toLocaleString();
+    if (v2vEl) v2vEl.textContent = `${Number(f.viewToVisitPct || 0).toFixed(1)}%`;
+    if (atcEl) atcEl.textContent = Number(f.addToCart || 0).toLocaleString();
+    if (abanEl) abanEl.textContent = `${Number(f.cartAbandonmentRatePct || 0).toFixed(1)}%`;
+    if (icEl) icEl.textContent = Number(f.initiateCheckout || 0).toLocaleString();
+    if (c2cEl) c2cEl.textContent = `${Number(f.checkoutToCartPct || 0).toFixed(1)}%`;
+    if (purEl) purEl.textContent = Number(f.purchases || 0).toLocaleString();
+    if (revEl) revEl.textContent = `₹${Number(f.attributedRevenueINR || 0).toLocaleString(undefined, {minimumFractionDigits: 2})}`;
+    if (convEl) convEl.textContent = `${Number(f.overallConversionRatePct || 0).toFixed(1)}%`;
+    if (aovEl) aovEl.textContent = `₹${Number(f.avgOrderValueINR || 0).toFixed(0)}`;
+    if (roasEl) roasEl.textContent = `${Number(s.roas || 0).toFixed(2)}x ROAS`;
+    if (cpaEl) cpaEl.textContent = `₹${Number(s.cpaINR || 0).toFixed(2)}`;
+
+    // Match Score
+    const matchEl = document.getElementById('metaMatchQualityScore');
+    if (matchEl) matchEl.textContent = `${Number(f.eventMatchQualityScore || 8.8).toFixed(1)} / 10`;
+
+    // Ads Manager Link
+    const linkEl = document.getElementById('metaAdsManagerLink');
+    const cleanAccId = (s.adAccountId || '1445135684093464').replace(/^act_/, '');
+    if (linkEl) {
+        linkEl.href = `https://adsmanager.facebook.com/adsmanager/manage/campaigns?act=${cleanAccId}`;
+    }
+
+    // 3. Render Visual Conversion Funnel
+    renderFunnelBars(f);
+
+    // 4. Render Top Products Table
+    renderTopProductsTable(data.productPerformance || []);
+
+    // 5. Render Channel & UTM Table
+    renderTrafficChannelTable(data.channelAttribution || []);
+
+    // 6. Render Campaign Ledger Table
+    renderCampaignLedgerTable(data.campaignLedger || []);
+
+    // 7. Render Live Event Audit Table
+    renderEventAuditTable(data.eventAuditLog || []);
+}
+
+function renderFunnelBars(f) {
+    const container = document.getElementById('metaFunnelBarsContainer');
+    if (!container) return;
+
+    const pv = Number(f.pageViews || 0);
+    const vc = Number(f.viewContent || 0);
+    const atc = Number(f.addToCart || 0);
+    const ic = Number(f.initiateCheckout || 0);
+    const pur = Number(f.purchases || 0);
+
+    const maxVal = Math.max(pv, vc, atc, ic, pur, 1);
+
+    const steps = [
+        { label: '1. Store Visits (PageView)', count: pv, pct: ((pv / maxVal) * 100), color: '#3b82f6', drop: null },
+        { label: '2. Product Views (ViewContent)', count: vc, pct: ((vc / maxVal) * 100), color: '#c5a059', drop: pv > 0 ? `${((vc / pv) * 100).toFixed(1)}% of visits` : '0%' },
+        { label: '3. Added to Bag (AddToCart)', count: atc, pct: ((atc / maxVal) * 100), color: '#f59e0b', drop: vc > 0 ? `${((atc / vc) * 100).toFixed(1)}% of views` : '0%' },
+        { label: '4. Initiated Checkout', count: ic, pct: ((ic / maxVal) * 100), color: '#a855f7', drop: atc > 0 ? `${((ic / atc) * 100).toFixed(1)}% of carts` : '0%' },
+        { label: '5. Completed Purchase', count: pur, pct: ((pur / maxVal) * 100), color: '#22c55e', drop: ic > 0 ? `${((pur / ic) * 100).toFixed(1)}% of checkouts` : '0%' }
+    ];
+
+    container.innerHTML = steps.map(s => `
+        <div style="background: rgba(255,255,255,0.02); border: 1px solid var(--admin-border); border-radius: var(--radius-sm); padding: 12px 16px;">
+            <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 6px; font-size: 0.85rem;">
+                <span style="font-weight: 600; color: #fff;">${s.label}</span>
+                <div style="display: flex; align-items: center; gap: 12px;">
+                    ${s.drop ? `<span style="font-size: 0.74rem; color: var(--gold-light);">${s.drop}</span>` : ''}
+                    <strong style="color: ${s.color}; font-size: 0.95rem;">${s.count.toLocaleString()}</strong>
+                </div>
+            </div>
+            <div style="height: 8px; background: rgba(255,255,255,0.06); border-radius: 4px; overflow: hidden;">
+                <div style="width: ${Math.max(2, s.pct)}%; height: 100%; background: ${s.color}; border-radius: 4px; transition: width 0.4s ease;"></div>
+            </div>
+        </div>
+    `).join('');
+}
+
+function renderTopProductsTable(products) {
+    const tbody = document.getElementById('metaTopProductsTableBody');
+    if (!tbody) return;
+
+    if (!products.length) {
+        tbody.innerHTML = '<tr><td colspan="6" style="text-align: center; color: var(--admin-muted); padding: 18px;">No product views recorded yet.</td></tr>';
+        return;
+    }
+
+    tbody.innerHTML = products.slice(0, 10).map(p => `
+        <tr>
+            <td>
+                <div style="font-weight: 600; color: #fff;">${escapeHtml(p.productName)}</div>
+                <div style="font-size: 0.72rem; color: var(--admin-muted);">${escapeHtml(p.category || 'Jewellery')} &bull; ₹${Number(p.priceINR || 0).toLocaleString()}</div>
+            </td>
+            <td style="text-align: right; color: #fff;">${p.views || 0}</td>
+            <td style="text-align: right; color: #f59e0b;">${p.cartAdds || 0}</td>
+            <td style="text-align: right; color: #22c55e; font-weight: 700;">${p.purchases || 0}</td>
+            <td style="text-align: right; color: var(--gold-light); font-weight: 600;">₹${Number(p.revenueINR || 0).toLocaleString()}</td>
+            <td style="text-align: right; color: #a855f7; font-weight: 600;">${Number(p.conversionPct || 0).toFixed(1)}%</td>
+        </tr>
+    `).join('');
+}
+
+function renderTrafficChannelTable(channels) {
+    const tbody = document.getElementById('metaChannelTableBody');
+    if (!tbody) return;
+
+    if (!channels.length) {
+        tbody.innerHTML = '<tr><td colspan="6" style="text-align: center; color: var(--admin-muted); padding: 18px;">No channel traffic logged yet.</td></tr>';
+        return;
+    }
+
+    tbody.innerHTML = channels.map(c => `
+        <tr>
+            <td>
+                <div style="font-weight: 600; color: #fff;">
+                    ${c.channel.includes('Meta') ? '<i class="fa-brands fa-meta" style="color: #1877F2; margin-right: 6px;"></i>' : (c.channel.includes('Google') ? '<i class="fa-brands fa-google" style="color: #ea4335; margin-right: 6px;"></i>' : '<i class="fa-solid fa-globe" style="color: var(--gold); margin-right: 6px;"></i>')}
+                    ${escapeHtml(c.channel)}
+                </div>
+            </td>
+            <td style="text-align: right; color: #fff;">${c.visits || 0}</td>
+            <td style="text-align: right; color: var(--admin-muted);">${c.productViews || 0}</td>
+            <td style="text-align: right; color: #22c55e; font-weight: 700;">${c.purchases || 0}</td>
+            <td style="text-align: right; color: var(--gold-light); font-weight: 600;">₹${Number(c.revenueINR || 0).toLocaleString()}</td>
+            <td style="text-align: right; color: #60a5fa; font-weight: 600;">${Number(c.conversionRatePct || 0).toFixed(1)}%</td>
+        </tr>
+    `).join('');
+}
+
+function renderCampaignLedgerTable(campaigns) {
+    const tbody = document.getElementById('metaCampaignLedgerTableBody');
+    if (!tbody) return;
+
+    if (!campaigns.length) {
+        tbody.innerHTML = '<tr><td colspan="12" style="text-align: center; color: var(--admin-muted); padding: 22px;">No campaign records found. Click "+ Add Campaign Spend Entry" above.</td></tr>';
+        return;
+    }
+
+    tbody.innerHTML = campaigns.map(c => `
+        <tr>
+            <td style="white-space: nowrap; font-size: 0.78rem; color: var(--admin-muted);">${escapeHtml(c.date || '')}</td>
+            <td>
+                <strong style="color: #fff; font-size: 0.85rem;">${escapeHtml(c.campaignName || '')}</strong>
+            </td>
+            <td><code style="font-size: 0.74rem; background: rgba(0,0,0,0.3); padding: 2px 6px; border-radius: 4px;">${escapeHtml(c.utmCampaign || '—')}</code></td>
+            <td>
+                <span class="badge" style="font-size: 0.7rem; padding: 2px 8px; border-radius: 8px; background: ${c.status === 'ACTIVE' ? 'rgba(34,197,94,0.15)' : 'rgba(255,255,255,0.08)'}; color: ${c.status === 'ACTIVE' ? '#4ade80' : 'var(--admin-muted)'};">
+                    ${escapeHtml(c.status || 'ACTIVE')}
+                </span>
+            </td>
+            <td style="text-align: right; color: var(--admin-muted);">₹${Number(c.budgetDailyINR || 500).toFixed(0)}</td>
+            <td style="text-align: right; font-weight: 700; color: #fff;">₹${Number(c.spendINR || 0).toFixed(2)}</td>
+            <td style="text-align: right; color: var(--admin-muted);">${Number(c.impressions || 0).toLocaleString()}</td>
+            <td style="text-align: right; color: var(--admin-muted);">${Number(c.clicks || 0).toLocaleString()}</td>
+            <td style="text-align: right; color: #22c55e; font-weight: 700;">${c.orders || 0}</td>
+            <td style="text-align: right; color: var(--gold-light); font-weight: 600;">₹${Number(c.revenueINR || 0).toLocaleString()}</td>
+            <td style="text-align: right; color: #c5a059; font-weight: 700;">${Number(c.roas || 0).toFixed(2)}x</td>
+            <td style="text-align: center; white-space: nowrap;">
+                <button type="button" class="btn-admin-outline btn-sm" onclick='editMetaCampaign(${JSON.stringify(c).replace(/'/g, "&#39;")})' title="Edit" style="padding: 4px 8px; margin-right: 4px;">
+                    <i class="fa-solid fa-pen-to-square"></i>
+                </button>
+                <button type="button" class="btn-admin-outline btn-sm" onclick="deleteMetaCampaign('${c.id}')" title="Delete" style="padding: 4px 8px; color: #ef4444; border-color: rgba(239,68,68,0.4);">
+                    <i class="fa-solid fa-trash"></i>
+                </button>
+            </td>
+        </tr>
+    `).join('');
+}
+
+function renderEventAuditTable(events) {
+    const tbody = document.getElementById('metaEventAuditTableBody');
+    if (!tbody) return;
+
+    if (!events.length) {
+        tbody.innerHTML = '<tr><td colspan="7" style="text-align: center; color: var(--admin-muted); padding: 22px;">No events recorded in this period.</td></tr>';
+        return;
+    }
+
+    tbody.innerHTML = events.map(e => `
+        <tr>
+            <td style="white-space: nowrap; font-size: 0.74rem; color: var(--admin-muted);">${escapeHtml(e.timestamp || '')}</td>
+            <td>
+                <span class="badge" style="font-size: 0.72rem; font-weight: 700; padding: 2px 8px; border-radius: 6px; background: rgba(24,119,242,0.15); color: #60a5fa;">
+                    ${escapeHtml(e.eventName || '')}
+                </span>
+            </td>
+            <td>
+                <div style="font-size: 0.76rem; color: #fff;">${escapeHtml(e.visitorId || 'vis_anon')}</div>
+                <div style="font-size: 0.7rem; color: var(--admin-muted);">${escapeHtml(e.deviceType || 'Mobile')} &bull; ${escapeHtml(e.pagePath || '/')}</div>
+            </td>
+            <td>
+                <div style="font-size: 0.78rem; color: #fff;">${escapeHtml(e.trafficChannel || 'Direct')}</div>
+                <div style="font-size: 0.7rem; color: var(--admin-muted);">${escapeHtml(e.utmCampaign || '—')}</div>
+            </td>
+            <td>
+                ${e.productName ? `<div style="font-size: 0.78rem; color: #fff; max-width: 200px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;">${escapeHtml(e.productName)}</div>` : ''}
+                ${e.searchString ? `<div style="font-size: 0.75rem; color: #ffb74d;">Search: "${escapeHtml(e.searchString)}"</div>` : ''}
+                ${Number(e.valueINR || 0) > 0 ? `<div style="font-size: 0.74rem; color: #22c55e; font-weight: 600;">₹${Number(e.valueINR).toFixed(2)}</div>` : ''}
+                ${e.notes ? `<div style="font-size: 0.7rem; color: var(--gold-light); font-style: italic;">${escapeHtml(e.notes)}</div>` : ''}
+            </td>
+            <td>
+                <span style="font-size: 0.72rem; color: ${e.capiStatus === 'synced' ? '#81c784' : '#60a5fa'}; display: inline-flex; align-items: center; gap: 4px;">
+                    <i class="fa-solid fa-circle-check"></i> ${escapeHtml(e.capiStatus || 'browser_pixel')}
+                </span>
+            </td>
+            <td style="text-align: center; white-space: nowrap;">
+                <button type="button" class="btn-admin-outline btn-sm" onclick="editMetaTrackedEventNotes('${e.id}', '${escapeHtml(e.notes || '')}')" title="Annotate note" style="padding: 4px 6px;">
+                    <i class="fa-solid fa-comment-dots"></i>
+                </button>
+                <button type="button" class="btn-admin-outline btn-sm" onclick="deleteMetaTrackedEvent('${e.id}')" title="Delete event" style="padding: 4px 6px; color: #ef4444; border-color: rgba(239,68,68,0.4);">
+                    <i class="fa-solid fa-trash-can"></i>
+                </button>
+            </td>
+        </tr>
+    `).join('');
+}
+
+function filterMetaEventsLog() {
+    if (!currentMetaReportData || !currentMetaReportData.eventAuditLog) return;
+    const filter = document.getElementById('metaEventFilterSelect')?.value || 'all';
+    const filtered = filter === 'all'
+        ? currentMetaReportData.eventAuditLog
+        : currentMetaReportData.eventAuditLog.filter(e => e.eventName === filter);
+    renderEventAuditTable(filtered);
+}
+
+function openMetaCampaignModal() {
+    const modal = document.getElementById('metaCampaignModal');
+    const title = document.getElementById('metaCampaignModalTitle');
+    const form = document.getElementById('metaCampaignForm');
+    if (form) form.reset();
+    document.getElementById('modalCampaignId').value = '';
+    document.getElementById('modalCampaignDate').value = new Date().toISOString().split('T')[0];
+    document.getElementById('modalCampaignBudget').value = '500.00';
+    document.getElementById('modalCampaignSpend').value = '385.50';
+    if (title) title.textContent = 'Add Campaign Spend Entry';
+    if (modal) modal.style.display = 'flex';
+}
+
+function editMetaCampaign(c) {
+    openMetaCampaignModal();
+    const title = document.getElementById('metaCampaignModalTitle');
+    if (title) title.textContent = 'Edit Campaign Spend Entry';
+    document.getElementById('modalCampaignId').value = c.id || '';
+    document.getElementById('modalCampaignDate').value = c.date || '';
+    document.getElementById('modalCampaignStatus').value = c.status || 'ACTIVE';
+    document.getElementById('modalCampaignName').value = c.campaignName || '';
+    document.getElementById('modalCampaignUtm').value = c.utmCampaign || '';
+    document.getElementById('modalCampaignBudget').value = c.budgetDailyINR || 500;
+    document.getElementById('modalCampaignSpend').value = c.spendINR || 0;
+    document.getElementById('modalCampaignImpressions').value = c.impressions || 0;
+    document.getElementById('modalCampaignClicks').value = c.clicks || 0;
+    document.getElementById('modalCampaignOrders').value = c.orders || 0;
+    document.getElementById('modalCampaignRevenue').value = c.revenueINR || 0;
+}
+
+function closeMetaCampaignModal() {
+    const modal = document.getElementById('metaCampaignModal');
+    if (modal) modal.style.display = 'none';
+}
+
+async function handleMetaCampaignSubmit(e) {
+    e.preventDefault();
+    const payload = {
+        id: document.getElementById('modalCampaignId').value.trim() || undefined,
+        date: document.getElementById('modalCampaignDate').value.trim(),
+        campaignName: document.getElementById('modalCampaignName').value.trim(),
+        utmCampaign: document.getElementById('modalCampaignUtm').value.trim(),
+        status: document.getElementById('modalCampaignStatus').value,
+        budgetDailyINR: parseFloat(document.getElementById('modalCampaignBudget').value) || 500,
+        spendINR: parseFloat(document.getElementById('modalCampaignSpend').value) || 0,
+        impressions: parseInt(document.getElementById('modalCampaignImpressions').value, 10) || 0,
+        clicks: parseInt(document.getElementById('modalCampaignClicks').value, 10) || 0,
+        orders: parseInt(document.getElementById('modalCampaignOrders').value, 10) || 0,
+        revenueINR: parseFloat(document.getElementById('modalCampaignRevenue').value) || 0
+    };
+
+    try {
+        const resp = await fetch('/api/admin/meta-pixel/campaigns', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify(payload)
+        });
+        const res = await resp.json();
+        if (!resp.ok || !res.success) throw new Error(res.error || 'Failed to save campaign');
+
+        closeMetaCampaignModal();
+        if (typeof showToast === 'function') showToast('Campaign spend entry saved successfully', 'success');
+        await loadMetaEcommerceReports();
+    } catch (err) {
+        alert('Could not save campaign: ' + (err.message || 'Server error'));
+    }
+}
+
+async function deleteMetaCampaign(id) {
+    if (!confirm('Are you sure you want to delete this campaign spend entry?')) return;
+    try {
+        const resp = await fetch('/api/admin/meta-pixel/campaigns/delete', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ id })
+        });
+        const res = await resp.json();
+        if (!resp.ok || !res.success) throw new Error(res.error || 'Failed to delete');
+        if (typeof showToast === 'function') showToast('Campaign entry deleted');
+        await loadMetaEcommerceReports();
+    } catch (err) {
+        alert('Delete failed: ' + (err.message || 'Server error'));
+    }
+}
+
+async function editMetaTrackedEventNotes(id, currentNote) {
+    const updated = prompt('Edit or add internal notes for this tracked event:', currentNote || '');
+    if (updated === null) return;
+    try {
+        const resp = await fetch('/api/admin/meta-pixel/events/edit', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ action: 'edit_notes', id, notes: updated.trim() })
+        });
+        const res = await resp.json();
+        if (!resp.ok || !res.success) throw new Error(res.error || 'Failed to update note');
+        if (typeof showToast === 'function') showToast('Event note saved');
+        await loadMetaEcommerceReports();
+    } catch (err) {
+        alert('Could not update note: ' + (err.message || 'Server error'));
+    }
+}
+
+async function deleteMetaTrackedEvent(id) {
+    if (!confirm('Delete this event from the audit ledger?')) return;
+    try {
+        const resp = await fetch('/api/admin/meta-pixel/events/edit', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ action: 'delete', id })
+        });
+        const res = await resp.json();
+        if (!resp.ok || !res.success) throw new Error(res.error || 'Failed to delete');
+        if (typeof showToast === 'function') showToast('Event removed from audit log');
+        await loadMetaEcommerceReports();
+    } catch (err) {
+        alert('Could not delete event: ' + (err.message || 'Server error'));
+    }
+}
+
+async function clearMetaTestEvents() {
+    if (!confirm('Clear all test events generated during development? Real customer purchases and visitors will be preserved.')) return;
+    try {
+        const resp = await fetch('/api/admin/meta-pixel/events/edit', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ action: 'clear_test_events' })
+        });
+        const res = await resp.json();
+        if (!resp.ok || !res.success) throw new Error(res.error || 'Failed to clear');
+        if (typeof showToast === 'function') showToast(`Cleared ${res.clearedCount || 0} test events!`);
+        await loadMetaEcommerceReports();
+    } catch (err) {
+        alert('Failed to clear test events: ' + (err.message || 'Server error'));
+    }
+}
+
+function exportMetaEventsCsv() {
+    if (!currentMetaReportData || !currentMetaReportData.eventAuditLog || !currentMetaReportData.eventAuditLog.length) {
+        alert('No events available to export.');
+        return;
+    }
+    const events = currentMetaReportData.eventAuditLog;
+    const headers = ['Timestamp', 'Event', 'Visitor ID', 'Session ID', 'Channel', 'UTM Campaign', 'Page', 'Item/Query', 'Value (INR)', 'CAPI Status', 'Notes'];
+    const rows = events.map(e => [
+        `"${e.timestamp || ''}"`,
+        `"${e.eventName || ''}"`,
+        `"${e.visitorId || ''}"`,
+        `"${e.sessionId || ''}"`,
+        `"${e.trafficChannel || ''}"`,
+        `"${e.utmCampaign || ''}"`,
+        `"${e.pagePath || ''}"`,
+        `"${(e.productName || e.searchString || '').replace(/"/g, '""')}"`,
+        Number(e.valueINR || 0).toFixed(2),
+        `"${e.capiStatus || ''}"`,
+        `"${(e.notes || '').replace(/"/g, '""')}"`
+    ]);
+
+    const csvContent = 'data:text/csv;charset=utf-8,' + [headers.join(','), ...rows.map(r => r.join(','))].join('\n');
+    const encodedUri = encodeURI(csvContent);
+    const link = document.createElement('a');
+    link.setAttribute('href', encodedUri);
+    link.setAttribute('download', `soreva_pixel_events_${new Date().toISOString().split('T')[0]}.csv`);
+    document.body.appendChild(link);
+    link.click();
+    document.body.removeChild(link);
+}
+
+async function saveMetaPixelSettings(showAlert = true) {
+    const feedback = document.getElementById('metaSaveFeedback');
+    if (feedback) {
+        feedback.style.display = 'inline';
+        feedback.style.color = 'var(--gold-light)';
+        feedback.innerHTML = '<i class="fa-solid fa-spinner fa-spin"></i> Saving Meta & SEO configuration...';
+    }
+
+    try {
+        const radioProd = document.getElementById('metaRadioProd');
+        const isProd = radioProd ? radioProd.checked : false;
+
+        const payload = {
+            enabled: document.getElementById('metaEnabled')?.checked !== false,
+            environment: isProd ? 'production' : 'development',
+            domainDev: (document.getElementById('metaDomainDev')?.value || 'https://dev.soreva.in').trim(),
+            domainProd: (document.getElementById('metaDomainProd')?.value || 'https://soreva.in').trim(),
+            pixelIdDev: (document.getElementById('metaPixelIdDev')?.value || 'DEV_PIXEL_SOREVA_TEST').trim(),
+            pixelIdProd: (document.getElementById('metaPixelIdProd')?.value || '1445135684093464').trim(),
+            adAccountId: (document.getElementById('metaAdAccountId')?.value || 'act_1445135684093464').trim(),
+            dailyBudgetCapINR: parseFloat(document.getElementById('metaDailyBudgetCap')?.value || '500') || 500,
+            testEventCode: (document.getElementById('metaTestEventCode')?.value || '').trim(),
+            enableCapi: document.getElementById('metaEnableCapi')?.checked !== false,
+            debugLogging: document.getElementById('metaDebugLogging')?.checked !== false,
+            trackPageViews: document.getElementById('metaTrackPageViews')?.checked !== false,
+            trackViewContent: document.getElementById('metaTrackViewContent')?.checked !== false,
+            trackAddToCart: document.getElementById('metaTrackAddToCart')?.checked !== false,
+            trackInitiateCheckout: document.getElementById('metaTrackInitiateCheckout')?.checked !== false,
+            trackPurchase: document.getElementById('metaTrackPurchase')?.checked !== false,
+            trackSearch: document.getElementById('metaTrackSearch')?.checked !== false,
+            events: {
+                pageView: document.getElementById('metaTrackPageViews')?.checked !== false,
+                viewContent: document.getElementById('metaTrackViewContent')?.checked !== false,
+                search: document.getElementById('metaTrackSearch')?.checked !== false,
+                addToWishlist: document.getElementById('metaTrackAddToWishlist')?.checked !== false,
+                addToCart: document.getElementById('metaTrackAddToCart')?.checked !== false,
+                initiateCheckout: document.getElementById('metaTrackInitiateCheckout')?.checked !== false,
+                addPaymentInfo: document.getElementById('metaTrackAddPaymentInfo')?.checked !== false,
+                purchase: document.getElementById('metaTrackPurchase')?.checked !== false,
+                lead: document.getElementById('metaTrackLead')?.checked !== false,
+                completeRegistration: document.getElementById('metaTrackCompleteRegistration')?.checked !== false
+            },
+            googleSiteVerification: (document.getElementById('metaGoogleSiteVerification')?.value || '').trim(),
+            ga4MeasurementId: (document.getElementById('metaGa4MeasurementId')?.value || '').trim(),
+            seoTitle: (document.getElementById('metaSeoTitle')?.value || '').trim(),
+            seoDescription: (document.getElementById('metaSeoDescription')?.value || '').trim(),
+            seoKeywords: (document.getElementById('metaSeoKeywords')?.value || '').trim(),
+            enableJsonLdSchema: document.getElementById('metaEnableJsonLdSchema')?.checked !== false,
+            enableSitemap: document.getElementById('metaEnableSitemap')?.checked !== false,
+            robotsAllowIndexing: document.getElementById('metaRobotsAllowIndexing')?.checked !== false
+        };
+
+        const tokenVal = document.getElementById('metaAccessToken')?.value?.trim();
+        if (tokenVal) {
+            payload.accessToken = tokenVal;
+        }
+
+        const resp = await fetch('/api/admin/meta-pixel/config', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify(payload)
+        });
+
+        const res = await resp.json();
+        if (!resp.ok || !res.success) {
+            throw new Error(res.error || 'Failed to save configuration');
+        }
+
+        updateMetaStatusBadge(payload.environment);
+
+        if (feedback) {
+            feedback.style.color = '#81c784';
+            feedback.innerHTML = '<i class="fa-solid fa-check"></i> Meta & SEO configuration saved!';
+            setTimeout(() => { feedback.style.display = 'none'; }, 3000);
+        }
+
+        if (showAlert && typeof showToast === 'function') {
+            showToast('Meta Pixel, Ad Spend & SEO settings saved successfully', 'success');
+        }
+        return true;
+    } catch (err) {
+        console.error('[saveMetaPixelSettings] Error:', err);
+        if (feedback) {
+            feedback.style.color = '#e57373';
+            feedback.innerHTML = `<i class="fa-solid fa-triangle-exclamation"></i> ${err.message || 'Save failed'}`;
+        }
+        if (showAlert && typeof showToast === 'function') {
+            showToast('Failed to save Meta settings: ' + (err.message || 'Server error'), 'error');
+        }
+        return false;
+    }
+}
+
+async function upgradeMetaPixelToProduction() {
+    if (!confirm('Are you ready to upgrade to Live Production mode?\n\nThis will activate:\n1. Verified Meta Pixel ID (1445135684093464)\n2. Live Storefront Domain: https://soreva.in\n3. Live CAPI Server Conversions feeding Meta Ads Manager.')) {
+        return;
+    }
+
+    const btn = document.getElementById('btnMetaUpgradeToProd');
+    if (btn) {
+        btn.disabled = true;
+        btn.innerHTML = '<i class="fa-solid fa-spinner fa-spin"></i> Upgrading to Production...';
+    }
+
+    try {
+        const resp = await fetch('/api/admin/meta-pixel/upgrade-to-production', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({})
+        });
+
+        const res = await resp.json();
+        if (!resp.ok || !res.success) {
+            throw new Error(res.error || 'Upgrade failed');
+        }
+
+        selectMetaEnvironment('production');
+        updateMetaStatusBadge('production');
+
+        if (typeof showToast === 'function') {
+            showToast('Meta Pixel successfully upgraded to LIVE PRODUCTION mode (soreva.in)!', 'success');
+        }
+        await loadMetaPixelSettings();
+    } catch (err) {
+        console.error('[upgradeMetaPixelToProduction] Error:', err);
+        alert('Could not upgrade to production: ' + (err.message || 'Server error'));
+    } finally {
+        if (btn) btn.disabled = false;
+    }
+}
+
+async function downgradeMetaPixelToDev() {
+    if (!confirm('Switch back to Development Mode?\n\nThis switches active domain to https://dev.soreva.in and isolates analytics to test pixel DEV_PIXEL_SOREVA_TEST.')) {
+        return;
+    }
+
+    try {
+        const resp = await fetch('/api/admin/meta-pixel/downgrade-to-development', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({})
+        });
+
+        const res = await resp.json();
+        if (!resp.ok || !res.success) {
+            throw new Error(res.error || 'Downgrade failed');
+        }
+
+        selectMetaEnvironment('development');
+        updateMetaStatusBadge('development');
+
+        if (typeof showToast === 'function') {
+            showToast('Switched to Development & Sandbox mode (dev.soreva.in)');
+        }
+        await loadMetaPixelSettings();
+    } catch (err) {
+        console.error('[downgradeMetaPixelToDev] Error:', err);
+        alert('Could not switch to development: ' + (err.message || 'Server error'));
+    }
+}
+
+async function testMetaPixelCapiEvent() {
+    const feedback = document.getElementById('metaTestFeedback');
+    if (feedback) {
+        feedback.style.display = 'inline';
+        feedback.style.color = 'var(--gold-light)';
+        feedback.innerHTML = '<i class="fa-solid fa-spinner fa-spin"></i> Sending test event...';
+    }
+
+    try {
+        const resp = await fetch('/api/admin/meta-pixel/test-event', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+                eventName: 'Purchase',
+                customData: {
+                    value: 2999.00,
+                    currency: 'INR',
+                    content_name: 'Sorèva Royal Kundan Choker'
+                }
+            })
+        });
+
+        const res = await resp.json();
+        if (!resp.ok || !res.success) {
+            throw new Error(res.error || 'Failed to dispatch test event');
+        }
+
+        if (feedback) {
+            feedback.style.color = '#81c784';
+            feedback.innerHTML = `<i class="fa-solid fa-check"></i> Test ${res.eventName || 'Event'} dispatched! (${res.status || 'OK'})`;
+            setTimeout(() => { feedback.style.display = 'none'; }, 4000);
+        }
+
+        if (typeof showToast === 'function') {
+            showToast(`CAPI Test Event (${res.eventName}) dispatched successfully!`);
+        }
+        await loadMetaEcommerceReports();
+    } catch (err) {
+        console.error('[testMetaPixelCapiEvent] Error:', err);
+        if (feedback) {
+            feedback.style.color = '#e57373';
+            feedback.innerHTML = `<i class="fa-solid fa-triangle-exclamation"></i> ${err.message || 'Test failed'}`;
+        }
+    }
+}
+
+window.switchMetaSubTab = switchMetaSubTab;
+window.selectMetaEnvironment = selectMetaEnvironment;
+window.loadMetaPixelSettings = loadMetaPixelSettings;
+window.loadMetaEcommerceReports = loadMetaEcommerceReports;
+window.saveMetaPixelSettings = saveMetaPixelSettings;
+window.openMetaCampaignModal = openMetaCampaignModal;
+window.editMetaCampaign = editMetaCampaign;
+window.closeMetaCampaignModal = closeMetaCampaignModal;
+window.handleMetaCampaignSubmit = handleMetaCampaignSubmit;
+window.deleteMetaCampaign = deleteMetaCampaign;
+window.filterMetaEventsLog = filterMetaEventsLog;
+window.editMetaTrackedEventNotes = editMetaTrackedEventNotes;
+window.deleteMetaTrackedEvent = deleteMetaTrackedEvent;
+window.clearMetaTestEvents = clearMetaTestEvents;
+window.exportMetaEventsCsv = exportMetaEventsCsv;
+window.upgradeMetaPixelToProduction = upgradeMetaPixelToProduction;
+window.downgradeMetaPixelToDev = downgradeMetaPixelToDev;
+window.testMetaPixelCapiEvent = testMetaPixelCapiEvent;
+
 
 // ==========================================================================
 // FESTIVE OFFER POP-UP & DISCOUNT EMAIL ADMIN ENGINE
