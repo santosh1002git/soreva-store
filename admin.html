@@ -1022,6 +1022,94 @@
                         </div>
                     </div>
 
+                    <!-- DAILY 12:00 AM MIDNIGHT IST INVENTORY STOCK REFRESH AUTO-SCHEDULER -->
+                    <div class="admin-card" style="margin-bottom: 20px; background: linear-gradient(135deg, rgba(16,185,129,0.08), rgba(197,160,89,0.08)); border: 1px solid rgba(197,160,89,0.38); border-radius: 12px; padding: 18px 22px; box-shadow: 0 4px 18px rgba(0,0,0,0.3);">
+                        <div style="display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 12px; margin-bottom: 14px;">
+                            <div style="display: flex; align-items: center; gap: 12px;">
+                                <div style="width: 40px; height: 40px; border-radius: 10px; background: rgba(197,160,89,0.18); border: 1px solid rgba(197,160,89,0.4); display: flex; align-items: center; justify-content: center; color: #fef08a; font-size: 1.15rem;">
+                                    <i class="fa-solid fa-clock-rotate-left"></i>
+                                </div>
+                                <div>
+                                    <div style="display: flex; align-items: center; gap: 10px; flex-wrap: wrap;">
+                                        <label style="display: flex; align-items: center; gap: 8px; cursor: pointer; font-weight: 700; font-size: 0.98rem; color: #fff; margin: 0;">
+                                            <input type="checkbox" id="czmSchedEnabled" checked onchange="onCzmScheduleUiChange('page')" style="accent-color: #10b981; width: 16px; height: 16px;">
+                                            <span>Daily Automated Inventory Stock Refresh Agent (12:00 AM Midnight IST)</span>
+                                        </label>
+                                    </div>
+                                    <div style="font-size: 0.78rem; color: var(--admin-text-muted); margin-top: 2px;">
+                                        Automatically runs the CZMakers Stock & Pricing Co-Worker Agent every day at midnight (12:00 AM IST) to refresh inventory quantities, prices & availability.
+                                    </div>
+                                </div>
+                            </div>
+                            <span id="czmSchedNextBadge" style="display: inline-flex; align-items: center; gap: 6px; padding: 5px 14px; border-radius: 999px; font-size: 0.78rem; font-weight: 700; background: rgba(16, 185, 129, 0.16); color: #34d399; border: 1px solid rgba(16, 185, 129, 0.35);">
+                                <i class="fa-solid fa-calendar-check"></i> <span id="czmSchedNextLabel">Next Auto-Refresh: Daily at 12:00 AM Midnight IST</span>
+                            </span>
+                        </div>
+
+                        <div id="czmSchedFieldsWrap" style="display: grid; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); gap: 14px; margin-bottom: 14px;">
+                            <div class="form-group" style="margin-bottom: 0;">
+                                <label style="font-size: 0.78rem; color: #fef08a;">Schedule Frequency Mode</label>
+                                <select id="czmSchedMode" class="admin-input" onchange="onCzmScheduleUiChange('page')">
+                                    <option value="daily_time" selected>Daily at Fixed Time (Default — 12:00 AM Midnight IST)</option>
+                                    <option value="interval">Recurring Hourly Interval</option>
+                                </select>
+                            </div>
+
+                            <div class="form-group" id="czmSchedDailyTimeGroup" style="margin-bottom: 0;">
+                                <label style="font-size: 0.78rem; color: #fef08a;">Daily Auto-Refresh Time (IST)</label>
+                                <div style="display: flex; align-items: center; gap: 8px;">
+                                    <input type="time" id="czmSchedDailyTime" class="admin-input" value="00:00" onchange="onCzmScheduleUiChange('page')" style="max-width: 145px; font-weight: 700;">
+                                    <span style="font-size: 0.75rem; color: #a7f3d0;"><strong>00:00 = 12:00 AM</strong></span>
+                                </div>
+                            </div>
+
+                            <div class="form-group" id="czmSchedIntervalGroup" style="margin-bottom: 0; display: none;">
+                                <label style="font-size: 0.78rem; color: #fef08a;">Refresh Interval (Hours)</label>
+                                <select id="czmSchedIntervalHours" class="admin-input" onchange="onCzmScheduleUiChange('page')">
+                                    <option value="6">Every 6 Hours</option>
+                                    <option value="12">Every 12 Hours</option>
+                                    <option value="24" selected>Every 24 Hours</option>
+                                </select>
+                            </div>
+
+                            <div class="form-group" style="margin-bottom: 0;">
+                                <label style="font-size: 0.78rem; color: #fef08a;">Scheduled Refresh Operation</label>
+                                <select id="czmSchedSyncMode" class="admin-input" onchange="onCzmScheduleUiChange('page')">
+                                    <option value="full_discovery" selected>🌐 Full Stock & Price Scan (Recommended)</option>
+                                    <option value="refresh_stock">⚡ Fast Stock & Price Refresh</option>
+                                    <option value="complete_refresh">🔄 Complete Wipe & Fresh Reload</option>
+                                </select>
+                            </div>
+
+                            <div class="form-group" style="margin-bottom: 0;">
+                                <label style="font-size: 0.78rem; color: #fef08a;">Target Category Scope</label>
+                                <select id="czmSchedCategory" class="admin-input" onchange="onCzmScheduleUiChange('page')">
+                                    <option value="all" selected>🌟 All Categories (Full Store Catalog)</option>
+                                    <option value="necklace">📿 Necklaces & Chokers Only</option>
+                                    <option value="earrings">✨ Earrings & Jhumkas Only</option>
+                                    <option value="rings">💍 Finger Rings Only</option>
+                                    <option value="wristwear">💫 Wristwear & Bangles Only</option>
+                                    <option value="pendants">💎 Pendants & Sets Only</option>
+                                </select>
+                            </div>
+                        </div>
+
+                        <div style="display: flex; align-items: center; justify-content: space-between; padding-top: 12px; border-top: 1px solid rgba(255,255,255,0.08); flex-wrap: wrap; gap: 10px;">
+                            <div style="font-size: 0.78rem; color: var(--admin-text-muted); display: flex; align-items: center; gap: 8px; flex-wrap: wrap;">
+                                <span><i class="fa-solid fa-rotate"></i> <span id="czmSchedLastRunLabel">Last stock refresh: Checking...</span></span>
+                                <span id="czmSchedLastSourceBadge" style="display: none; padding: 2px 8px; border-radius: 6px; background: rgba(197,160,89,0.16); font-size: 0.72rem; color: #fef08a;"></span>
+                            </div>
+                            <div style="display: flex; gap: 8px; flex-wrap: wrap;">
+                                <button type="button" class="btn-admin-outline" onclick="openCzmCoworkerModal()" style="padding: 7px 14px; font-size: 0.8rem;">
+                                    <i class="fa-solid fa-terminal"></i> Open Live Agent Console
+                                </button>
+                                <button type="button" class="btn-admin-primary" onclick="saveCzmStockSchedule('page')" style="padding: 7px 16px; font-size: 0.8rem; background: linear-gradient(135deg, #c5a059, #967537); color: #120e0d; font-weight: 700;">
+                                    <i class="fa-solid fa-floppy-disk"></i> Save 12:00 AM Schedule
+                                </button>
+                            </div>
+                        </div>
+                    </div>
+
                     <!-- COMPLETE STOCK REFRESH DIRECT ACTION BANNER (ALL PRODUCTS OR CATEGORY-WISE) -->
                     <div class="complete-refresh-card" style="margin-bottom: 22px; background: linear-gradient(135deg, rgba(220,38,38,0.16), rgba(153,27,27,0.26)); border: 1px solid rgba(239,68,68,0.45); border-radius: 12px; padding: 20px 24px; box-shadow: 0 4px 20px rgba(0,0,0,0.35);">
                         <div style="display: flex; justify-content: space-between; align-items: flex-start; gap: 20px; flex-wrap: wrap; margin-bottom: 14px;">
@@ -1924,9 +2012,9 @@
 
                                 <!-- Image Selection & Upload -->
                                 <div class="form-group" style="margin-bottom: 14px;">
-                                    <label style="font-size: 0.85rem; font-weight: 600; display: flex; justify-content: space-between; align-items: center;">
-                                        <span>Display Image (Center Photo)</span>
-                                        <span style="font-size: 0.78rem; color: var(--gold-light);">Recommended: 710 × 470 px</span>
+                                    <label style="font-size: 0.85rem; font-weight: 600; display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 6px;">
+                                        <span>Display Image (Center Banner Photo)</span>
+                                        <span style="font-size: 0.78rem; color: var(--gold-light); font-weight: 700;">Recommended: 640 × 290 px (2.2:1 Compact Ratio)</span>
                                     </label>
                                     <div style="display: flex; gap: 8px; margin-bottom: 8px;">
                                         <input type="text" id="popupConfigImageUrl" class="form-control" value="assets/festive-offer-banner.webp" oninput="updatePopupPreview()" placeholder="assets/... or image URL">
@@ -1934,6 +2022,10 @@
                                             <i class="fa-solid fa-cloud-arrow-up"></i> Upload
                                             <input type="file" id="popupImageFileInput" accept="image/*" style="display: none;" onchange="handlePopupImageFile(this)">
                                         </label>
+                                    </div>
+                                    <div style="font-size: 0.75rem; color: var(--admin-text-muted); background: rgba(197,160,89,0.08); border: 1px solid rgba(197,160,89,0.22); border-radius: 6px; padding: 8px 10px; line-height: 1.45; margin-bottom: 6px;">
+                                        <i class="fa-solid fa-ruler-combined" style="color: var(--gold-light); margin-right: 4px;"></i>
+                                        <strong>Updated Compact Pop-Up Dimensions:</strong> Desktop banner renders at <strong>324 × 145 px</strong> (card width <code>360px</code>) &bull; Mobile banner renders at <strong>270 × 98 px</strong> (card width <code>82vw / max 296px</code>) &bull; Best 2× Retina upload: <strong>640 × 290 px</strong>.
                                     </div>
                                     <div id="popupImageUploadStatus" style="font-size: 0.8rem; color: var(--text-muted);"></div>
                                 </div>
@@ -1989,29 +2081,32 @@
                                     <h4 style="margin: 0; font-size: 0.95rem; font-weight: 700; color: var(--gold-light);">
                                         <i class="fa-solid fa-eye"></i> Real-Time Live Preview
                                     </h4>
-                                    <span style="font-size: 0.75rem; color: var(--text-muted);">Exact Storefront Render</span>
+                                    <span style="font-size: 0.75rem; color: var(--text-muted);">Compact Mobile-Ready Render (640×290 px Banner)</span>
                                 </div>
 
                                 <div style="background: rgba(14, 5, 8, 0.95); border-radius: 12px; padding: 16px; display: flex; justify-content: center; align-items: center;">
                                     <!-- Embedded Miniature Festive Card -->
-                                    <div id="adminPopupPreviewCard" style="background: linear-gradient(168deg, #2b2220 0%, #1e1716 100%); border: 1px solid rgba(197, 160, 89, 0.35); width: 100%; max-width: 360px; border-radius: 16px; padding: 22px 18px 20px 18px; color: #fbf8f5; text-align: center; box-shadow: 0 20px 50px rgba(0,0,0,0.8), 0 0 30px rgba(197,160,89,0.15); position: relative;">
-                                        <span style="position: absolute; top: 10px; right: 12px; font-size: 1.1rem; color: #e5ded9; opacity: 0.8;">✕</span>
-                                        <div style="text-align: center; margin-bottom: 8px;">
-                                            <img src="assets/logo-white.png" alt="Sorèva" style="height: 24px; width: auto; object-fit: contain; display: inline-block;">
+                                    <div id="adminPopupPreviewCard" style="background: linear-gradient(168deg, #2b2220 0%, #1e1716 100%); border: 1px solid rgba(197, 160, 89, 0.38); width: 100%; max-width: 310px; border-radius: 16px; padding: 16px 15px 14px 15px; color: #fbf8f5; text-align: center; box-shadow: 0 20px 50px rgba(0,0,0,0.8), 0 0 30px rgba(197,160,89,0.15); position: relative;">
+                                        <span style="position: absolute; top: 8px; right: 8px; width: 28px; height: 28px; border-radius: 50%; background: rgba(20, 15, 14, 0.88); border: 1px solid rgba(197, 160, 89, 0.45); display: flex; align-items: center; justify-content: center; font-size: 0.88rem; color: #fbf8f5;">✕</span>
+                                        <div style="text-align: center; margin-bottom: 6px;">
+                                            <img src="assets/logo-white.png" alt="Sorèva" style="height: 20px; width: auto; object-fit: contain; display: inline-block;">
                                         </div>
-                                        <div id="previewHeadline1" style="font-family: 'Playfair Display', Georgia, serif; font-size: 1.25rem; font-weight: 700; color: #fbf8f5; margin-bottom: 2px;">Big Diwali Sale 🪔</div>
-                                        <div id="previewHeadline2" style="font-family: 'Playfair Display', Georgia, serif; font-size: 1.35rem; font-weight: 400; color: #c5a059; margin-bottom: 12px; line-height: 1.2;">Flat <strong style="font-weight: 700; color: #dfbd7c;">20% Off Everything!</strong></div>
-                                        <div style="width: 100%; border-radius: 6px; overflow: hidden; margin-bottom: 12px; border: 1px solid rgba(197,160,89,0.25); box-shadow: 0 4px 14px rgba(0,0,0,0.5);">
-                                            <img id="previewImage" src="assets/festive-offer-banner.webp" style="width: 100%; height: auto; display: block; object-fit: cover;" alt="Preview">
+                                        <div id="previewHeadline1" style="font-family: 'Playfair Display', Georgia, serif; font-size: 1.12rem; font-weight: 700; color: #fbf8f5; margin-bottom: 2px;">Big Diwali Sale 🪔</div>
+                                        <div id="previewHeadline2" style="font-family: 'Playfair Display', Georgia, serif; font-size: 1.24rem; font-weight: 400; color: #c5a059; margin-bottom: 8px; line-height: 1.2;">Flat <strong style="font-weight: 700; color: #dfbd7c;">20% Off Everything!</strong></div>
+                                        <div style="width: 100%; border-radius: 6px; overflow: hidden; margin-bottom: 8px; border: 1px solid rgba(197,160,89,0.25); box-shadow: 0 4px 14px rgba(0,0,0,0.5);">
+                                            <img id="previewImage" src="assets/festive-offer-banner.webp" style="width: 100%; max-height: 105px; height: auto; display: block; object-fit: cover;" alt="Preview">
                                         </div>
-                                        <div id="previewDesc" style="font-size: 0.82rem; line-height: 1.4; color: #d6ceca; margin-bottom: 12px; padding: 0 4px;">
+                                        <div id="previewDesc" style="font-size: 0.76rem; line-height: 1.35; color: #d6ceca; margin-bottom: 9px; padding: 0 2px;">
                                             Sign up &amp; be the first to shop 500+ new festive-ready styles with ready to ship.
                                         </div>
-                                        <div style="background: #181211; border: 1px solid rgba(197, 160, 89, 0.4); border-radius: 6px; padding: 9px 12px; color: rgba(251, 248, 245, 0.55); font-size: 0.8rem; margin-bottom: 10px; text-align: left;">
+                                        <div style="background: #181211; border: 1px solid rgba(197, 160, 89, 0.4); border-radius: 6px; padding: 8px 11px; color: rgba(251, 248, 245, 0.55); font-size: 0.78rem; margin-bottom: 8px; text-align: left;">
                                             Enter your email
                                         </div>
-                                        <div style="background: linear-gradient(135deg, #c5a059 0%, #aa8232 100%); color: #1a1413; border-radius: 999px; padding: 10px; font-size: 0.88rem; font-weight: 700; box-shadow: 0 4px 14px rgba(197, 160, 89, 0.3);">
+                                        <div style="background: linear-gradient(135deg, #c5a059 0%, #aa8232 100%); color: #1a1413; border-radius: 999px; padding: 9px; font-size: 0.85rem; font-weight: 700; box-shadow: 0 4px 14px rgba(197, 160, 89, 0.3);">
                                             Submit
+                                        </div>
+                                        <div style="margin-top: 6px; font-size: 0.72rem; color: rgba(230, 222, 217, 0.72); text-decoration: underline;">
+                                            No thanks, continue shopping
                                         </div>
                                     </div>
                                 </div>
@@ -2405,14 +2500,60 @@
                             </div>
                         </div>
 
-                        <div style="display: flex; align-items: center; justify-content: space-between; padding-top: 14px; border-top: 1px solid var(--admin-border); flex-wrap: wrap; gap: 10px;">
-                            <label style="display: flex; align-items: center; gap: 8px; cursor: pointer; font-size: 0.88rem; color: var(--admin-text);">
-                                <input type="checkbox" id="instaSettingAutoSync" checked style="accent-color: var(--gold);">
-                                Automatically refresh latest reels every 6 hours
-                            </label>
-                            <span style="font-size: 0.78rem; color: var(--admin-text-muted);" id="instaLastSyncLabel">
-                                Last checked: Today
-                            </span>
+                        <div style="margin-top: 16px; padding: 16px; border-radius: 10px; background: rgba(212, 175, 55, 0.05); border: 1px solid rgba(212, 175, 55, 0.22);">
+                            <div style="display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 10px; margin-bottom: 14px;">
+                                <div style="display: flex; align-items: center; gap: 10px;">
+                                    <label style="display: flex; align-items: center; gap: 8px; cursor: pointer; font-weight: 600; font-size: 0.92rem; color: var(--admin-text); margin: 0;">
+                                        <input type="checkbox" id="instaSettingAutoSync" checked onchange="onInstaScheduleModeChange()" style="accent-color: var(--gold); width: 16px; height: 16px;">
+                                        <i class="fa-solid fa-clock" style="color: var(--gold);"></i> Enable Daily Automatic Instagram Data Sync
+                                    </label>
+                                </div>
+                                <span id="instaNextSyncBadge" style="display: inline-flex; align-items: center; gap: 6px; padding: 4px 12px; border-radius: 999px; font-size: 0.76rem; font-weight: 600; background: rgba(16, 185, 129, 0.14); color: #34d399; border: 1px solid rgba(16, 185, 129, 0.3);">
+                                    <i class="fa-solid fa-calendar-check"></i> <span id="instaNextSyncLabel">Next Auto-Sync: Daily at 02:00 AM IST</span>
+                                </span>
+                            </div>
+
+                            <div class="form-row-2" id="instaScheduleConfigFields" style="margin-bottom: 12px;">
+                                <div class="form-group" style="margin-bottom: 0;">
+                                    <label style="font-size: 0.8rem;">Auto-Update Schedule Mode</label>
+                                    <select id="instaSettingScheduleMode" class="admin-input" onchange="onInstaScheduleModeChange()">
+                                        <option value="daily_time" selected>Daily at Fixed Time (Recommended — 2:00 AM Midnight IST)</option>
+                                        <option value="interval">Recurring Hourly Interval</option>
+                                    </select>
+                                </div>
+
+                                <div class="form-group" id="instaDailyTimeGroup" style="margin-bottom: 0;">
+                                    <label style="font-size: 0.8rem;">Daily Auto-Sync Time (IST — Asia/Kolkata)</label>
+                                    <div style="display: flex; align-items: center; gap: 8px;">
+                                        <input type="time" id="instaSettingDailyTime" class="admin-input" value="02:00" style="max-width: 160px;">
+                                        <span style="font-size: 0.78rem; color: var(--admin-text-muted);">Default: <strong>02:00 AM Midnight IST</strong></span>
+                                    </div>
+                                </div>
+
+                                <div class="form-group" id="instaIntervalGroup" style="margin-bottom: 0; display: none;">
+                                    <label style="font-size: 0.8rem;">Sync Interval (Hours)</label>
+                                    <select id="instaSettingIntervalHours" class="admin-input">
+                                        <option value="6">Every 6 Hours</option>
+                                        <option value="12">Every 12 Hours</option>
+                                        <option value="24" selected>Every 24 Hours</option>
+                                    </select>
+                                </div>
+                            </div>
+
+                            <div style="display: flex; align-items: center; justify-content: space-between; padding-top: 12px; border-top: 1px solid rgba(255,255,255,0.08); flex-wrap: wrap; gap: 10px;">
+                                <div style="font-size: 0.78rem; color: var(--admin-text-muted); display: flex; align-items: center; gap: 8px; flex-wrap: wrap;">
+                                    <span><i class="fa-solid fa-rotate"></i> <span id="instaLastSyncLabel">Last synced: Checking...</span></span>
+                                    <span id="instaLastSyncSourceBadge" style="display: none; padding: 2px 8px; border-radius: 6px; background: rgba(255,255,255,0.06); font-size: 0.72rem; color: var(--gold-light);"></span>
+                                </div>
+                                <div style="display: flex; gap: 8px;">
+                                    <button type="button" class="btn-admin-outline" onclick="syncInstagramFeed()" style="padding: 6px 12px; font-size: 0.8rem;">
+                                        <i class="fa-solid fa-bolt"></i> Run Sync Now
+                                    </button>
+                                    <button type="button" class="btn-admin-primary" onclick="saveInstagramSettings()" style="padding: 6px 14px; font-size: 0.8rem;">
+                                        <i class="fa-solid fa-floppy-disk"></i> Save Schedule & Config
+                                    </button>
+                                </div>
+                            </div>
                         </div>
                     </div>
 
@@ -3434,7 +3575,7 @@
                                         <span>Development Pixel ID</span>
                                         <span style="font-size: 0.74rem; color: var(--admin-muted);">Sandbox / Test</span>
                                     </label>
-                                    <input type="text" id="metaPixelIdDev" class="admin-input" placeholder="e.g. DEV_PIXEL_SOREVA_TEST" value="DEV_PIXEL_SOREVA_TEST">
+                                    <input type="text" id="metaPixelIdDev" class="admin-input" placeholder="e.g. 1388392636055405" value="1388392636055405">
                                     <div style="font-size: 0.75rem; color: var(--admin-muted); margin-top: 5px;">
                                         Used when in Development Mode.
                                     </div>
@@ -3447,7 +3588,7 @@
                                             <i class="fa-solid fa-arrow-up-right-from-square"></i> Meta Events Manager
                                         </a>
                                     </label>
-                                    <input type="text" id="metaPixelIdProd" class="admin-input" placeholder="e.g. 1445135684093464" value="1445135684093464">
+                                    <input type="text" id="metaPixelIdProd" class="admin-input" placeholder="e.g. 1388392636055405" value="1388392636055405">
                                     <div style="font-size: 0.75rem; color: var(--admin-muted); margin-top: 5px;">
                                         Your official Meta Dataset / Pixel ID from Meta Events Manager.
                                     </div>
@@ -3641,6 +3782,19 @@
                                 <div class="form-row-2" style="margin-bottom: 16px;">
                                     <div class="form-group">
                                         <label style="display: flex; justify-content: space-between; align-items: center;">
+                                            <span>Meta Domain Verification Tag (Business Settings)</span>
+                                            <a href="https://business.facebook.com/settings/owned-domains" target="_blank" rel="noopener" style="font-size: 0.74rem; color: #1877F2; text-decoration: underline;">
+                                                <i class="fa-solid fa-arrow-up-right-from-square"></i> Meta Domains
+                                            </a>
+                                        </label>
+                                        <input type="text" id="metaFacebookDomainVerification" class="admin-input" placeholder="e.g. abc123xyz (from facebook-domain-verification meta tag)" value="">
+                                        <div style="font-size: 0.74rem; color: var(--admin-muted); margin-top: 4px;">
+                                            Paste your <code>facebook-domain-verification</code> code from Meta Business Settings &rarr; Brand Safety &rarr; Domains to verify <code>soreva.in</code>.
+                                        </div>
+                                    </div>
+
+                                    <div class="form-group">
+                                        <label style="display: flex; justify-content: space-between; align-items: center;">
                                             <span>Google Search Console Verification Tag</span>
                                             <a href="https://search.google.com/search-console" target="_blank" rel="noopener" style="font-size: 0.74rem; color: #60a5fa; text-decoration: underline;">
                                                 <i class="fa-solid fa-arrow-up-right-from-square"></i> Search Console
@@ -3651,7 +3805,9 @@
                                             Paste your verification HTML tag content to claim ownership of <code>dev.soreva.in</code> and <code>soreva.in</code>.
                                         </div>
                                     </div>
+                                </div>
 
+                                <div class="form-row-2" style="margin-bottom: 16px;">
                                     <div class="form-group">
                                         <label style="display: flex; justify-content: space-between; align-items: center;">
                                             <span>Google Analytics 4 (GA4) Measurement ID</span>
@@ -5347,12 +5503,33 @@
                 </div>
 
                 <!-- CZMakers Login Account Indicator -->
-                <div style="display: flex; align-items: center; justify-content: space-between; gap: 8px; font-size: 0.8rem; color: #fef08a; background: rgba(197,160,89,0.12); border: 1px solid rgba(197,160,89,0.3); padding: 8px 14px; border-radius: 8px; margin-bottom: 18px;">
+                <div style="display: flex; align-items: center; justify-content: space-between; gap: 8px; font-size: 0.8rem; color: #fef08a; background: rgba(197,160,89,0.12); border: 1px solid rgba(197,160,89,0.3); padding: 8px 14px; border-radius: 8px; margin-bottom: 14px;">
                     <div style="display: flex; align-items: center; gap: 8px;">
                         <i class="fa-solid fa-key" style="color: #c5a059;"></i>
                         <span>Authenticated CZMakers Account: <strong id="coworkerAuthEmail">sonal.belchada@gmail.com</strong> <i class="fa-solid fa-circle-check" style="color: #34d399; margin-left: 4px;" title="Active authenticated session"></i></span>
                     </div>
                     <button type="button" onclick="openCzmLoginModal()" style="background: none; border: none; color: #93c5fd; cursor: pointer; text-decoration: underline; font-size: 0.76rem; padding: 0;">Update Credentials</button>
+                </div>
+
+                <!-- Daily 12:00 AM Midnight IST Schedule Bar inside Modal -->
+                <div style="background: rgba(16,185,129,0.07); border: 1px solid rgba(16,185,129,0.28); border-radius: 10px; padding: 12px 14px; margin-bottom: 16px;">
+                    <div style="display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap;">
+                        <label style="display: flex; align-items: center; gap: 8px; cursor: pointer; font-size: 0.85rem; font-weight: 700; color: #fff; margin: 0;">
+                            <input type="checkbox" id="modalCzmSchedEnabled" checked onchange="onCzmScheduleUiChange('modal')" style="accent-color: #10b981; width: 15px; height: 15px;">
+                            <i class="fa-solid fa-clock" style="color: #34d399;"></i>
+                            <span>Auto-Run Daily at:</span>
+                        </label>
+                        <div style="display: flex; align-items: center; gap: 8px; flex-wrap: wrap;">
+                            <input type="time" id="modalCzmSchedDailyTime" class="admin-input" value="00:00" onchange="onCzmScheduleUiChange('modal')" style="max-width: 130px; padding: 4px 8px; font-size: 0.82rem; font-weight: 700;">
+                            <span style="font-size: 0.75rem; color: #a7f3d0;">IST (Default: <strong>12:00 AM Midnight</strong>)</span>
+                            <button type="button" class="btn-admin-primary" onclick="saveCzmStockSchedule('modal')" style="padding: 5px 12px; font-size: 0.76rem;">
+                                <i class="fa-solid fa-floppy-disk"></i> Save Schedule
+                            </button>
+                        </div>
+                        <span style="font-size: 0.75rem; color: #34d399; font-weight: 600;" id="modalCzmSchedNextLabel">
+                            Next: Daily at 12:00 AM Midnight IST
+                        </span>
+                    </div>
                 </div>
 
                 <!-- Co-Worker Action Options Form -->
@@ -5585,7 +5762,7 @@
     <div class="toast-container" id="adminToastContainer"></div>
 
     <!-- Scripts -->
-    <script src="admin.js?v=meta_seo_prod_v27"></script>
+    <script src="admin.js?v=czm_daily_12am_v29"></script>
 
     </body>
 </html>

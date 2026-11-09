@@ -3924,12 +3924,12 @@ function ensureCheckoutModalInDOM() {
                             <!-- PIN CODE & COUNTRY -->
                             <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin-bottom: 12px;">
                                 <div>
-                                    <label style="display: block; font-size: 0.82rem; margin-bottom: 5px; color: rgba(251,248,245,0.85); font-weight: 500;">Postal / PIN Code *</label>
-                                    <input type="text" id="chkCustPincode" required placeholder="" maxlength="10" style="width: 100%; box-sizing: border-box; padding: 10px 14px; background: rgba(255,255,255,0.06); border: 1px solid rgba(197,160,89,0.3); border-radius: 8px; color: #fff; font-size: 0.9rem;">
+                                    <label id="chkCustPincodeLabel" for="chkCustPincode" style="display: block; font-size: 0.82rem; margin-bottom: 5px; color: rgba(251,248,245,0.85); font-weight: 500;">Postal / PIN Code *</label>
+                                    <input type="text" id="chkCustPincode" required placeholder="" maxlength="12" oninput="handlePincodeLookup(this.value)" style="width: 100%; box-sizing: border-box; padding: 10px 14px; background: rgba(255,255,255,0.06); border: 1px solid rgba(197,160,89,0.3); border-radius: 8px; color: #fff; font-size: 0.9rem;">
                                 </div>
                                 <div>
-                                    <label style="display: block; font-size: 0.82rem; margin-bottom: 5px; color: rgba(251,248,245,0.85); font-weight: 500;">Country</label>
-                                    <select id="chkCustCountry" required style="width: 100%; box-sizing: border-box; padding: 10px 14px; background: rgba(255,255,255,0.06); border: 1px solid rgba(197,160,89,0.3); border-radius: 8px; color: #c5a059; font-weight: 600; font-size: 0.9rem; cursor: pointer;">
+                                    <label for="chkCustCountry" style="display: block; font-size: 0.82rem; margin-bottom: 5px; color: rgba(251,248,245,0.85); font-weight: 500;">Country</label>
+                                    <select id="chkCustCountry" required onchange="handleCheckoutCountryChange(this.value)" style="width: 100%; box-sizing: border-box; padding: 10px 14px; background: rgba(255,255,255,0.06); border: 1px solid rgba(197,160,89,0.3); border-radius: 8px; color: #c5a059; font-weight: 600; font-size: 0.9rem; cursor: pointer;">
                                         <option value="India" selected style="background: #1c1614; color: #fff;">India</option>
                                         <option value="United Arab Emirates" style="background: #1c1614; color: #fff;">United Arab Emirates</option>
                                         <option value="United States" style="background: #1c1614; color: #fff;">United States</option>
@@ -4084,10 +4084,15 @@ function ensureCheckoutModalInDOM() {
                                 <span>Promo Discount</span>
                                 <span id="chkDiscount">₹0</span>
                             </div>
-                            <div style="display: flex; justify-content: space-between; margin-bottom: 12px; font-size: 0.9rem; color: #81c784;">
-                                <span>Complimentary Shipping</span>
-                                <span>Free</span>
+                            <div id="chkGstRow" style="display: flex; justify-content: space-between; margin-bottom: 6px; font-size: 0.9rem; color: rgba(251,248,245,0.75);">
+                                <span id="chkGstLabel">Applicable GST (3%)</span>
+                                <span id="chkGstAmount">₹0</span>
                             </div>
+                            <div id="chkShippingRow" style="display: flex; justify-content: space-between; margin-bottom: 10px; font-size: 0.9rem; color: #81c784;">
+                                <span id="chkShippingLabel">Complimentary Shipping (India)</span>
+                                <span id="chkShippingAmount">Free</span>
+                            </div>
+                            <div id="chkIntlShippingNotice" style="display: none; margin-bottom: 10px; padding: 8px 10px; background: rgba(197,160,89,0.1); border: 1px solid rgba(197,160,89,0.32); border-radius: 7px; font-size: 0.76rem; color: rgba(251,248,245,0.88); line-height: 1.45;"></div>
                             <div style="display: flex; justify-content: space-between; font-size: 1.25rem; font-weight: 700; color: #dfbd7c; border-top: 1px dashed rgba(197,160,89,0.3); padding-top: 10px;">
                                 <span>Grand Total</span>
                                 <span id="chkGrandTotal">₹0</span>
@@ -4134,7 +4139,7 @@ function ensureCheckoutModalInDOM() {
                     </div>
                     <div style="display: flex; justify-content: space-between;">
                         <span style="color: rgba(251,248,245,0.7); font-size: 0.88rem;">Estimated Delivery</span>
-                        <strong style="color: #81c784;">3 - 5 Business Days</strong>
+                        <strong style="color: #81c784;" id="successDeliveryEta">3 - 5 Business Days</strong>
                     </div>
                 </div>
 
@@ -4253,6 +4258,205 @@ window.getGstSettings = getGstSettings;
 
 
 // ==========================================
+// Country-Wise International Shipping Engine
+// ==========================================
+const COUNTRY_SHIPPING_RATES = {
+    'India':                  { baseINR: 0,    percentRate: 0,  eta: '2 – 4 Working Days', courier: 'Bluedart / Delhivery Express', zone: 'Domestic (India)', isInternational: false },
+    // South Asia (SAARC)
+    'Nepal':                  { baseINR: 1550, percentRate: 6,  eta: '4 – 6 Working Days', courier: 'DHL / Aramex Express',         zone: 'South Asia (SAARC)', isInternational: true },
+    'Sri Lanka':              { baseINR: 1680, percentRate: 6,  eta: '4 – 6 Working Days', courier: 'DHL / FedEx Express',          zone: 'South Asia (SAARC)', isInternational: true },
+    'Bangladesh':             { baseINR: 1680, percentRate: 6,  eta: '5 – 6 Working Days', courier: 'DHL / FedEx Express',          zone: 'South Asia (SAARC)', isInternational: true },
+    'Maldives':               { baseINR: 1950, percentRate: 6,  eta: '5 – 6 Working Days', courier: 'DHL Express',                  zone: 'South Asia (SAARC)', isInternational: true },
+    // GCC & Middle East
+    'United Arab Emirates':   { baseINR: 2190, percentRate: 6,  eta: '3 – 5 Working Days', courier: 'DHL / Aramex Priority',        zone: 'GCC / Middle East', isInternational: true },
+    'Saudi Arabia':           { baseINR: 2350, percentRate: 7,  eta: '4 – 6 Working Days', courier: 'DHL / FedEx Priority',         zone: 'GCC / Middle East', isInternational: true },
+    'Qatar':                  { baseINR: 2290, percentRate: 7,  eta: '4 – 6 Working Days', courier: 'DHL / FedEx Priority',         zone: 'GCC / Middle East', isInternational: true },
+    'Kuwait':                 { baseINR: 2350, percentRate: 7,  eta: '4 – 6 Working Days', courier: 'DHL / FedEx Priority',         zone: 'GCC / Middle East', isInternational: true },
+    'Oman':                   { baseINR: 2250, percentRate: 7,  eta: '4 – 6 Working Days', courier: 'DHL / Aramex Priority',        zone: 'GCC / Middle East', isInternational: true },
+    'Bahrain':                { baseINR: 2290, percentRate: 7,  eta: '4 – 6 Working Days', courier: 'DHL / Aramex Priority',        zone: 'GCC / Middle East', isInternational: true },
+    // Southeast & East Asia Hubs
+    'Singapore':              { baseINR: 2290, percentRate: 6,  eta: '3 – 5 Working Days', courier: 'DHL / FedEx Priority',         zone: 'Southeast Asia', isInternational: true },
+    'Malaysia':               { baseINR: 2290, percentRate: 6,  eta: '4 – 6 Working Days', courier: 'DHL / FedEx Priority',         zone: 'Southeast Asia', isInternational: true },
+    'Thailand':               { baseINR: 2350, percentRate: 7,  eta: '4 – 6 Working Days', courier: 'DHL / FedEx Priority',         zone: 'Southeast Asia', isInternational: true },
+    'Hong Kong':              { baseINR: 2450, percentRate: 7,  eta: '4 – 6 Working Days', courier: 'DHL / FedEx Priority',         zone: 'East Asia', isInternational: true },
+    'Vietnam':                { baseINR: 2450, percentRate: 7,  eta: '5 – 6 Working Days', courier: 'DHL / FedEx Priority',         zone: 'Southeast Asia', isInternational: true },
+    'Indonesia':              { baseINR: 2490, percentRate: 7,  eta: '5 – 7 Working Days', courier: 'DHL / FedEx Priority',         zone: 'Southeast Asia', isInternational: true },
+    'Philippines':            { baseINR: 2490, percentRate: 7,  eta: '5 – 7 Working Days', courier: 'DHL / FedEx Priority',         zone: 'Southeast Asia', isInternational: true },
+    // Region 1: North America, UK & Europe (Starts at USD 32 / ₹2,690 or 7% of order value)
+    'United States':          { baseINR: 2690, percentRate: 7,  eta: '4 – 6 Working Days', courier: 'DHL / FedEx Intl. Priority',   zone: 'North America (Region 1)', isInternational: true },
+    'Canada':                 { baseINR: 2790, percentRate: 7,  eta: '4 – 6 Working Days', courier: 'DHL / FedEx Intl. Priority',   zone: 'North America (Region 1)', isInternational: true },
+    'United Kingdom':         { baseINR: 2690, percentRate: 7,  eta: '4 – 6 Working Days', courier: 'DHL / FedEx Priority',         zone: 'UK & Europe (Region 1)', isInternational: true },
+    'Ireland':                { baseINR: 2750, percentRate: 7,  eta: '4 – 6 Working Days', courier: 'DHL / FedEx Priority',         zone: 'Europe (Region 1)', isInternational: true },
+    'Germany':                { baseINR: 2750, percentRate: 7,  eta: '4 – 6 Working Days', courier: 'DHL / FedEx Priority',         zone: 'Europe (Region 1)', isInternational: true },
+    'France':                 { baseINR: 2750, percentRate: 7,  eta: '4 – 6 Working Days', courier: 'DHL / FedEx Priority',         zone: 'Europe (Region 1)', isInternational: true },
+    'Netherlands':            { baseINR: 2750, percentRate: 7,  eta: '4 – 6 Working Days', courier: 'DHL / FedEx Priority',         zone: 'Europe (Region 1)', isInternational: true },
+    'Belgium':                { baseINR: 2750, percentRate: 7,  eta: '4 – 6 Working Days', courier: 'DHL / FedEx Priority',         zone: 'Europe (Region 1)', isInternational: true },
+    'Italy':                  { baseINR: 2790, percentRate: 7,  eta: '4 – 6 Working Days', courier: 'DHL / FedEx Priority',         zone: 'Europe (Region 1)', isInternational: true },
+    'Spain':                  { baseINR: 2790, percentRate: 7,  eta: '4 – 6 Working Days', courier: 'DHL / FedEx Priority',         zone: 'Europe (Region 1)', isInternational: true },
+    'Austria':                { baseINR: 2790, percentRate: 7,  eta: '4 – 6 Working Days', courier: 'DHL / FedEx Priority',         zone: 'Europe (Region 1)', isInternational: true },
+    'Switzerland':            { baseINR: 2890, percentRate: 7,  eta: '4 – 6 Working Days', courier: 'DHL / FedEx Priority',         zone: 'Europe (Region 1)', isInternational: true },
+    'Sweden':                 { baseINR: 2850, percentRate: 7,  eta: '5 – 6 Working Days', courier: 'DHL / FedEx Priority',         zone: 'Europe (Region 1)', isInternational: true },
+    'Norway':                 { baseINR: 2890, percentRate: 7,  eta: '5 – 6 Working Days', courier: 'DHL / FedEx Priority',         zone: 'Europe (Region 1)', isInternational: true },
+    'Denmark':                { baseINR: 2850, percentRate: 7,  eta: '5 – 6 Working Days', courier: 'DHL / FedEx Priority',         zone: 'Europe (Region 1)', isInternational: true },
+    'Portugal':               { baseINR: 2850, percentRate: 7,  eta: '5 – 6 Working Days', courier: 'DHL / FedEx Priority',         zone: 'Europe (Region 1)', isInternational: true },
+    'Poland':                 { baseINR: 2850, percentRate: 7,  eta: '5 – 6 Working Days', courier: 'DHL / FedEx Priority',         zone: 'Europe (Region 1)', isInternational: true },
+    'Greece':                 { baseINR: 2890, percentRate: 7,  eta: '5 – 6 Working Days', courier: 'DHL / FedEx Priority',         zone: 'Europe (Region 1)', isInternational: true },
+    // Region 2: Oceania, East Asia, Africa, Latin America & Rest of World (Starts at USD 42 / ₹3,550 or 9-10% of order value)
+    'Japan':                  { baseINR: 3190, percentRate: 9,  eta: '5 – 7 Working Days', courier: 'DHL / FedEx Priority',         zone: 'East Asia (Region 2)', isInternational: true },
+    'South Korea':            { baseINR: 3190, percentRate: 9,  eta: '5 – 7 Working Days', courier: 'DHL / FedEx Priority',         zone: 'East Asia (Region 2)', isInternational: true },
+    'Mauritius':              { baseINR: 3350, percentRate: 9,  eta: '6 – 8 Working Days', courier: 'DHL Express',                  zone: 'Indian Ocean (Region 2)', isInternational: true },
+    'Egypt':                  { baseINR: 3350, percentRate: 9,  eta: '6 – 8 Working Days', courier: 'DHL / Aramex Express',         zone: 'MENA (Region 2)', isInternational: true },
+    'Australia':              { baseINR: 3550, percentRate: 10, eta: '6 – 8 Working Days', courier: 'DHL / FedEx Intl. Priority',   zone: 'Oceania (Region 2)', isInternational: true },
+    'New Zealand':            { baseINR: 3690, percentRate: 10, eta: '7 – 9 Working Days', courier: 'DHL / FedEx Intl. Priority',   zone: 'Oceania (Region 2)', isInternational: true },
+    'South Africa':           { baseINR: 3550, percentRate: 10, eta: '7 – 9 Working Days', courier: 'DHL Express',                  zone: 'Africa (Region 2)', isInternational: true },
+    'Kenya':                  { baseINR: 3550, percentRate: 10, eta: '7 – 9 Working Days', courier: 'DHL Express',                  zone: 'Africa (Region 2)', isInternational: true },
+    'Nigeria':                { baseINR: 3650, percentRate: 10, eta: '7 – 9 Working Days', courier: 'DHL Express',                  zone: 'Africa (Region 2)', isInternational: true },
+    'Mexico':                 { baseINR: 3690, percentRate: 10, eta: '7 – 9 Working Days', courier: 'DHL / FedEx Priority',         zone: 'Americas (Region 2)', isInternational: true },
+    'Brazil':                 { baseINR: 3890, percentRate: 10, eta: '7 – 9 Working Days', courier: 'DHL / FedEx Priority',         zone: 'South America (Region 2)', isInternational: true },
+    'Other':                  { baseINR: 3550, percentRate: 10, eta: '7 – 9 Working Days', courier: 'DHL / FedEx International',    zone: 'Rest of World (Region 2)', isInternational: true }
+};
+window.COUNTRY_SHIPPING_RATES = COUNTRY_SHIPPING_RATES;
+
+function getCountryShippingRate(countryName) {
+    const raw = String(countryName || 'India').trim();
+    if (!raw || raw.toLowerCase() === 'india' || raw.toLowerCase() === 'in') {
+        return { country: 'India', ...COUNTRY_SHIPPING_RATES['India'] };
+    }
+    if (COUNTRY_SHIPPING_RATES[raw]) {
+        return { country: raw, ...COUNTRY_SHIPPING_RATES[raw] };
+    }
+    // Case-insensitive match
+    const lower = raw.toLowerCase();
+    for (const [k, v] of Object.entries(COUNTRY_SHIPPING_RATES)) {
+        if (k.toLowerCase() === lower) {
+            return { country: k, ...v };
+        }
+    }
+    // Common aliases
+    const aliasMap = {
+        'usa': 'United States',
+        'us': 'United States',
+        'united states of america': 'United States',
+        'uk': 'United Kingdom',
+        'great britain': 'United Kingdom',
+        'england': 'United Kingdom',
+        'uae': 'United Arab Emirates',
+        'dubai': 'United Arab Emirates'
+    };
+    if (aliasMap[lower] && COUNTRY_SHIPPING_RATES[aliasMap[lower]]) {
+        const canonical = aliasMap[lower];
+        return { country: canonical, ...COUNTRY_SHIPPING_RATES[canonical] };
+    }
+    return { country: raw, ...COUNTRY_SHIPPING_RATES['Other'] };
+}
+window.getCountryShippingRate = getCountryShippingRate;
+
+function calculateShippingForCountry(countryName, taxableOrderINR = 0) {
+    const rate = getCountryShippingRate(countryName);
+    const taxable = Math.max(0, Number(taxableOrderINR) || 0);
+    if (!rate.isInternational) {
+        return {
+            ...rate,
+            taxableAmountINR: taxable,
+            shippingAmountINR: 0
+        };
+    }
+    const pctFee = Math.round(taxable * (rate.percentRate / 100));
+    const shippingINR = Math.max(rate.baseINR, pctFee);
+    return {
+        ...rate,
+        taxableAmountINR: taxable,
+        shippingAmountINR: shippingINR
+    };
+}
+window.calculateShippingForCountry = calculateShippingForCountry;
+
+function ensureCheckoutShippingDOM() {
+    let shippingRow = document.getElementById('chkShippingRow');
+    const grandTotalEl = document.getElementById('chkGrandTotal');
+    const grandTotalRow = grandTotalEl ? grandTotalEl.parentElement : null;
+
+    if (!shippingRow && grandTotalRow && grandTotalRow.parentElement) {
+        const summaryContainer = grandTotalRow.parentElement;
+        const rows = Array.from(summaryContainer.children);
+        const existingStaticRow = rows.find(r => r !== grandTotalRow && r.textContent && r.textContent.toLowerCase().includes('shipping'));
+        if (existingStaticRow) {
+            existingStaticRow.id = 'chkShippingRow';
+            const spans = existingStaticRow.querySelectorAll('span');
+            if (spans.length >= 2) {
+                spans[0].id = 'chkShippingLabel';
+                spans[1].id = 'chkShippingAmount';
+            } else {
+                existingStaticRow.innerHTML = `<span id="chkShippingLabel">Complimentary Shipping (India)</span><span id="chkShippingAmount">Free</span>`;
+            }
+            shippingRow = existingStaticRow;
+        } else {
+            shippingRow = document.createElement('div');
+            shippingRow.id = 'chkShippingRow';
+            shippingRow.style.cssText = 'display: flex; justify-content: space-between; margin-bottom: 10px; font-size: 0.9rem; color: #81c784;';
+            shippingRow.innerHTML = `<span id="chkShippingLabel">Complimentary Shipping (India)</span><span id="chkShippingAmount">Free</span>`;
+            summaryContainer.insertBefore(shippingRow, grandTotalRow);
+        }
+    }
+
+    if (shippingRow && !document.getElementById('chkIntlShippingNotice') && shippingRow.parentElement) {
+        const noticeEl = document.createElement('div');
+        noticeEl.id = 'chkIntlShippingNotice';
+        noticeEl.style.cssText = 'display: none; margin-bottom: 10px; padding: 8px 10px; background: rgba(197,160,89,0.1); border: 1px solid rgba(197,160,89,0.32); border-radius: 7px; font-size: 0.76rem; color: rgba(251,248,245,0.88); line-height: 1.45;';
+        shippingRow.insertAdjacentElement('afterend', noticeEl);
+    }
+
+    const countrySelect = document.getElementById('chkCustCountry');
+    if (countrySelect && !countrySelect.dataset.shippingListenerBound) {
+        countrySelect.addEventListener('change', function () {
+            handleCheckoutCountryChange(this.value);
+        });
+        countrySelect.dataset.shippingListenerBound = '1';
+    }
+}
+window.ensureCheckoutShippingDOM = ensureCheckoutShippingDOM;
+
+function handleCheckoutCountryChange(countryVal) {
+    const selected = String(countryVal || document.getElementById('chkCustCountry')?.value || 'India').trim();
+    const rate = getCountryShippingRate(selected);
+    const isIntl = Boolean(rate.isInternational);
+
+    // Update Postal / ZIP Code label & input attributes
+    const pinInput = document.getElementById('chkCustPincode');
+    const pinLabel = document.getElementById('chkCustPincodeLabel') || (pinInput ? pinInput.previousElementSibling : null);
+    if (pinLabel && pinLabel.tagName === 'LABEL') {
+        pinLabel.textContent = isIntl ? 'Postal / ZIP Code *' : 'Postal / PIN Code *';
+    }
+    if (pinInput) {
+        pinInput.maxLength = isIntl ? 14 : 6;
+    }
+
+    // Update State / Province label
+    const stateInput = document.getElementById('chkCustState');
+    const stateLabel = stateInput ? stateInput.previousElementSibling : null;
+    if (stateLabel && stateLabel.tagName === 'LABEL') {
+        stateLabel.textContent = isIntl ? 'State / Province / Region *' : 'State *';
+    }
+
+    // Hide Indian B2B 15-Digit GSTIN section for international shipments
+    const commSection = document.getElementById('chkCommercialOrderSection');
+    if (commSection) {
+        commSection.style.display = isIntl ? 'none' : 'block';
+        if (isIntl) {
+            const commChk = document.getElementById('chkIsCommercialOrder');
+            if (commChk && commChk.checked) {
+                commChk.checked = false;
+                toggleCheckoutGstFields(false);
+            }
+        }
+    }
+
+    updateCheckoutTotals();
+}
+window.handleCheckoutCountryChange = handleCheckoutCountryChange;
+
+
+// ==========================================
 // Checkout Coupon & Order Totals Engine
 // ==========================================
 function updateCheckoutCouponUI() {
@@ -4290,12 +4494,18 @@ function updateCheckoutCouponUI() {
 window.updateCheckoutCouponUI = updateCheckoutCouponUI;
 
 function updateCheckoutTotals() {
+    ensureCheckoutShippingDOM();
+
     const subtotalEl = document.getElementById('chkSubtotal');
     const discountEl = document.getElementById('chkDiscount');
     const grandTotalEl = document.getElementById('chkGrandTotal');
     const gstRow = document.getElementById('chkGstRow');
     const gstLabel = document.getElementById('chkGstLabel');
     const gstAmountEl = document.getElementById('chkGstAmount');
+    const shippingRow = document.getElementById('chkShippingRow');
+    const shippingLabel = document.getElementById('chkShippingLabel');
+    const shippingAmountEl = document.getElementById('chkShippingAmount');
+    const intlNoticeEl = document.getElementById('chkIntlShippingNotice');
 
     let subtotalINR = 0;
     if (Array.isArray(cart)) {
@@ -4321,7 +4531,11 @@ function updateCheckoutTotals() {
     if (gstConfig.enabled && gstConfig.rate > 0) {
         gstAmountINR = Math.round(taxableAmount * (gstConfig.rate / 100));
     }
-    const grandTotal = taxableAmount + gstAmountINR;
+
+    const selectedCountry = (document.getElementById('chkCustCountry') ? document.getElementById('chkCustCountry').value : 'India') || 'India';
+    const shipInfo = calculateShippingForCountry(selectedCountry, taxableAmount);
+    const shippingINR = shipInfo.shippingAmountINR;
+    const grandTotal = taxableAmount + gstAmountINR + shippingINR;
 
     if (subtotalEl) subtotalEl.textContent = formatPrice(subtotalINR);
     if (discountEl) {
@@ -4339,6 +4553,45 @@ function updateCheckoutTotals() {
             if (gstAmountEl) gstAmountEl.textContent = formatPrice(gstAmountINR);
         } else {
             gstRow.style.display = 'none';
+        }
+    }
+
+    if (shippingRow) {
+        if (shipInfo.isInternational) {
+            shippingRow.style.color = '#dfbd7c';
+            if (shippingLabel) {
+                shippingLabel.innerHTML = `<i class="fa-solid fa-earth-americas" style="margin-right: 5px; color: #c5a059;"></i>Intl. Shipping (${shipInfo.country})`;
+            }
+            if (shippingAmountEl) {
+                shippingAmountEl.textContent = `+ ${formatPrice(shippingINR)}`;
+                shippingAmountEl.style.fontWeight = '700';
+                shippingAmountEl.style.color = '#dfbd7c';
+            }
+            if (intlNoticeEl) {
+                intlNoticeEl.style.display = 'block';
+                intlNoticeEl.innerHTML = `
+                    <div style="display: flex; align-items: center; justify-content: space-between; gap: 6px; margin-bottom: 3px;">
+                        <strong style="color: #dfbd7c;"><i class="fa-solid fa-plane-departure" style="margin-right: 4px;"></i> ${shipInfo.courier}</strong>
+                        <span style="background: rgba(197,160,89,0.2); color: #f5deb3; padding: 1px 7px; border-radius: 10px; font-weight: 600; font-size: 0.7rem;">${shipInfo.eta}</span>
+                    </div>
+                    <div style="color: rgba(251,248,245,0.75); font-size: 0.72rem;">
+                        ${shipInfo.zone} • Insured air dispatch (${formatPrice(shipInfo.baseINR)} base or ${shipInfo.percentRate}% of order value). Customs/import duties (if any) are payable at destination.
+                    </div>
+                `;
+            }
+        } else {
+            shippingRow.style.color = '#81c784';
+            if (shippingLabel) {
+                shippingLabel.textContent = 'Complimentary Shipping (India)';
+            }
+            if (shippingAmountEl) {
+                shippingAmountEl.textContent = 'Free';
+                shippingAmountEl.style.fontWeight = '600';
+                shippingAmountEl.style.color = '#81c784';
+            }
+            if (intlNoticeEl) {
+                intlNoticeEl.style.display = 'none';
+            }
         }
     }
 
@@ -4614,7 +4867,7 @@ function openCheckoutModal() {
         `;
     }).join('');
 
-    updateCheckoutTotals();
+    handleCheckoutCountryChange(document.getElementById('chkCustCountry') ? document.getElementById('chkCustCountry').value : 'India');
 
     backdrop.style.display = 'flex';
     backdrop.classList.add('active');
@@ -4755,6 +5008,23 @@ function finalizeSuccessfulOrder(res, name, finalAmount, paymentId = null) {
 
     if (totalAmtEl) totalAmtEl.textContent = formatPrice(finalAmount);
 
+    // Update Estimated Delivery row based on selected country
+    const selectedCountry = (res.country || document.getElementById('chkCustCountry')?.value || 'India').trim();
+    const shipInfo = calculateShippingForCountry(selectedCountry, finalAmount);
+    let etaEl = document.getElementById('successDeliveryEta');
+    if (!etaEl && totalAmtEl && totalAmtEl.parentElement && totalAmtEl.parentElement.nextElementSibling) {
+        const nextStrong = totalAmtEl.parentElement.nextElementSibling.querySelector('strong');
+        if (nextStrong) {
+            nextStrong.id = 'successDeliveryEta';
+            etaEl = nextStrong;
+        }
+    }
+    if (etaEl) {
+        etaEl.textContent = shipInfo.isInternational
+            ? `${shipInfo.eta} (${shipInfo.courier})`
+            : '2 – 4 Working Days (Insured)';
+    }
+
     if (paymentId) {
         if (payMethodEl) payMethodEl.innerHTML = '<span style="color: #81c784;"><i class="fa-solid fa-circle-check"></i> Razorpay (Verified)</span>';
         if (payIdRow) payIdRow.style.display = 'flex';
@@ -4843,6 +5113,9 @@ async function handlePlaceOrder(e) {
     const orderNotes = (document.getElementById('chkOrderNotes') ? document.getElementById('chkOrderNotes').value.trim() : '');
     const paymentMethod = (document.getElementById('chkPaymentMethod') ? document.getElementById('chkPaymentMethod').value : 'Razorpay') || 'Razorpay';
 
+    const shipRateInfo = getCountryShippingRate(country);
+    const isIndia = !shipRateInfo.isInternational;
+
     if (!name) {
         showCheckoutError('chkCustName', "Please enter your full name.");
         return;
@@ -4852,28 +5125,37 @@ async function handlePlaceOrder(e) {
         return;
     }
     const cleanPhone = phone.replace(/\D/g, '');
-    if (!phone || cleanPhone.length < 10) {
-        showCheckoutError('chkCustPhone', "Please enter a valid 10-digit mobile phone number.");
+    if (!phone || cleanPhone.length < (isIndia ? 10 : 7)) {
+        showCheckoutError('chkCustPhone', isIndia
+            ? "Please enter a valid 10-digit mobile phone number."
+            : "Please enter a valid contact phone number (with country code if applicable).");
         return;
     }
     if (!address) {
-        showCheckoutError('chkCustAddress', "Please enter your flat / house number and building name.");
+        showCheckoutError('chkCustAddress', "Please enter your street address / building / apartment.");
         return;
     }
-    if (!pincode || pincode.replace(/\D/g, '').length < 6) {
-        showCheckoutError('chkCustPincode', "Please enter your 6-digit postal PIN code.");
-        return;
+    if (isIndia) {
+        if (!pincode || pincode.replace(/\D/g, '').length < 6) {
+            showCheckoutError('chkCustPincode', "Please enter your 6-digit Indian postal PIN code.");
+            return;
+        }
+    } else {
+        if (!pincode || pincode.trim().length < 3) {
+            showCheckoutError('chkCustPincode', `Please enter a valid Postal / ZIP code for ${country}.`);
+            return;
+        }
     }
     if (!city) {
         showCheckoutError('chkCustCity', "Please enter your town / city.");
         return;
     }
     if (!state) {
-        showCheckoutError('chkCustState', "Please enter your state / province.");
+        showCheckoutError('chkCustState', "Please enter your state / province / region.");
         return;
     }
 
-    const isCommercialOrder = Boolean(document.getElementById('chkIsCommercialOrder') && document.getElementById('chkIsCommercialOrder').checked);
+    const isCommercialOrder = isIndia && Boolean(document.getElementById('chkIsCommercialOrder') && document.getElementById('chkIsCommercialOrder').checked);
     const rawCustGstin = (document.getElementById('chkCustGstin') ? document.getElementById('chkCustGstin').value.trim().toUpperCase() : '');
     const companyName = isCommercialOrder && document.getElementById('chkCompanyName') ? document.getElementById('chkCompanyName').value.trim() : '';
     const billingAddress = isCommercialOrder && document.getElementById('chkBillingAddress') ? document.getElementById('chkBillingAddress').value.trim() : '';
@@ -4932,7 +5214,10 @@ async function handlePlaceOrder(e) {
     if (gstConfig.enabled && gstConfig.rate > 0) {
         gstAmountINR = Math.round(taxableAmount * (gstConfig.rate / 100));
     }
-    const finalAmount = taxableAmount + gstAmountINR;
+
+    const shipCalc = calculateShippingForCountry(country, taxableAmount);
+    const shippingINR = shipCalc.shippingAmountINR;
+    const finalAmount = taxableAmount + gstAmountINR + shippingINR;
 
     // -----------------------------------------------------------
     // RAZORPAY GATEWAY CHECKOUT FLOW
@@ -4951,7 +5236,9 @@ async function handlePlaceOrder(e) {
                     notes: {
                         customerName: name,
                         customerEmail: email,
-                        customerPhone: phone
+                        customerPhone: phone,
+                        country: country,
+                        shippingAmountINR: shippingINR
                     }
                 })
             });
@@ -5002,6 +5289,10 @@ async function handlePlaceOrder(e) {
                                     discountAmount: discountINR,
                                     gstAmount: gstAmountINR,
                                     gstRate: gstConfig.rate,
+                                    shippingAmount: shippingINR,
+                                    shippingZone: shipCalc.zone,
+                                    shippingCourier: shipCalc.courier,
+                                    shippingEta: shipCalc.eta,
                                     couponCode: (appliedCoupon ? appliedCoupon.code : ''),
                                     items: orderItems,
                                     totalAmount: finalAmount
@@ -5028,7 +5319,8 @@ async function handlePlaceOrder(e) {
                     },
                     notes: {
                         address: address,
-                        city: city
+                        city: city,
+                        country: country
                     },
                     theme: {
                         color: orderData.themeColor || "#38302e"
@@ -5078,6 +5370,10 @@ async function handlePlaceOrder(e) {
                         discountAmount: discountINR,
                         gstAmount: gstAmountINR,
                         gstRate: gstConfig.rate,
+                        shippingAmount: shippingINR,
+                        shippingZone: shipCalc.zone,
+                        shippingCourier: shipCalc.courier,
+                        shippingEta: shipCalc.eta,
                         couponCode: (appliedCoupon ? appliedCoupon.code : ''),
                         items: orderItems,
                         totalAmount: finalAmount
@@ -5128,6 +5424,10 @@ async function handlePlaceOrder(e) {
                 discountAmount: discountINR,
                 gstAmount: gstAmountINR,
                 gstRate: gstConfig.rate,
+                shippingAmount: shippingINR,
+                shippingZone: shipCalc.zone,
+                shippingCourier: shipCalc.courier,
+                shippingEta: shipCalc.eta,
                 couponCode: (appliedCoupon ? appliedCoupon.code : ''),
                 paymentMethod: paymentMethod,
                 items: orderItems,
@@ -5991,7 +6291,7 @@ function openFestivePopup() {
 
     setTimeout(() => {
         const input = document.getElementById('festivePopupEmail');
-        if (input) input.focus();
+        if (input && window.innerWidth > 768) input.focus();
     }, 200);
 }
 window.openFestivePopup = openFestivePopup;
@@ -10915,7 +11215,30 @@ function updateProductSeoRichSnippet(product) {
     const ogSku = document.getElementById('seoOgSku');
     if (ogSku) ogSku.setAttribute('content', pid);
 
-    // Inject/Update Google Search Product Rich Snippet JSON-LD
+    const ogGroup = document.getElementById('seoOgGroupId');
+    if (ogGroup) ogGroup.setAttribute('content', pid);
+
+    // Update HTML5 Schema.org Microdata tags
+    const mdPid = document.getElementById('mdProductId');
+    if (mdPid) mdPid.setAttribute('content', pid);
+    const mdSku = document.getElementById('mdSku');
+    if (mdSku) mdSku.setAttribute('content', pid);
+    const mdName = document.getElementById('mdName');
+    if (mdName) mdName.setAttribute('content', pname);
+    const mdDesc = document.getElementById('mdDesc');
+    if (mdDesc) mdDesc.setAttribute('content', pdesc);
+    const mdUrl = document.getElementById('mdUrl');
+    if (mdUrl) mdUrl.setAttribute('href', prodUrl);
+    const mdOfferUrl = document.getElementById('mdOfferUrl');
+    if (mdOfferUrl) mdOfferUrl.setAttribute('href', prodUrl);
+    const mdImg = document.getElementById('mdImage');
+    if (mdImg) mdImg.setAttribute('href', imgUrl);
+    const mdPrice = document.getElementById('mdPrice');
+    if (mdPrice) mdPrice.setAttribute('content', price);
+    const mdAvail = document.getElementById('mdAvailability');
+    if (mdAvail) mdAvail.setAttribute('href', inStock ? 'https://schema.org/InStock' : 'https://schema.org/OutOfStock');
+
+    // Inject/Update Google & Meta Product Rich Snippet JSON-LD
     let schemaEl = document.getElementById('seoJsonLdProduct');
     if (!schemaEl) {
         schemaEl = document.createElement('script');
@@ -10924,36 +11247,41 @@ function updateProductSeoRichSnippet(product) {
         document.head.appendChild(schemaEl);
     }
     const productSchema = {
-        "@context": "https://schema.org/",
+        "@context": "https://schema.org",
         "@type": "Product",
+        "productID": pid,
+        "sku": pid,
+        "mpn": String(product.sku || pid),
         "name": pname,
         "image": [imgUrl],
         "description": pdesc,
-        "sku": pid,
-        "mpn": pid,
+        "url": prodUrl,
         "brand": {
             "@type": "Brand",
             "name": cfg.catalogBrand || "Sorèva Luxury Jewellery"
         },
-        "category": String(product.category || "Jewellery"),
+        "category": "Apparel & Accessories > Jewelry",
         "aggregateRating": {
             "@type": "AggregateRating",
             "ratingValue": "4.9",
             "reviewCount": "128"
         },
-        "offers": {
-            "@type": "Offer",
-            "url": prodUrl,
-            "priceCurrency": "INR",
-            "price": price,
-            "priceValidUntil": "2027-12-31",
-            "availability": inStock ? "https://schema.org/InStock" : "https://schema.org/OutOfStock",
-            "itemCondition": "https://schema.org/NewCondition",
-            "seller": {
-                "@type": "Organization",
-                "name": "Sorèva Luxury Jewellery"
+        "offers": [
+            {
+                "@type": "Offer",
+                "@id": `${prodUrl}#offer`,
+                "url": prodUrl,
+                "priceCurrency": "INR",
+                "price": price,
+                "priceValidUntil": "2027-12-31",
+                "availability": inStock ? "https://schema.org/InStock" : "https://schema.org/OutOfStock",
+                "itemCondition": "https://schema.org/NewCondition",
+                "seller": {
+                    "@type": "Organization",
+                    "name": "Sorèva Luxury Jewellery"
+                }
             }
-        }
+        ]
     };
     schemaEl.textContent = JSON.stringify(productSchema, null, 2);
 }
@@ -10979,10 +11307,11 @@ async function initMetaPixel() {
 
         const isProd = metaPixelConfig.environment === 'production';
         const activePixelId = isProd
-            ? (metaPixelConfig.pixelIdProd || metaPixelConfig.pixelId || '1445135684093464')
-            : (metaPixelConfig.pixelIdDev || metaPixelConfig.pixelId || 'DEV_PIXEL_SOREVA_TEST');
+            ? (metaPixelConfig.pixelIdProd || metaPixelConfig.pixelId || '1388392636055405')
+            : (metaPixelConfig.pixelIdDev || metaPixelConfig.pixelId || '1388392636055405');
 
         window.sorevaActiveMetaPixelId = activePixelId;
+        const hadInlinePixel = typeof window.fbq === 'function';
 
         // Inject Meta Pixel base script into document head if not present
         if (!window.fbq) {
@@ -10998,7 +11327,9 @@ async function initMetaPixel() {
 
         try {
             const advMatch = _getMetaAdvancedMatchingData();
-            window.fbq('init', activePixelId, advMatch);
+            if (!hadInlinePixel || activePixelId !== '1388392636055405' || Object.keys(advMatch).length > 0) {
+                window.fbq('init', activePixelId, advMatch);
+            }
             metaPixelInitialized = true;
         } catch (e) {
             console.warn('[Meta Pixel] fbq init exception:', e);
@@ -11006,13 +11337,11 @@ async function initMetaPixel() {
 
         // Fire Initial PageView (Visit Tracking)
         if (metaPixelConfig.trackPageViews !== false && metaPixelConfig.events?.pageView !== false) {
-            trackMetaPageView();
+            trackMetaPageView(hadInlinePixel);
         }
 
-        // If in development mode, display dev telemetry badge for real-time inspection
-        if (metaPixelConfig.environment === 'development') {
-            _renderMetaDevBadge(activePixelId, metaPixelConfig);
-        }
+        const existingDevPill = document.getElementById('metaPixelDevPill');
+        if (existingDevPill) existingDevPill.remove();
 
         // Also check if current page is catalog with a search query
         try {
@@ -11028,19 +11357,21 @@ async function initMetaPixel() {
     }
 }
 
-function _dispatchMetaEventAndBeacon(eventName, payload, explicitEventId = null) {
+function _dispatchMetaEventAndBeacon(eventName, payload, explicitEventId = null, skipBrowserFbq = false) {
     const isProd = metaPixelConfig?.environment === 'production';
     const timestamp = new Date().toLocaleTimeString();
     const eventId = explicitEventId || (`evt_${Date.now()}_${Math.floor(100 + Math.random() * 900)}`);
     const { visitorId, sessionId, attribution } = _getOrInitMetaVisitorAndSession();
 
-    // 1. Fire browser fbq with eventID deduplication
-    try {
-        if (window.fbq) {
-            window.fbq('track', eventName, payload || {}, { eventID: eventId });
+    // 1. Fire browser fbq with eventID deduplication (unless already fired by inline <head> snippet)
+    if (!skipBrowserFbq) {
+        try {
+            if (window.fbq) {
+                window.fbq('track', eventName, payload || {}, { eventID: eventId });
+            }
+        } catch (e) {
+            console.warn(`[Meta Pixel] fbq track ${eventName} warning:`, e);
         }
-    } catch (e) {
-        console.warn(`[Meta Pixel] fbq track ${eventName} warning:`, e);
     }
 
     // 2. Send non-blocking beacon to backend for E-Commerce Visit & Funnel Reports + Server CAPI
@@ -11097,14 +11428,15 @@ function _dispatchMetaEventAndBeacon(eventName, payload, explicitEventId = null)
     }
 }
 
-function trackMetaPageView() {
+function trackMetaPageView(skipBrowserFbq = false) {
     if (!metaPixelConfig || metaPixelConfig.enabled === false) return;
     if (metaPixelConfig.trackPageViews === false || metaPixelConfig.events?.pageView === false) return;
+    const inlineEventId = (skipBrowserFbq && window._sorevaPageViewEventId) ? window._sorevaPageViewEventId : null;
     _dispatchMetaEventAndBeacon('PageView', {
         path: window.location.pathname,
         title: document.title,
         url: window.location.href
-    });
+    }, inlineEventId, skipBrowserFbq);
 }
 
 function trackMetaViewContent(product) {
@@ -11123,6 +11455,12 @@ function trackMetaViewContent(product) {
     const prodName = product.name || 'Sorèva Luxury Jewellery';
     const category = product.category || product.subCategory || 'Jewellery';
 
+    const alreadyFiredInline = (window._sorevaInlineViewContentId && String(window._sorevaInlineViewContentId) === prodId);
+    const explicitVcId = (alreadyFiredInline && window._sorevaViewContentEventId) ? window._sorevaViewContentEventId : null;
+    if (alreadyFiredInline) {
+        window._sorevaInlineViewContentId = null;
+    }
+
     _dispatchMetaEventAndBeacon('ViewContent', {
         content_name: prodName,
         content_category: category,
@@ -11130,7 +11468,7 @@ function trackMetaViewContent(product) {
         content_type: 'product',
         value: price,
         currency: 'INR'
-    });
+    }, explicitVcId, Boolean(alreadyFiredInline));
 }
 
 function trackMetaAddToWishlist(productOrId) {
@@ -11278,122 +11616,15 @@ function trackMetaContact(contactInfo = {}) {
     });
 }
 
-// Development Floating Badge & Inspector
-function _renderMetaDevBadge(pixelId, config) {
-    if (document.getElementById('metaPixelDevPill')) return;
-
-    const pill = document.createElement('div');
-    pill.id = 'metaPixelDevPill';
-    pill.style.cssText = `
-        position: fixed;
-        bottom: 24px;
-        left: 24px;
-        z-index: 999999;
-        font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
-    `;
-
-    const activeDom = (config.activeDomain || 'https://dev.soreva.in').replace(/^https?:\/\//, '');
-
-    pill.innerHTML = `
-        <div id="metaPixelDevPillBar" onclick="toggleMetaDevInspector()" style="cursor: pointer; display: inline-flex; align-items: center; gap: 8px; background: rgba(18,18,22,0.92); border: 1px solid #ffb74d; color: #fff; padding: 7px 14px; border-radius: 24px; box-shadow: 0 4px 18px rgba(0,0,0,0.5); backdrop-filter: blur(10px); font-size: 0.78rem; transition: all 0.2s;">
-            <i class="fa-brands fa-meta" style="color: #1877F2; font-size: 1rem;"></i>
-            <span style="font-weight: 700; color: #ffb74d;">DEV PIXEL (${activeDom})</span>
-            <span style="color: rgba(255,255,255,0.4);">|</span>
-            <span id="metaDevPillEventCount" style="background: rgba(255,183,77,0.2); color: #ffb74d; padding: 1px 7px; border-radius: 10px; font-weight: 700; font-size: 0.72rem;">0 events</span>
-            <i class="fa-solid fa-chevron-up" id="metaDevChevron" style="font-size: 0.7rem; color: rgba(255,255,255,0.6); margin-left: 2px;"></i>
-        </div>
-
-        <div id="metaDevInspectorPanel" style="display: none; width: 350px; background: #121216; border: 1px solid rgba(255,183,77,0.4); border-radius: 12px; box-shadow: 0 12px 36px rgba(0,0,0,0.7); margin-bottom: 8px; overflow: hidden;">
-            <div style="padding: 12px 14px; background: rgba(255,152,0,0.1); border-bottom: 1px solid rgba(255,255,255,0.08); display: flex; justify-content: space-between; align-items: center;">
-                <div style="display: flex; align-items: center; gap: 8px;">
-                    <i class="fa-brands fa-meta" style="color: #1877F2;"></i>
-                    <strong style="font-size: 0.82rem; color: #fff;">Meta Pixel &amp; Google SEO Monitor</strong>
-                </div>
-                <button type="button" onclick="toggleMetaDevInspector(event)" style="background: none; border: none; color: #aaa; cursor: pointer; font-size: 0.85rem; padding: 0 4px;">✕</button>
-            </div>
-            
-            <div style="padding: 12px 14px; font-size: 0.76rem; border-bottom: 1px solid rgba(255,255,255,0.06); background: rgba(0,0,0,0.2);">
-                <div style="display: flex; justify-content: space-between; margin-bottom: 4px;">
-                    <span style="color: rgba(255,255,255,0.6);">Active Target Domain:</span>
-                    <code style="color: #60a5fa; font-family: monospace;">${(config.activeDomain || 'https://dev.soreva.in').replace(/[&<>"']/g, '')}</code>
-                </div>
-                <div style="display: flex; justify-content: space-between; margin-bottom: 4px;">
-                    <span style="color: rgba(255,255,255,0.6);">Active Pixel ID:</span>
-                    <code style="color: #ffb74d; font-family: monospace;">${(pixelId || '').replace(/[&<>"']/g, '')}</code>
-                </div>
-                <div style="display: flex; justify-content: space-between; margin-bottom: 4px;">
-                    <span style="color: rgba(255,255,255,0.6);">Safety Budget Cap:</span>
-                    <span style="color: #81c784; font-weight: 600;">₹${(Number(config.dailyBudgetCapINR) || 500).toFixed(2)}/day</span>
-                </div>
-                <div style="display: flex; justify-content: space-between;">
-                    <span style="color: rgba(255,255,255,0.6);">Google SEO / Sitemap:</span>
-                    <span style="color: #34d399; font-weight: 700;">ACTIVE (JSON-LD + XML)</span>
-                </div>
-            </div>
-
-            <div style="padding: 10px 14px; max-height: 200px; overflow-y: auto;" id="metaDevInspectorList">
-                <div style="color: rgba(255,255,255,0.4); text-align: center; padding: 12px 0;">No events dispatched yet</div>
-            </div>
-
-            <div style="padding: 10px 14px; background: rgba(0,0,0,0.3); border-top: 1px solid rgba(255,255,255,0.06); display: flex; gap: 8px;">
-                <a href="admin.html#panel-meta-pixel" target="_blank" style="flex: 1; text-align: center; text-decoration: none; padding: 6px 10px; background: linear-gradient(135deg, #1877F2, #0056b3); color: #fff; font-weight: 600; font-size: 0.76rem; border-radius: 6px;">
-                    <i class="fa-solid fa-chart-pie"></i> Review &amp; Edit in Admin
-                </a>
-                <a href="/sitemap.xml" target="_blank" style="text-align: center; text-decoration: none; padding: 6px 10px; background: rgba(255,255,255,0.08); color: #dfbd7c; font-weight: 600; font-size: 0.76rem; border-radius: 6px;">
-                    Sitemap
-                </a>
-            </div>
-        </div>
-    `;
-
-    document.body.appendChild(pill);
+function _renderMetaDevBadge() {
+    const existing = document.getElementById('metaPixelDevPill');
+    if (existing) existing.remove();
 }
 
-function toggleMetaDevInspector(e) {
-    if (e && e.stopPropagation) e.stopPropagation();
-    const panel = document.getElementById('metaDevInspectorPanel');
-    const chevron = document.getElementById('metaDevChevron');
-    if (!panel) return;
-    const isHidden = panel.style.display === 'none';
-    panel.style.display = isHidden ? 'block' : 'none';
-    if (chevron) {
-        chevron.className = isHidden ? 'fa-solid fa-chevron-down' : 'fa-solid fa-chevron-up';
-    }
-}
+function toggleMetaDevInspector() {}
 window.toggleMetaDevInspector = toggleMetaDevInspector;
 
-function _updateMetaDevBadgeUI() {
-    const countEl = document.getElementById('metaDevPillEventCount');
-    if (countEl) countEl.textContent = `${metaRecentEvents.length} event${metaRecentEvents.length === 1 ? '' : 's'}`;
-
-    const listEl = document.getElementById('metaDevInspectorList');
-    if (!listEl) return;
-
-    if (metaRecentEvents.length === 0) {
-        listEl.innerHTML = '<div style="color: rgba(255,255,255,0.4); text-align: center; padding: 12px 0;">No events dispatched yet</div>';
-        return;
-    }
-
-    listEl.innerHTML = metaRecentEvents.map(evt => {
-        const safeName = String(evt.name || '').replace(/[&<>"']/g, '');
-        const safeTime = String(evt.time || '').replace(/[&<>"']/g, '');
-        const safeVal = evt.payload && evt.payload.value ? Number(evt.payload.value).toFixed(2) : null;
-        const safeContent = evt.payload && evt.payload.content_name ? String(evt.payload.content_name).replace(/[&<>"']/g, '') : null;
-        const safeSearch = evt.payload && evt.payload.search_string ? String(evt.payload.search_string).replace(/[&<>"']/g, '') : null;
-
-        return `
-            <div style="display: flex; justify-content: space-between; align-items: baseline; padding: 6px 0; border-bottom: 1px solid rgba(255,255,255,0.04); font-size: 0.74rem;">
-                <div>
-                    <strong style="color: #dfbd7c;">${safeName}</strong>
-                    ${safeVal ? `<span style="color: #81c784; margin-left: 4px;">₹${safeVal}</span>` : ''}
-                    ${safeContent ? `<div style="color: rgba(255,255,255,0.6); font-size: 0.7rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 200px;">${safeContent}</div>` : ''}
-                    ${safeSearch ? `<div style="color: rgba(255,255,255,0.6); font-size: 0.7rem;">"${safeSearch}"</div>` : ''}
-                </div>
-                <span style="color: rgba(255,255,255,0.4); font-size: 0.68rem;">${safeTime}</span>
-            </div>
-        `;
-    }).join('');
-}
+function _updateMetaDevBadgeUI() {}
 
 window.initMetaPixel = initMetaPixel;
 window.trackMetaPageView = trackMetaPageView;

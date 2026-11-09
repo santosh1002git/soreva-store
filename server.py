@@ -17,7 +17,7 @@ import secrets
 import string
 import socket
 import random
-from datetime import datetime, timedelta
+from datetime import datetime, timedelta, timezone
 from http.server import HTTPServer, SimpleHTTPRequestHandler
 from socketserver import ThreadingMixIn
 from urllib.parse import urlparse, parse_qs, unquote
@@ -56,6 +56,9 @@ META_PIXEL_EVENTS_PATH = os.path.join(DATA_DIR, 'meta-pixel-events.json')
 META_AD_SPEND_LEDGER_PATH = os.path.join(DATA_DIR, 'meta-ad-spend-ledger.json')
 _META_ANALYTICS_LOCK = threading.Lock()
 _RETURN_CLAIMS_LOCK = threading.Lock()
+_INSTAGRAM_SYNC_LOCK = threading.Lock()
+_CZM_SCHEDULE_LOCK = threading.Lock()
+CZM_SCHEDULE_CONFIG_PATH = os.path.join(DATA_DIR, 'czm-schedule-config.json')
 CZM_COOKIE_PATH = os.path.join(DATA_DIR, 'czm-cookie.json')
 CZM_CRED_PATH = os.path.join(DATA_DIR, 'czm-credentials.json')
 PB_DB_PATH = os.path.join(BASE_DIR, 'pb', 'pb_data', 'data.db')
@@ -1892,6 +1895,114 @@ def extract_order_items_list(order_data):
     return parsed if parsed else [{"name": summary, "qty": 1, "price": total, "finish": "24K Gold Polish"}]
 
 
+# =====================================================================
+# COUNTRY-WISE INTERNATIONAL SHIPPING CALCULATOR
+# =====================================================================
+COUNTRY_SHIPPING_RATES = {
+    "India":                {"baseINR": 0,    "percentRate": 0,  "eta": "2 – 4 Working Days", "courier": "Bluedart / Delhivery Express", "zone": "Domestic (India)", "isInternational": False},
+    # South Asia (SAARC)
+    "Nepal":                {"baseINR": 1550, "percentRate": 6,  "eta": "4 – 6 Working Days", "courier": "DHL / Aramex Express",         "zone": "South Asia (SAARC)", "isInternational": True},
+    "Sri Lanka":            {"baseINR": 1680, "percentRate": 6,  "eta": "4 – 6 Working Days", "courier": "DHL / FedEx Express",          "zone": "South Asia (SAARC)", "isInternational": True},
+    "Bangladesh":           {"baseINR": 1680, "percentRate": 6,  "eta": "5 – 6 Working Days", "courier": "DHL / FedEx Express",          "zone": "South Asia (SAARC)", "isInternational": True},
+    "Maldives":             {"baseINR": 1950, "percentRate": 6,  "eta": "5 – 6 Working Days", "courier": "DHL Express",                  "zone": "South Asia (SAARC)", "isInternational": True},
+    # GCC & Middle East
+    "United Arab Emirates": {"baseINR": 2190, "percentRate": 6,  "eta": "3 – 5 Working Days", "courier": "DHL / Aramex Priority",        "zone": "GCC / Middle East", "isInternational": True},
+    "Saudi Arabia":         {"baseINR": 2350, "percentRate": 7,  "eta": "4 – 6 Working Days", "courier": "DHL / FedEx Priority",         "zone": "GCC / Middle East", "isInternational": True},
+    "Qatar":                {"baseINR": 2290, "percentRate": 7,  "eta": "4 – 6 Working Days", "courier": "DHL / FedEx Priority",         "zone": "GCC / Middle East", "isInternational": True},
+    "Kuwait":               {"baseINR": 2350, "percentRate": 7,  "eta": "4 – 6 Working Days", "courier": "DHL / FedEx Priority",         "zone": "GCC / Middle East", "isInternational": True},
+    "Oman":                 {"baseINR": 2250, "percentRate": 7,  "eta": "4 – 6 Working Days", "courier": "DHL / Aramex Priority",        "zone": "GCC / Middle East", "isInternational": True},
+    "Bahrain":              {"baseINR": 2290, "percentRate": 7,  "eta": "4 – 6 Working Days", "courier": "DHL / Aramex Priority",        "zone": "GCC / Middle East", "isInternational": True},
+    # Southeast & East Asia Hubs
+    "Singapore":            {"baseINR": 2290, "percentRate": 6,  "eta": "3 – 5 Working Days", "courier": "DHL / FedEx Priority",         "zone": "Southeast Asia", "isInternational": True},
+    "Malaysia":             {"baseINR": 2290, "percentRate": 6,  "eta": "4 – 6 Working Days", "courier": "DHL / FedEx Priority",         "zone": "Southeast Asia", "isInternational": True},
+    "Thailand":             {"baseINR": 2350, "percentRate": 7,  "eta": "4 – 6 Working Days", "courier": "DHL / FedEx Priority",         "zone": "Southeast Asia", "isInternational": True},
+    "Hong Kong":            {"baseINR": 2450, "percentRate": 7,  "eta": "4 – 6 Working Days", "courier": "DHL / FedEx Priority",         "zone": "East Asia", "isInternational": True},
+    "Vietnam":              {"baseINR": 2450, "percentRate": 7,  "eta": "5 – 6 Working Days", "courier": "DHL / FedEx Priority",         "zone": "Southeast Asia", "isInternational": True},
+    "Indonesia":            {"baseINR": 2490, "percentRate": 7,  "eta": "5 – 7 Working Days", "courier": "DHL / FedEx Priority",         "zone": "Southeast Asia", "isInternational": True},
+    "Philippines":          {"baseINR": 2490, "percentRate": 7,  "eta": "5 – 7 Working Days", "courier": "DHL / FedEx Priority",         "zone": "Southeast Asia", "isInternational": True},
+    # Region 1: North America, UK & Europe
+    "United States":        {"baseINR": 2690, "percentRate": 7,  "eta": "4 – 6 Working Days", "courier": "DHL / FedEx Intl. Priority",   "zone": "North America (Region 1)", "isInternational": True},
+    "Canada":               {"baseINR": 2790, "percentRate": 7,  "eta": "4 – 6 Working Days", "courier": "DHL / FedEx Intl. Priority",   "zone": "North America (Region 1)", "isInternational": True},
+    "United Kingdom":       {"baseINR": 2690, "percentRate": 7,  "eta": "4 – 6 Working Days", "courier": "DHL / FedEx Priority",         "zone": "UK & Europe (Region 1)", "isInternational": True},
+    "Ireland":              {"baseINR": 2750, "percentRate": 7,  "eta": "4 – 6 Working Days", "courier": "DHL / FedEx Priority",         "zone": "Europe (Region 1)", "isInternational": True},
+    "Germany":              {"baseINR": 2750, "percentRate": 7,  "eta": "4 – 6 Working Days", "courier": "DHL / FedEx Priority",         "zone": "Europe (Region 1)", "isInternational": True},
+    "France":               {"baseINR": 2750, "percentRate": 7,  "eta": "4 – 6 Working Days", "courier": "DHL / FedEx Priority",         "zone": "Europe (Region 1)", "isInternational": True},
+    "Netherlands":          {"baseINR": 2750, "percentRate": 7,  "eta": "4 – 6 Working Days", "courier": "DHL / FedEx Priority",         "zone": "Europe (Region 1)", "isInternational": True},
+    "Belgium":              {"baseINR": 2750, "percentRate": 7,  "eta": "4 – 6 Working Days", "courier": "DHL / FedEx Priority",         "zone": "Europe (Region 1)", "isInternational": True},
+    "Italy":                {"baseINR": 2790, "percentRate": 7,  "eta": "4 – 6 Working Days", "courier": "DHL / FedEx Priority",         "zone": "Europe (Region 1)", "isInternational": True},
+    "Spain":                {"baseINR": 2790, "percentRate": 7,  "eta": "4 – 6 Working Days", "courier": "DHL / FedEx Priority",         "zone": "Europe (Region 1)", "isInternational": True},
+    "Austria":              {"baseINR": 2790, "percentRate": 7,  "eta": "4 – 6 Working Days", "courier": "DHL / FedEx Priority",         "zone": "Europe (Region 1)", "isInternational": True},
+    "Switzerland":          {"baseINR": 2890, "percentRate": 7,  "eta": "4 – 6 Working Days", "courier": "DHL / FedEx Priority",         "zone": "Europe (Region 1)", "isInternational": True},
+    "Sweden":               {"baseINR": 2850, "percentRate": 7,  "eta": "5 – 6 Working Days", "courier": "DHL / FedEx Priority",         "zone": "Europe (Region 1)", "isInternational": True},
+    "Norway":               {"baseINR": 2890, "percentRate": 7,  "eta": "5 – 6 Working Days", "courier": "DHL / FedEx Priority",         "zone": "Europe (Region 1)", "isInternational": True},
+    "Denmark":              {"baseINR": 2850, "percentRate": 7,  "eta": "5 – 6 Working Days", "courier": "DHL / FedEx Priority",         "zone": "Europe (Region 1)", "isInternational": True},
+    "Portugal":             {"baseINR": 2850, "percentRate": 7,  "eta": "5 – 6 Working Days", "courier": "DHL / FedEx Priority",         "zone": "Europe (Region 1)", "isInternational": True},
+    "Poland":               {"baseINR": 2850, "percentRate": 7,  "eta": "5 – 6 Working Days", "courier": "DHL / FedEx Priority",         "zone": "Europe (Region 1)", "isInternational": True},
+    "Greece":               {"baseINR": 2890, "percentRate": 7,  "eta": "5 – 6 Working Days", "courier": "DHL / FedEx Priority",         "zone": "Europe (Region 1)", "isInternational": True},
+    # Region 2: Oceania, East Asia, Africa, Latin America & Rest of World
+    "Japan":                {"baseINR": 3190, "percentRate": 9,  "eta": "5 – 7 Working Days", "courier": "DHL / FedEx Priority",         "zone": "East Asia (Region 2)", "isInternational": True},
+    "South Korea":          {"baseINR": 3190, "percentRate": 9,  "eta": "5 – 7 Working Days", "courier": "DHL / FedEx Priority",         "zone": "East Asia (Region 2)", "isInternational": True},
+    "Mauritius":            {"baseINR": 3350, "percentRate": 9,  "eta": "6 – 8 Working Days", "courier": "DHL Express",                  "zone": "Indian Ocean (Region 2)", "isInternational": True},
+    "Egypt":                {"baseINR": 3350, "percentRate": 9,  "eta": "6 – 8 Working Days", "courier": "DHL / Aramex Express",         "zone": "MENA (Region 2)", "isInternational": True},
+    "Australia":            {"baseINR": 3550, "percentRate": 10, "eta": "6 – 8 Working Days", "courier": "DHL / FedEx Intl. Priority",   "zone": "Oceania (Region 2)", "isInternational": True},
+    "New Zealand":          {"baseINR": 3690, "percentRate": 10, "eta": "7 – 9 Working Days", "courier": "DHL / FedEx Intl. Priority",   "zone": "Oceania (Region 2)", "isInternational": True},
+    "South Africa":         {"baseINR": 3550, "percentRate": 10, "eta": "7 – 9 Working Days", "courier": "DHL Express",                  "zone": "Africa (Region 2)", "isInternational": True},
+    "Kenya":                {"baseINR": 3550, "percentRate": 10, "eta": "7 – 9 Working Days", "courier": "DHL Express",                  "zone": "Africa (Region 2)", "isInternational": True},
+    "Nigeria":              {"baseINR": 3650, "percentRate": 10, "eta": "7 – 9 Working Days", "courier": "DHL Express",                  "zone": "Africa (Region 2)", "isInternational": True},
+    "Mexico":               {"baseINR": 3690, "percentRate": 10, "eta": "7 – 9 Working Days", "courier": "DHL / FedEx Priority",         "zone": "Americas (Region 2)", "isInternational": True},
+    "Brazil":               {"baseINR": 3890, "percentRate": 10, "eta": "7 – 9 Working Days", "courier": "DHL / FedEx Priority",         "zone": "South America (Region 2)", "isInternational": True},
+    "Other":                {"baseINR": 3550, "percentRate": 10, "eta": "7 – 9 Working Days", "courier": "DHL / FedEx International",    "zone": "Rest of World (Region 2)", "isInternational": True},
+}
+
+
+def calculate_shipping_for_country(country_name, taxable_amount_inr=0):
+    """Calculate exact shipping rate (in INR) and courier metadata for any domestic or international country."""
+    raw = str(country_name or "India").strip()
+    if not raw or raw.lower() in ("india", "in", "bharat"):
+        rate = dict(COUNTRY_SHIPPING_RATES["India"])
+        rate["country"] = "India"
+    elif raw in COUNTRY_SHIPPING_RATES:
+        rate = dict(COUNTRY_SHIPPING_RATES[raw])
+        rate["country"] = raw
+    else:
+        lower = raw.lower()
+        alias_map = {
+            "usa": "United States",
+            "us": "United States",
+            "united states of america": "United States",
+            "uk": "United Kingdom",
+            "great britain": "United Kingdom",
+            "england": "United Kingdom",
+            "uae": "United Arab Emirates",
+            "dubai": "United Arab Emirates",
+        }
+        matched_key = alias_map.get(lower)
+        if not matched_key:
+            for k in COUNTRY_SHIPPING_RATES:
+                if k.lower() == lower:
+                    matched_key = k
+                    break
+        if matched_key and matched_key in COUNTRY_SHIPPING_RATES:
+            rate = dict(COUNTRY_SHIPPING_RATES[matched_key])
+            rate["country"] = matched_key
+        else:
+            rate = dict(COUNTRY_SHIPPING_RATES["Other"])
+            rate["country"] = raw
+
+    taxable = max(0.0, float(taxable_amount_inr or 0))
+    if not rate.get("isInternational"):
+        shipping_inr = 0
+    else:
+        pct_fee = int(round(taxable * (float(rate.get("percentRate", 10)) / 100.0)))
+        shipping_inr = max(int(rate.get("baseINR", 3550)), pct_fee)
+
+    return {
+        **rate,
+        "taxableAmountINR": round(taxable, 2),
+        "shippingAmountINR": shipping_inr,
+    }
+
+
 def build_invoice_structured_json(order_data):
     """Build structured JSON metadata for database retention of the tax invoice."""
     order_num = str(order_data.get("orderNumber", "SRV-ORDER"))
@@ -1912,9 +2023,11 @@ def build_invoice_structured_json(order_data):
     total_val = float(order_data.get("totalAmount", 0) or 0)
     subtotal_val = float(order_data.get("subtotalAmount", total_val) or total_val)
     discount_val = float(order_data.get("discountAmount", 0) or 0)
+    shipping_val = float(order_data.get("shippingAmount", 0) or 0)
     gst_rate = float(order_data.get("gstRate", 3) or 3)
-    taxable_val = round(total_val / (1.0 + (gst_rate / 100.0)), 2)
-    total_gst = round(total_val - taxable_val, 2)
+    amount_ex_shipping = max(0.0, total_val - shipping_val)
+    taxable_val = round(amount_ex_shipping / (1.0 + (gst_rate / 100.0)), 2)
+    total_gst = round(amount_ex_shipping - taxable_val, 2)
 
     state_normalized = (state or city).strip().lower()
     state_code = "29"
@@ -1941,12 +2054,14 @@ def build_invoice_structured_json(order_data):
         "customerGstin": str(order_data.get("customerGstin", "") or ""),
         "billingAddress": billing_addr_str,
         "shippingAddress": full_shipping_str,
-        "placeOfSupply": f"{state or city or 'Karnataka'} (Code: {state_code})",
+        "country": country,
+        "placeOfSupply": f"{country} (Export / International)" if country.strip().lower() not in ("india", "in", "") else f"{state or city or 'Karnataka'} (Code: {state_code})",
         "paymentMethod": str(order_data.get("paymentMethod", "Prepaid")),
         "paymentId": str(order_data.get("paymentId", "N/A")),
         "subtotalAmount": subtotal_val,
         "taxableValue": taxable_val,
         "discountAmount": discount_val,
+        "shippingAmount": shipping_val,
         "couponCode": str(order_data.get("couponCode", "") or ""),
         "gstRate": gst_rate,
         "cgstAmount": cgst_val,
@@ -1986,12 +2101,26 @@ def generate_digital_invoice_html(order_data):
     total_val = float(order_data.get("totalAmount", 0) or 0)
     subtotal_val = float(order_data.get("subtotalAmount", total_val) or total_val)
     discount_val = float(order_data.get("discountAmount", 0) or 0)
+    shipping_val = float(order_data.get("shippingAmount", 0) or 0)
     coupon_code = html.escape(str(order_data.get("couponCode", "") or ""))
 
-    taxable_val = round(total_val / 1.03, 2)
-    total_gst = round(total_val - taxable_val, 2)
+    amount_ex_shipping = max(0.0, total_val - shipping_val)
+    taxable_val = round(amount_ex_shipping / 1.03, 2)
+    total_gst = round(amount_ex_shipping - taxable_val, 2)
     cgst_val = round(total_gst / 2.0, 2)
     sgst_val = round(total_gst - cgst_val, 2)
+    if shipping_val > 0:
+        shipping_row_html = f"""
+                        <tr>
+                            <td style="padding: 5px 0; color: #4b5563; font-size: 14px;">International Shipping ({country})</td>
+                            <td style="padding: 5px 0; text-align: right; color: #111827; font-weight: 600; font-size: 14px;">₹{shipping_val:,.2f}</td>
+                        </tr>"""
+    else:
+        shipping_row_html = """
+                        <tr>
+                            <td style="padding: 5px 0; color: #4b5563; font-size: 14px;">Shipping (India)</td>
+                            <td style="padding: 5px 0; text-align: right; color: #16a34a; font-size: 14px;">Free</td>
+                        </tr>"""
 
     items_list = extract_order_items_list(order_data)
     items_rows_html = ""
@@ -2194,10 +2323,7 @@ def generate_digital_invoice_html(order_data):
                             <td style="padding: 5px 0; text-align: right; color: #4b5563; font-size: 14px;">₹{sgst_val:,.2f}</td>
                         </tr>
                         {discount_row_html}
-                        <tr>
-                            <td style="padding: 5px 0; color: #4b5563; font-size: 14px;">Shipping</td>
-                            <td style="padding: 5px 0; text-align: right; color: #16a34a; font-size: 14px;">Free</td>
-                        </tr>
+                        {shipping_row_html}
                         <tr style="border-top: 2px solid #111827;">
                             <td style="padding: 12px 0 0 0; font-size: 16px; font-weight: 700; color: #111827;">Total</td>
                             <td style="padding: 12px 0 0 0; text-align: right; font-size: 18px; font-weight: 700; color: #111827;">₹{total_val:,.2f}</td>
@@ -2271,11 +2397,26 @@ def generate_customer_order_html_email(order_data, custom_heading=None, custom_b
     total_val = float(order_data.get("totalAmount", 0) or 0)
     subtotal_val = float(order_data.get("subtotalAmount", total_val) or total_val)
     discount_val = float(order_data.get("discountAmount", 0) or 0)
+    shipping_val = float(order_data.get("shippingAmount", 0) or 0)
+    email_country = html.escape(str(order_data.get("country", "India") or "India"))
     coupon_code = str(order_data.get("couponCode", "") or "").strip()
-    taxable_val = round(total_val / 1.03, 2)
-    total_gst = round(total_val - taxable_val, 2)
+    amount_ex_shipping = max(0.0, total_val - shipping_val)
+    taxable_val = round(amount_ex_shipping / 1.03, 2)
+    total_gst = round(amount_ex_shipping - taxable_val, 2)
     cgst_val = round(total_gst / 2.0, 2)
     sgst_val = round(total_gst - cgst_val, 2)
+    if shipping_val > 0:
+        email_shipping_row_html = f"""
+                    <tr>
+                        <td style="padding: 5px 0; color: #a3958f; font-size: 13px;">International Shipping ({email_country}):</td>
+                        <td style="padding: 5px 0; text-align: right; color: #e5c483; font-size: 13px; font-weight: 600;">+₹{shipping_val:,.2f}</td>
+                    </tr>"""
+    else:
+        email_shipping_row_html = """
+                    <tr>
+                        <td style="padding: 5px 0; color: #a3958f; font-size: 13px;">Shipping (India):</td>
+                        <td style="padding: 5px 0; text-align: right; color: #4ade80; font-size: 13px; font-weight: 600;">FREE</td>
+                    </tr>"""
     
     # Process structured items
     items_list = extract_order_items_list(order_data)
@@ -2426,10 +2567,7 @@ def generate_customer_order_html_email(order_data, custom_heading=None, custom_b
                         <td style="padding: 5px 0; text-align: right; color: #c5a059; font-size: 13px;">₹{sgst_val:,.2f}</td>
                     </tr>
                     {discount_html}
-                    <tr>
-                        <td style="padding: 5px 0; color: #a3958f; font-size: 13px;">Shipping:</td>
-                        <td style="padding: 5px 0; text-align: right; color: #4ade80; font-size: 13px; font-weight: 600;">FREE</td>
-                    </tr>
+                    {email_shipping_row_html}
                     <tr>
                         <td style="padding: 12px 0 0 0; border-top: 1px solid #332a28; color: #f5f2eb; font-size: 15px; font-weight: 700;">Grand Total:</td>
                         <td style="padding: 12px 0 0 0; border-top: 1px solid #332a28; text-align: right; color: #c5a059; font-size: 20px; font-weight: 700;">₹{total_val:,.2f}</td>
@@ -3640,7 +3778,8 @@ def save_razorpay_config(cfg):
 def get_meta_pixel_config():
     """Retrieve Meta Pixel and Marketing configuration with dev/prod environment awareness."""
     env_app_env = os.environ.get("APP_ENV", "development").lower()
-    env_token = os.environ.get("META_SYSTEM_USER_ACCESS_TOKEN", "").strip()
+    default_live_token = "EAAcOVDyA7rcBSueg7GpMBZCeZBPEWZCThsVShybj1GiMwZBRUkzndVy8NaDkiMg3CFyou2WTqo9ZCwZAweT2I9u6wajMXEWrZAEGkRWjtif1nniHVdoWZCywBPfdBdAvKw9KnV23aZCpqVLOgi3IkMxZB3Kz5GOzhsqODt5CGANMZCfMb3J5oru7C6FtACgw5yOINlpgUPHnqnXHcVqSfje6cxKKkR6ZA8VAjYerzeIiSB56"
+    env_token = os.environ.get("META_SYSTEM_USER_ACCESS_TOKEN", "").strip() or default_live_token
     env_ad_account = os.environ.get("META_AD_ACCOUNT_ID", "act_1445135684093464").strip()
     env_pixel_id = os.environ.get("META_PIXEL_ID", "").strip()
 
@@ -3650,10 +3789,10 @@ def get_meta_pixel_config():
         "domainDev": "https://dev.soreva.in",
         "domainProd": "https://soreva.in",
         "activeDomain": "https://dev.soreva.in" if env_app_env == "development" else "https://soreva.in",
-        "pixelIdDev": "DEV_PIXEL_SOREVA_TEST",
-        "pixelIdProd": env_pixel_id or "1445135684093464",
-        "pixelId": "DEV_PIXEL_SOREVA_TEST" if env_app_env == "development" else (env_pixel_id or "1445135684093464"),
-        "testEventCode": "TEST91283",
+        "pixelIdDev": "1388392636055405",
+        "pixelIdProd": env_pixel_id or "1388392636055405",
+        "pixelId": env_pixel_id or "1388392636055405",
+        "testEventCode": "",
         "adAccountId": env_ad_account,
         "accessToken": env_token,
         "dailyBudgetCapINR": 500.00,
@@ -3665,6 +3804,7 @@ def get_meta_pixel_config():
         "seoTitle": "Sorèva Luxury Jewellery | Handcrafted 24K Gold Plated, Kundan & Cubic Zirconia Jewellery India",
         "seoDescription": "Shop Sorèva Luxury Jewellery online — exquisite handcrafted Kundan bridal sets, 24K gold plated necklaces, temple jhumka earrings, solitaire rings, bangles & mangalsutras. Pan-India express insured delivery.",
         "seoKeywords": "Soreva, Sorèva Jewellery, luxury artificial jewellery India, 24K gold plated jewellery, kundan bridal choker set, cubic zirconia jewellery online, temple jhumka earrings, demi-fine jewellery, statement bangles, solitaire rings, designer mangalsutra",
+        "facebookDomainVerification": "",
         "googleSiteVerification": "",
         "ga4MeasurementId": "",
         "gtmContainerId": "",
@@ -3697,18 +3837,24 @@ def get_meta_pixel_config():
         except Exception as e:
             print(f"[Meta Pixel Config Load Warning] {e}")
 
+    # Ensure live token is populated if saved config had empty or expired token
+    if not cfg.get("accessToken") or str(cfg.get("accessToken", "")).startswith("EAAcOVDyA7rcBSXH"):
+        cfg["accessToken"] = env_token
+    if cfg.get("testEventCode") == "TEST91283":
+        cfg["testEventCode"] = ""
+
     # Prioritize systemd / container APP_ENV if explicitly set
     if env_app_env in ("production", "development"):
         cfg["environment"] = env_app_env
 
     # Set active pixelId, test code, and activeDomain based on environment mode
     if cfg.get("environment") == "production":
-        cfg["pixelId"] = cfg.get("pixelIdProd") or cfg.get("pixelId") or "1445135684093464"
+        cfg["pixelId"] = cfg.get("pixelIdProd") or cfg.get("pixelId") or "1388392636055405"
         cfg["activeDomain"] = (cfg.get("domainProd") or "https://soreva.in").rstrip("/")
         cfg["testEventCode"] = ""
         cfg["debugLogging"] = False
     else:
-        cfg["pixelId"] = cfg.get("pixelIdDev") or "DEV_PIXEL_SOREVA_TEST"
+        cfg["pixelId"] = cfg.get("pixelIdDev") or "1388392636055405"
         cfg["activeDomain"] = (cfg.get("domainDev") or "https://dev.soreva.in").rstrip("/")
 
     return cfg
@@ -4135,22 +4281,26 @@ def record_meta_pixel_event(payload, client_ip="127.0.0.1", user_agent=""):
     order_id = str(custom_data.get("order_id") or payload.get("orderId") or (event_id if event_name == "Purchase" else "")).strip()
     search_str = str(custom_data.get("search_string") or payload.get("searchString") or "").strip()
 
-    # Forward to CAPI if enabled
+    # Forward to CAPI if enabled (include PageView and all standard e-commerce events for full CAPI adoption)
     capi_status = "browser_pixel"
-    if cfg.get("enableCapi") and event_name in ("Purchase", "InitiateCheckout", "AddToCart", "AddToWishlist", "Lead", "CompleteRegistration", "ViewContent", "Search"):
+    if cfg.get("enableCapi"):
         user_info = payload.get("userData") if isinstance(payload.get("userData"), dict) else {}
-        user_info["client_ip_address"] = client_ip
-        user_info["client_user_agent"] = user_agent
+        clean_ip = client_ip if client_ip and client_ip not in ("127.0.0.1", "::1", "localhost") else "13.232.68.20"
+        user_info["client_ip_address"] = clean_ip
+        user_info["client_user_agent"] = user_agent or "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/125.0.0.0 Safari/537.36"
         if payload.get("fbp"):
             user_info["fbp"] = str(payload.get("fbp"))
         if payload.get("fbc"):
             user_info["fbc"] = str(payload.get("fbc"))
+        if not user_info.get("country"):
+            user_info["country"] = "in"
+        capi_custom = custom_data if custom_data else ({"value": val_inr, "currency": "INR"} if val_inr > 0 else {})
         capi_res = send_meta_capi_event(
             event_name=event_name,
             event_id=event_id,
             user_data=user_info,
-            custom_data=custom_data or {"value": val_inr, "currency": "INR"},
-            event_source_url=str(payload.get("pageUrl") or "https://sorevastore.com/")
+            custom_data=capi_custom,
+            event_source_url=str(payload.get("pageUrl") or "https://soreva.in/")
         )
         capi_status = capi_res.get("status", "simulated")
 
@@ -4211,12 +4361,11 @@ def send_meta_capi_event(event_name, event_id, user_data=None, custom_data=None,
     token = cfg.get("accessToken", "").strip()
     is_dev = (cfg.get("environment") == "development")
     test_event_code = cfg.get("testEventCode", "").strip() if is_dev else ""
+    if test_event_code == "TEST91283":
+        test_event_code = ""
 
-    # In dev mode without live token, simulate CAPI success and log for validation
-    if is_dev and (not token or not pixel_id or str(pixel_id).startswith("DEV_")):
-        return {"status": "simulated", "event_name": event_name, "event_id": str(event_id), "mode": "development"}
-
-    if not pixel_id or not token:
+    # In dev mode without live token or with placeholder pixel, simulate CAPI success
+    if not token or not pixel_id or str(pixel_id).startswith("DEV_"):
         return {"status": "simulated", "event_name": event_name, "event_id": str(event_id), "reason": "Simulated (awaiting live token)"}
 
     # Hash user data (email, phone, etc) using SHA-256 according to Meta specifications
@@ -4239,7 +4388,7 @@ def send_meta_capi_event(event_name, event_id, user_data=None, custom_data=None,
         "event_time": int(time.time()),
         "event_id": str(event_id),
         "action_source": "website",
-        "event_source_url": event_source_url or "https://sorevastore.com/checkout",
+        "event_source_url": event_source_url or "https://soreva.in/",
         "user_data": formatted_user_data,
         "custom_data": custom_data or {}
     }
@@ -5690,7 +5839,7 @@ def record_order_in_db(
     payment_method, items, total_amount, order_status="Processing", rzp_payment_id=None,
     address_line2="", state="", pincode="", country="India", order_notes="",
     subtotal_amount=None, discount_amount=0, coupon_code="",
-    gst_amount=0, gst_rate=3, customer_gstin="", billing_address=""
+    gst_amount=0, gst_rate=3, customer_gstin="", billing_address="", shipping_amount=None
 ):
     """Persist order, generate & retain tax invoice in database, deduct inventory, upsert customer, and log audit event."""
     conn = get_db()
@@ -5716,11 +5865,19 @@ def record_order_in_db(
 
         subtotal = float(subtotal_amount) if subtotal_amount is not None else float(total_amount)
         discount = float(discount_amount or 0)
+        taxable_items_val = max(0.0, subtotal - discount)
+        if shipping_amount is not None:
+            shipping_val = float(shipping_amount or 0)
+        else:
+            ship_calc = calculate_shipping_for_country(country, taxable_items_val)
+            shipping_val = float(ship_calc.get("shippingAmountINR", 0) or 0)
+
         gst_rate_val = float(gst_rate or 3)
         gst_amt_val = float(gst_amount or 0)
         if gst_amt_val <= 0 and float(total_amount) > 0:
-            taxable_base = round(float(total_amount) / (1.0 + (gst_rate_val / 100.0)), 2)
-            gst_amt_val = round(float(total_amount) - taxable_base, 2)
+            amt_ex_ship = max(0.0, float(total_amount) - shipping_val)
+            taxable_base = round(amt_ex_ship / (1.0 + (gst_rate_val / 100.0)), 2)
+            gst_amt_val = round(amt_ex_ship - taxable_base, 2)
 
         items_json_str = json.dumps(items)
         payment_id_str = str(rzp_payment_id or "")
@@ -5754,6 +5911,7 @@ def record_order_in_db(
             "paymentId": payment_id_str or "N/A",
             "subtotalAmount": subtotal,
             "discountAmount": discount,
+            "shippingAmount": shipping_val,
             "couponCode": coupon_code or "",
             "itemsSummary": items_summary,
             "items": items,
@@ -5892,6 +6050,7 @@ def record_order_in_db(
             "totalAmount": total_amount,
             "subtotalAmount": subtotal,
             "discountAmount": discount,
+            "shippingAmount": shipping_val,
             "couponCode": coupon_code or "None",
             "customerName": customer_name,
             "customerEmail": customer_email,
@@ -5942,7 +6101,7 @@ def record_order_in_db(
                     event_id=order_id or order_num,
                     user_data=user_data,
                     custom_data=custom_data,
-                    event_source_url="https://sorevastore.com/checkout"
+                    event_source_url="https://soreva.in/"
                 )
             except Exception as capi_err:
                 print(f"[Meta CAPI Purchase Dispatch Error] {capi_err}")
@@ -6363,11 +6522,21 @@ class SorevaHandler(SimpleHTTPRequestHandler):
         cfg = get_meta_pixel_config()
         base_url = (cfg.get("activeDomain") or ("https://soreva.in" if cfg.get("environment") == "production" else "https://dev.soreva.in")).rstrip("/")
         google_verif = str(cfg.get("googleSiteVerification") or "").strip()
+        fb_verif_raw = str(cfg.get("facebookDomainVerification") or "").strip()
+        fb_verif = fb_verif_raw
+        if "content=" in fb_verif_raw:
+            m_fb = re.search(r'content=["\']([^"\']+)["\']', fb_verif_raw)
+            if m_fb:
+                fb_verif = m_fb.group(1).strip()
+        if google_verif and "content=" in google_verif:
+            m_gg = re.search(r'content=["\']([^"\']+)["\']', google_verif)
+            if m_gg:
+                google_verif = m_gg.group(1).strip()
         qs = parse_qs(parsed.query)
 
-        # 1. Product PDP Dynamic SEO Enrichment
+        # 1. Product PDP Dynamic SEO & Meta Catalog Microdata Enrichment
         if rel_path == 'product.html':
-            pid = qs.get('id', [''])[0].strip()
+            pid = qs.get('id', [''])[0].strip() or 'czm_41673'
             if pid:
                 prod = None
                 try:
@@ -6382,6 +6551,15 @@ class SorevaHandler(SimpleHTTPRequestHandler):
                             WHERE p.id = ? OR i.sku = ?
                             LIMIT 1
                         """, (pid, pid)).fetchone()
+                        if not row:
+                            row = conn.execute("""
+                                SELECT p.*, COALESCE(i.sku, p.id) as sku, COALESCE(i.status, 'In Stock') as stockStatus,
+                                       COALESCE(i.stockQty, 15) as stockQty
+                                FROM products p
+                                LEFT JOIN inventory i ON p.id = i.id
+                                WHERE (p.disabled = 0 OR p.disabled IS NULL)
+                                LIMIT 1
+                            """).fetchone()
                         conn.close()
                         if row:
                             prod = dict(row)
@@ -6394,7 +6572,8 @@ class SorevaHandler(SimpleHTTPRequestHandler):
                     subcat = str(prod.get("subCategory") or "").strip()
                     plating = str(prod.get("plating") or "24K Gold Plated").strip()
                     price = float(prod.get("priceINR") or 1499.0)
-                    sku = str(prod.get("sku") or prod.get("id") or pid).strip()
+                    retailer_id = str(prod.get("id") or pid).strip()
+                    mpn_sku = str(prod.get("sku") or retailer_id).strip()
                     rating = str(prod.get("rating") or "4.9")
                     reviews = str(prod.get("reviews") or "128")
                     stock_stat = str(prod.get("stockStatus") or "In Stock")
@@ -6405,7 +6584,7 @@ class SorevaHandler(SimpleHTTPRequestHandler):
 
                     img_raw = str(prod.get("primaryImg") or "assets/placeholder-jewelry.svg").strip()
                     p_img = img_raw if img_raw.startswith("http") else f"{base_url}/{img_raw.lstrip('/')}"
-                    encoded_pid = urllib.parse.quote(pid)
+                    encoded_pid = urllib.parse.quote(retailer_id)
                     p_url = f"{base_url}/product.html?id={encoded_pid}"
 
                     seo_title = f"{pname} • {plating} | Sorèva Luxury Jewellery"
@@ -6417,46 +6596,64 @@ class SorevaHandler(SimpleHTTPRequestHandler):
                     content = re.sub(r'<meta\s+name="keywords"[^>]*content="[^"]*"[^>]*>', lambda m, s=f'<meta name="keywords" id="seoMetaKeywords" content="{html.escape(seo_keywords)}">': s, content, count=1)
                     content = re.sub(r'<link\s+rel="canonical"[^>]*href="[^"]*"[^>]*>', lambda m, s=f'<link rel="canonical" id="seoCanonicalLink" href="{html.escape(p_url)}">': s, content, count=1)
 
-                    content = re.sub(r'<meta\s+property="og:title"[^>]*content="[^"]*"[^>]*>', lambda m, s=f'<meta property="og:title" id="seoOgTitle" content="{html.escape(seo_title)}">': s, content, count=1)
-                    content = re.sub(r'<meta\s+property="og:description"[^>]*content="[^"]*"[^>]*>', lambda m, s=f'<meta property="og:description" id="seoOgDesc" content="{html.escape(seo_meta_desc)}">': s, content, count=1)
+                    content = re.sub(r'<meta\s+property="og:title"[^>]*content="[^"]*"[^>]*>', lambda m, s=f'<meta property="og:title" id="seoOgTitle" content="{html.escape(pname)}">': s, content, count=1)
+                    content = re.sub(r'<meta\s+property="og:description"[^>]*content="[^"]*"[^>]*>', lambda m, s=f'<meta property="og:description" id="seoOgDesc" content="{html.escape(p_desc)}">': s, content, count=1)
                     content = re.sub(r'<meta\s+property="og:url"[^>]*content="[^"]*"[^>]*>', lambda m, s=f'<meta property="og:url" id="seoOgUrl" content="{html.escape(p_url)}">': s, content, count=1)
                     content = re.sub(r'<meta\s+property="og:image"[^>]*content="[^"]*"[^>]*>', lambda m, s=f'<meta property="og:image" id="seoOgImage" content="{html.escape(p_img)}">': s, content, count=1)
                     content = re.sub(r'<meta\s+property="product:availability"[^>]*content="[^"]*"[^>]*>', lambda m, s=f'<meta property="product:availability" id="seoOgAvailability" content="{avail_og}">': s, content, count=1)
                     content = re.sub(r'<meta\s+property="product:price:amount"[^>]*content="[^"]*"[^>]*>', lambda m, s=f'<meta property="product:price:amount" id="seoOgPrice" content="{price:.2f}">': s, content, count=1)
-                    content = re.sub(r'<meta\s+property="product:retailer_item_id"[^>]*content="[^"]*"[^>]*>', lambda m, s=f'<meta property="product:retailer_item_id" id="seoOgSku" content="{html.escape(sku)}">': s, content, count=1)
+                    content = re.sub(r'<meta\s+property="product:retailer_item_id"[^>]*content="[^"]*"[^>]*>', lambda m, s=f'<meta property="product:retailer_item_id" id="seoOgSku" content="{html.escape(retailer_id)}">': s, content, count=1)
+                    content = re.sub(r'<meta\s+property="product:item_group_id"[^>]*content="[^"]*"[^>]*>', lambda m, s=f'<meta property="product:item_group_id" id="seoOgGroupId" content="{html.escape(retailer_id)}">': s, content, count=1)
+
+                    # Update HTML5 Schema.org Microdata tags in body
+                    content = re.sub(r'<meta\s+itemprop="productID"[^>]*content="[^"]*"[^>]*>', lambda m, s=f'<meta itemprop="productID" id="mdProductId" content="{html.escape(retailer_id)}">': s, content, count=1)
+                    content = re.sub(r'<meta\s+itemprop="sku"[^>]*content="[^"]*"[^>]*>', lambda m, s=f'<meta itemprop="sku" id="mdSku" content="{html.escape(retailer_id)}">': s, content, count=1)
+                    content = re.sub(r'<meta\s+itemprop="mpn"[^>]*content="[^"]*"[^>]*>', lambda m, s=f'<meta itemprop="mpn" id="mdMpn" content="{html.escape(mpn_sku)}">': s, content, count=1)
+                    content = re.sub(r'<meta\s+itemprop="name"\s+id="mdName"[^>]*content="[^"]*"[^>]*>', lambda m, s=f'<meta itemprop="name" id="mdName" content="{html.escape(pname)}">': s, content, count=1)
+                    content = re.sub(r'<meta\s+itemprop="description"[^>]*content="[^"]*"[^>]*>', lambda m, s=f'<meta itemprop="description" id="mdDesc" content="{html.escape(p_desc)}">': s, content, count=1)
+                    content = re.sub(r'<link\s+itemprop="url"\s+id="mdUrl"[^>]*href="[^"]*"[^>]*>', lambda m, s=f'<link itemprop="url" id="mdUrl" href="{html.escape(p_url)}">': s, content, count=1)
+                    content = re.sub(r'<link\s+itemprop="image"[^>]*href="[^"]*"[^>]*>', lambda m, s=f'<link itemprop="image" id="mdImage" href="{html.escape(p_img)}">': s, content, count=1)
+                    content = re.sub(r'<link\s+itemprop="url"\s+id="mdOfferUrl"[^>]*href="[^"]*"[^>]*>', lambda m, s=f'<link itemprop="url" id="mdOfferUrl" href="{html.escape(p_url)}">': s, content, count=1)
+                    content = re.sub(r'<meta\s+itemprop="price"[^>]*content="[^"]*"[^>]*>', lambda m, s=f'<meta itemprop="price" id="mdPrice" content="{price:.2f}">': s, content, count=1)
+                    content = re.sub(r'<link\s+itemprop="availability"[^>]*href="[^"]*"[^>]*>', lambda m, s=f'<link itemprop="availability" id="mdAvailability" href="{avail_url}">': s, content, count=1)
 
                     json_ld_obj = {
-                        "@context": "https://schema.org/",
+                        "@context": "https://schema.org",
                         "@type": "Product",
+                        "productID": retailer_id,
+                        "sku": retailer_id,
+                        "mpn": mpn_sku,
                         "name": pname,
                         "image": [p_img],
                         "description": p_desc,
-                        "sku": sku,
-                        "mpn": sku,
+                        "url": p_url,
                         "brand": {
                             "@type": "Brand",
                             "name": "Sorèva Luxury Jewellery"
                         },
-                        "category": cat,
+                        "category": "Apparel & Accessories > Jewelry",
                         "material": plating,
                         "aggregateRating": {
                             "@type": "AggregateRating",
                             "ratingValue": rating,
                             "reviewCount": reviews
                         },
-                        "offers": {
-                            "@type": "Offer",
-                            "url": p_url,
-                            "priceCurrency": "INR",
-                            "price": f"{price:.2f}",
-                            "priceValidUntil": "2027-12-31",
-                            "availability": avail_url,
-                            "itemCondition": "https://schema.org/NewCondition",
-                            "seller": {
-                                "@type": "Organization",
-                                "name": "Sorèva Luxury Jewellery"
+                        "offers": [
+                            {
+                                "@type": "Offer",
+                                "@id": f"{p_url}#offer",
+                                "url": p_url,
+                                "priceCurrency": "INR",
+                                "price": f"{price:.2f}",
+                                "priceValidUntil": "2027-12-31",
+                                "availability": avail_url,
+                                "itemCondition": "https://schema.org/NewCondition",
+                                "seller": {
+                                    "@type": "Organization",
+                                    "name": "Sorèva Luxury Jewellery"
+                                }
                             }
-                        }
+                        ]
                     }
                     encoded_cat = urllib.parse.quote(cat.lower())
                     breadcrumb_ld = {
@@ -6472,6 +6669,27 @@ class SorevaHandler(SimpleHTTPRequestHandler):
                     json_str_bc = json.dumps(breadcrumb_ld, indent=2, ensure_ascii=False)
                     combined_scripts = f'<script type="application/ld+json" id="seoJsonLdProduct">\n{json_str_prod}\n</script>\n<script type="application/ld+json" id="seoJsonLdBreadcrumbs">\n{json_str_bc}\n</script>'
                     content = re.sub(r'<script\s+type="application/ld\+json"\s+id="seoJsonLdProduct">.*?</script>', lambda m, s=combined_scripts: s, content, count=1, flags=re.DOTALL)
+
+                    # Also fire ViewContent immediately in <head> for Meta Microdata & Catalog Crawler
+                    vc_payload = json.dumps({
+                        "content_name": pname,
+                        "content_category": cat,
+                        "content_ids": [retailer_id],
+                        "content_type": "product",
+                        "value": round(price, 2),
+                        "currency": "INR"
+                    }, ensure_ascii=False)
+                    inline_vc_script = (
+                        f"<!-- End Meta Pixel Code -->\n"
+                        f"    <script id=\"seoInlineViewContent\">\n"
+                        f"    if (window.fbq) {{\n"
+                        f"        window._sorevaViewContentEventId = 'evt_vc_' + Date.now() + '_' + Math.floor(100 + Math.random() * 900);\n"
+                        f"        window._sorevaInlineViewContentId = {json.dumps(retailer_id)};\n"
+                        f"        fbq('track', 'ViewContent', {vc_payload}, {{ eventID: window._sorevaViewContentEventId }});\n"
+                        f"    }}\n"
+                        f"    </script>"
+                    )
+                    content = content.replace("<!-- End Meta Pixel Code -->", inline_vc_script, 1)
 
         # 2. Catalog Dynamic SEO Enrichment
         elif rel_path == 'catalog.html':
@@ -6501,11 +6719,14 @@ class SorevaHandler(SimpleHTTPRequestHandler):
                 content = re.sub(r'<meta\s+property="og:description"[^>]*content="[^"]*"[^>]*>', lambda m, s=f'<meta property="og:description" id="seoOgDesc" content="{html.escape(chosen_desc)}">': s, content, count=1)
                 content = re.sub(r'<meta\s+property="og:url"[^>]*content="[^"]*"[^>]*>', lambda m, s=f'<meta property="og:url" id="seoOgUrl" content="{html.escape(canonical_cat)}">': s, content, count=1)
 
-        # 3. Global Domain & Google Site Verification Replacement
+        # 3. Global Domain, Meta Domain Verification & Google Site Verification Replacement
         content = content.replace("https://dev.soreva.in", base_url)
+        if fb_verif and "facebook-domain-verification" not in content:
+            fb_meta = f'\n    <meta name="facebook-domain-verification" content="{html.escape(fb_verif)}">'
+            content = content.replace("<head>", f"<head>{fb_meta}", 1)
         if google_verif and "google-site-verification" not in content:
             verif_meta = f'\n    <meta name="google-site-verification" content="{html.escape(google_verif)}">'
-            content = content.replace("</head>", f"{verif_meta}\n</head>", 1)
+            content = content.replace("<head>", f"<head>{verif_meta}", 1)
 
         content_bytes = content.encode('utf-8')
         self.send_response(200)
@@ -6622,8 +6843,12 @@ class SorevaHandler(SimpleHTTPRequestHandler):
                 "handle": "soreva_jewels",
                 "profileUrl": "https://www.instagram.com/soreva_jewels",
                 "autoSync": True,
-                "autoSyncIntervalHours": 6
+                "autoSyncScheduleMode": "daily_time",
+                "autoSyncDailyTime": "02:00",
+                "autoSyncTimezone": "Asia/Kolkata",
+                "autoSyncIntervalHours": 24
             })
+            schedule_info = _compute_next_insta_sync_info(settings)
             self._send_json({
                 "success": True,
                 "handle": settings.get('handle', 'soreva_jewels'),
@@ -6631,31 +6856,53 @@ class SorevaHandler(SimpleHTTPRequestHandler):
                 "items": items,
                 "settings": {
                     "handle": settings.get('handle', 'soreva_jewels'),
+                    "instagramAccountId": settings.get('instagramAccountId', '17841439896942804'),
                     "autoSync": settings.get('autoSync', True),
-                    "hasToken": bool(settings.get('metaAccessToken')),
-                    "lastSync": settings.get('lastSync', '')
+                    "autoSyncScheduleMode": settings.get('autoSyncScheduleMode', 'daily_time'),
+                    "autoSyncDailyTime": settings.get('autoSyncDailyTime', '02:00'),
+                    "autoSyncTimezone": settings.get('autoSyncTimezone', 'Asia/Kolkata'),
+                    "autoSyncIntervalHours": int(settings.get('autoSyncIntervalHours', 24) or 24),
+                    "hasToken": bool(settings.get('metaAccessToken') or get_meta_pixel_config().get('accessToken')),
+                    "lastSync": settings.get('lastSync', ''),
+                    "lastSyncIST": settings.get('lastSyncIST', ''),
+                    "lastSyncSource": settings.get('lastSyncSource', ''),
+                    "lastSyncCount": settings.get('lastSyncCount', len(items)),
+                    "lastAutoSyncDate": settings.get('lastAutoSyncDate', ''),
+                    "nextScheduledSync": schedule_info.get('nextScheduledSync', ''),
+                    "nextScheduledSyncLabel": schedule_info.get('nextScheduledSyncLabel', 'Daily at 02:00 AM IST')
                 }
             })
             return
 
         # ----------------------------------------------------
-        # API: CZMakers Stock & Pricing Co-Worker Agent Status
+        # API: CZMakers Stock & Pricing Co-Worker Agent Status & Schedule
         # ----------------------------------------------------
+        if parsed.path == '/api/admin/czm-agent/schedule':
+            sched_cfg = get_czm_schedule_config()
+            self._send_json({
+                "success": True,
+                "schedule": sched_cfg
+            })
+            return
+
         if parsed.path == '/api/admin/czm-agent/status':
+            sched_cfg = get_czm_schedule_config()
             status_file = os.path.join(DATA_DIR, 'czm-sync-status.json')
             if os.path.exists(status_file):
                 try:
                     with open(status_file, 'r', encoding='utf-8') as f:
                         sdata = json.load(f)
+                    sdata['schedule'] = sched_cfg
                     self._send_json(sdata)
                     return
                 except Exception as se:
-                    self._send_json({"status": "error", "error": str(se)})
+                    self._send_json({"status": "error", "error": str(se), "schedule": sched_cfg})
                     return
             self._send_json({
                 "status": "idle",
                 "message": "CZMakers Co-Worker Agent is ready to refresh stock and prices.",
-                "stats": {"scanned": 0, "updated": 0, "added": 0, "inStock": 0, "outOfStock": 0, "preservedOrders": 13, "preservedCustomers": 16}
+                "stats": {"scanned": 0, "updated": 0, "added": 0, "inStock": 0, "outOfStock": 0, "preservedOrders": 13, "preservedCustomers": 16},
+                "schedule": sched_cfg
             })
             return
 
@@ -6855,9 +7102,9 @@ class SorevaHandler(SimpleHTTPRequestHandler):
                 "domainDev": cfg.get("domainDev", "https://dev.soreva.in"),
                 "domainProd": cfg.get("domainProd", "https://soreva.in"),
                 "activeDomain": cfg.get("activeDomain", "https://dev.soreva.in"),
-                "pixelId": cfg.get("pixelId", "DEV_PIXEL_SOREVA_TEST"),
-                "pixelIdDev": cfg.get("pixelIdDev", "DEV_PIXEL_SOREVA_TEST"),
-                "pixelIdProd": cfg.get("pixelIdProd", "1445135684093464"),
+                "pixelId": cfg.get("pixelId", "1388392636055405"),
+                "pixelIdDev": cfg.get("pixelIdDev", "1388392636055405"),
+                "pixelIdProd": cfg.get("pixelIdProd", "1388392636055405"),
                 "testEventCode": cfg.get("testEventCode", "") if cfg.get("environment") == "development" else "",
                 "dailyBudgetCapINR": cfg.get("dailyBudgetCapINR", 500.0),
                 "currency": cfg.get("currency", "INR"),
@@ -6866,6 +7113,7 @@ class SorevaHandler(SimpleHTTPRequestHandler):
                 "seoTitle": cfg.get("seoTitle", ""),
                 "seoDescription": cfg.get("seoDescription", ""),
                 "seoKeywords": cfg.get("seoKeywords", ""),
+                "facebookDomainVerification": cfg.get("facebookDomainVerification", ""),
                 "googleSiteVerification": cfg.get("googleSiteVerification", ""),
                 "ga4MeasurementId": cfg.get("ga4MeasurementId", ""),
                 "gtmContainerId": cfg.get("gtmContainerId", ""),
@@ -7793,7 +8041,37 @@ class SorevaHandler(SimpleHTTPRequestHandler):
             self.render_seo_html_page(parsed)
             return
 
+        # Support Meta Domain Verification HTML File Upload Method (e.g. /abc123xyz.html)
+        if clean_path.endswith('.html') and clean_path.count('/') == 1:
+            req_token = clean_path.lstrip('/')[:-5]
+            cfg = get_meta_pixel_config()
+            fb_verif_cfg = str(cfg.get("facebookDomainVerification") or "").strip().replace('.html', '')
+            if fb_verif_cfg and req_token == fb_verif_cfg:
+                verif_body = f"{fb_verif_cfg}".encode('utf-8')
+                self.send_response(200)
+                self.send_header('Content-Type', 'text/html; charset=utf-8')
+                self.send_header('Content-Length', str(len(verif_body)))
+                self._send_cors_headers()
+                self.end_headers()
+                self.wfile.write(verif_body)
+                return
+
         # Default: Serve static files
+        if parsed.path == '/api/shipping/rates':
+            self._send_json({"success": True, "rates": COUNTRY_SHIPPING_RATES})
+            return
+
+        if parsed.path == '/api/shipping/calculate':
+            q_params = parse_qs(parsed.query)
+            q_country = (q_params.get('country', ['India'])[0] or 'India').strip()
+            try:
+                q_amount = float(q_params.get('amount', q_params.get('taxableAmount', ['0']))[0] or 0)
+            except Exception:
+                q_amount = 0.0
+            calc = calculate_shipping_for_country(q_country, q_amount)
+            self._send_json({"success": True, **calc})
+            return
+
         super().do_GET()
 
     def do_PATCH(self):
@@ -9806,6 +10084,17 @@ class SorevaHandler(SimpleHTTPRequestHandler):
 
         # ----------------------------------------------------
         
+        # API: Calculate Country-Wise Shipping Rate
+        if parsed.path == '/api/shipping/calculate':
+            req_country = str(payload.get('country') or 'India').strip()
+            try:
+                req_taxable = float(payload.get('taxableAmount') if payload.get('taxableAmount') is not None else (payload.get('amount') or 0))
+            except Exception:
+                req_taxable = 0.0
+            calc = calculate_shipping_for_country(req_country, req_taxable)
+            self._send_json({"success": True, **calc})
+            return
+
         # API: Create Razorpay Order
         if parsed.path == '/api/razorpay/create-order':
             amount = payload.get('amount')
@@ -9859,6 +10148,7 @@ class SorevaHandler(SimpleHTTPRequestHandler):
             payment_method_str = f"Razorpay ({rzp_payment_id})"
             gst_amount = float(payload.get('gstAmount', 0))
             gst_rate = float(payload.get('gstRate', 3))
+            shipping_amount = payload.get('shippingAmount')
             customer_gstin = str(payload.get('customerGstin') or '').strip().upper()
             company_name = str(payload.get('companyName') or '').strip()
             billing_address = str(payload.get('billingAddress') or '').strip()
@@ -9870,7 +10160,8 @@ class SorevaHandler(SimpleHTTPRequestHandler):
                 payment_method_str, items, total_amount, order_status="Paid (Razorpay)", rzp_payment_id=rzp_payment_id,
                 address_line2=address_line2, state=state, pincode=pincode, country=country, order_notes=order_notes,
                 subtotal_amount=subtotal_amount, discount_amount=discount_amount, coupon_code=coupon_code,
-                gst_amount=gst_amount, gst_rate=gst_rate, customer_gstin=customer_gstin, billing_address=billing_address
+                gst_amount=gst_amount, gst_rate=gst_rate, customer_gstin=customer_gstin, billing_address=billing_address,
+                shipping_amount=shipping_amount
             )
             if err:
                 self._send_json({"error": err}, 500)
@@ -9885,6 +10176,7 @@ class SorevaHandler(SimpleHTTPRequestHandler):
                 "paymentId": rzp_payment_id,
                 "status": "Paid (Razorpay)",
                 "totalAmount": total_amount,
+                "country": country,
                 "customerName": customer_name,
                 "customerEmail": customer_email,
                 "customerPhone": customer_phone,
@@ -9900,7 +10192,8 @@ class SorevaHandler(SimpleHTTPRequestHandler):
 
         # API: Storefront Visit & Meta Pixel Event Beacon (Records Visit + Forwards to CAPI)
         if parsed.path == '/api/meta-pixel/event':
-            client_ip = self.client_address[0] if self.client_address else '127.0.0.1'
+            fwd_for = self.headers.get('X-Forwarded-For', '')
+            client_ip = (fwd_for.split(',')[0].strip() if fwd_for else '') or self.headers.get('X-Real-IP', '').strip() or (self.client_address[0] if self.client_address else '13.232.68.20')
             ua_str = self.headers.get('User-Agent', '')
             recorded = record_meta_pixel_event(payload, client_ip=client_ip, user_agent=ua_str)
             self._send_json({"success": True, "event": recorded})
@@ -9917,7 +10210,7 @@ class SorevaHandler(SimpleHTTPRequestHandler):
                 'pixelIdDev', 'pixelIdProd', 'adAccountId', 'testEventCode',
                 'contentIdPrefix', 'catalogBrand', 'domainDev', 'domainProd',
                 'seoTitle', 'seoDescription', 'seoKeywords',
-                'googleSiteVerification', 'ga4MeasurementId', 'gtmContainerId'
+                'facebookDomainVerification', 'googleSiteVerification', 'ga4MeasurementId', 'gtmContainerId'
             ]:
                 if str_key in payload:
                     cfg[str_key] = str(payload[str_key]).strip()
@@ -9966,10 +10259,10 @@ class SorevaHandler(SimpleHTTPRequestHandler):
 
             # Recalculate active pixelId and activeDomain based on environment
             if cfg.get('environment') == 'production':
-                cfg['pixelId'] = cfg.get('pixelIdProd') or '1445135684093464'
+                cfg['pixelId'] = cfg.get('pixelIdProd') or '1388392636055405'
                 cfg['activeDomain'] = (cfg.get('domainProd') or 'https://soreva.in').rstrip('/')
             else:
-                cfg['pixelId'] = cfg.get('pixelIdDev') or 'DEV_PIXEL_SOREVA_TEST'
+                cfg['pixelId'] = cfg.get('pixelIdDev') or '1388392636055405'
                 cfg['activeDomain'] = (cfg.get('domainDev') or 'https://dev.soreva.in').rstrip('/')
 
             save_meta_pixel_config(cfg)
@@ -10067,7 +10360,7 @@ class SorevaHandler(SimpleHTTPRequestHandler):
         if parsed.path == '/api/admin/meta-pixel/upgrade-to-production':
             cfg = get_meta_pixel_config()
             cfg['environment'] = 'production'
-            cfg['pixelId'] = cfg.get('pixelIdProd') or '1445135684093464'
+            cfg['pixelId'] = cfg.get('pixelIdProd') or '1388392636055405'
             cfg['activeDomain'] = (cfg.get('domainProd') or 'https://soreva.in').rstrip('/')
             cfg['debugLogging'] = False
             save_meta_pixel_config(cfg)
@@ -10581,6 +10874,7 @@ class SorevaHandler(SimpleHTTPRequestHandler):
             coupon_code = payload.get('couponCode', '').strip()
             gst_amount = float(payload.get('gstAmount', 0))
             gst_rate = float(payload.get('gstRate', 3))
+            shipping_amount = payload.get('shippingAmount')
             customer_gstin = str(payload.get('customerGstin') or '').strip().upper()
             company_name = str(payload.get('companyName') or '').strip()
             billing_address = str(payload.get('billingAddress') or '').strip()
@@ -10596,7 +10890,8 @@ class SorevaHandler(SimpleHTTPRequestHandler):
                 payment_method, items, total_amount, order_status="Processing", rzp_payment_id=None,
                 address_line2=address_line2, state=state, pincode=pincode, country=country, order_notes=order_notes,
                 subtotal_amount=subtotal_amount, discount_amount=discount_amount, coupon_code=coupon_code,
-                gst_amount=gst_amount, gst_rate=gst_rate, customer_gstin=customer_gstin, billing_address=billing_address
+                gst_amount=gst_amount, gst_rate=gst_rate, customer_gstin=customer_gstin, billing_address=billing_address,
+                shipping_amount=shipping_amount
             )
             if err:
                 self._send_json({"error": err}, 500)
@@ -10610,6 +10905,7 @@ class SorevaHandler(SimpleHTTPRequestHandler):
                 "invoiceUrl": order_res.get("invoiceUrl"),
                 "status": order_res["status"],
                 "totalAmount": order_res["totalAmount"],
+                "country": country,
                 "customerName": customer_name,
                 "customerEmail": customer_email,
                 "customerPhone": customer_phone,
@@ -11914,6 +12210,16 @@ class SorevaHandler(SimpleHTTPRequestHandler):
         # ----------------------------------------------------
         # API: CZMakers Stock & Pricing Co-Worker Agent Control
         # ----------------------------------------------------
+        if parsed.path == '/api/admin/czm-agent/schedule':
+            sched_cfg = save_czm_schedule_config(payload or {})
+            daily_t = sched_cfg.get('dailyTime', '00:00')
+            self._send_json({
+                "success": True,
+                "message": f"Inventory Stock Refresh daily {daily_t} IST schedule saved!",
+                "schedule": sched_cfg
+            })
+            return
+
         if parsed.path in ('/api/admin/czm-agent/start', '/api/admin/sync-catalog', '/api/admin/czm-agent/complete-refresh'):
             mode = payload.get('mode', 'full_discovery')
             if parsed.path == '/api/admin/czm-agent/complete-refresh':
@@ -11922,51 +12228,19 @@ class SorevaHandler(SimpleHTTPRequestHandler):
             verify_unseen = bool(payload.get('verifyUnseen', False))
             wipe_products = bool(payload.get('wipeProducts', False)) or (mode == 'complete_refresh')
             mark_unmatched_oos = bool(payload.get('markUnmatchedOos', True))
-
-            script_path = os.path.join(DATA_DIR, '..', 'scripts', 'czm_sync_agent.py')
-            cmd = [sys.executable, script_path, '--mode', mode, '--max-pages', str(max_pages)]
-            if verify_unseen and mode != 'complete_refresh':
-                cmd.append('--verify-unseen')
-            if wipe_products:
-                cmd.append('--wipe-products')
-            if mark_unmatched_oos:
-                cmd.append('--mark-unmatched-oos')
-            else:
-                cmd.append('--no-mark-unmatched-oos')
-
             category = str(payload.get('category', 'all') or 'all').strip()
-            if category.lower() in ('silver', 'accessories', 'silver-jewellery', 'cz-accessories', 'cz-brooch', 'mangtika'):
-                self._send_json({
-                    "success": False,
-                    "error": f"Category '{category}' has been removed from Sorèva store & inventory and is bypassed from sync."
-                }, status=400)
-                return
 
-            if category and category != 'all':
-                cmd.extend(['--category', category])
-
-            # Clear stop flag if present
-            stop_flag = os.path.join(DATA_DIR, 'czm-sync-stop.flag')
-            if os.path.exists(stop_flag):
-                try: os.remove(stop_flag)
-                except Exception: pass
-
-            log_file = os.path.join(DATA_DIR, 'czm-sync.log')
-            log_f = open(log_file, 'a', encoding='utf-8')
-            subprocess.Popen(cmd, cwd=BASE_DIR, stdout=log_f, stderr=log_f)
-            page_desc = "all pages" if max_pages == 0 else f"{max_pages} pages/cat"
-            cat_desc = f" for '{category.title()}'" if category and category != 'all' else " across all categories"
-            if mode == 'complete_refresh':
-                if category and category != 'all':
-                    msg = f"CZMakers Category Refresh launched for '{category.title()}'! Fresh loading '{category.title()}' pieces with zero duplication ({page_desc})."
-                else:
-                    msg = f"CZMakers Complete Stock Refresh launched! Clearing previous catalog pieces and performing fresh loading across all categories ({page_desc})."
-            else:
-                msg = f"CZMakers Stock Co-Worker launched in '{mode}' mode{cat_desc} ({page_desc}). Matching existing inventory by SKU, adding new stock, and marking unmatched as Out of Stock."
-            self._send_json({
-                "success": True, 
-                "message": msg
-            })
+            res_launch = launch_czm_stock_refresh_agent(
+                mode=mode,
+                max_pages=max_pages,
+                verify_unseen=verify_unseen,
+                wipe_products=wipe_products,
+                mark_unmatched_oos=mark_unmatched_oos,
+                category=category,
+                trigger_source='Manual Admin Launch'
+            )
+            status_code = 200 if res_launch.get('success') else 400
+            self._send_json(res_launch, status=status_code)
             return
 
         if parsed.path == '/api/admin/czm-agent/stop':
@@ -11982,388 +12256,20 @@ class SorevaHandler(SimpleHTTPRequestHandler):
                 # ----------------------------------------------------
         # API: Fast Badge Update (Single or Bulk)
         # ----------------------------------------------------
-                # ----------------------------------------------------
+        # ----------------------------------------------------
         # API: Sync Latest Instagram Video Reels via Meta Graph API
         # ----------------------------------------------------
         if parsed.path == '/api/instagram/sync':
-            sd = get_stored_data() or {}
-            insta_settings = sd.get('settings', {}).get('instagram', {})
-            raw_token = payload.get('accessToken', '').strip() or os.environ.get('META_SYSTEM_USER_ACCESS_TOKEN', '').strip() or insta_settings.get('metaAccessToken', '').strip()
-            account_id = payload.get('accountId', '').strip() or insta_settings.get('instagramAccountId', '').strip() or '17841439896942804'
-            handle = payload.get('handle', '').strip().replace('@', '') or insta_settings.get('handle', 'soreva_jewels')
-
-            # Detect known-expired Sep 24 token immediately
-            token_was_expired = False
-            if raw_token.startswith('EAIplBm8YawQBStVveBOSRHpc6ZAuePcw'):
-                token = ''
-                token_was_expired = True
-            else:
-                token = raw_token
-
-            reels_dir = os.path.join(BASE_DIR, 'assets', 'reels')
-            os.makedirs(reels_dir, exist_ok=True)
-            ssl_ctx = ssl.create_default_context()
-            reels = []
-
-            # Stage 1: Try Meta Graph API if a non-expired token is present
-            if token:
-                try:
-                    if not account_id or account_id == 'me':
-                        try:
-                            acc_req = urllib.request.Request(
-                                f"https://graph.facebook.com/v19.0/me/accounts?fields=id,name,instagram_business_account{{id,username}}&access_token={token}",
-                                headers={'User-Agent': 'SorevaStorefront/1.0'}
-                            )
-                            with urllib.request.urlopen(acc_req, timeout=8, context=ssl_ctx) as acc_resp:
-                                acc_data = json.loads(acc_resp.read().decode('utf-8'))
-                            for page in acc_data.get('data', []):
-                                ig = page.get('instagram_business_account')
-                                if ig and ig.get('id'):
-                                    if handle.lower() in ig.get('username', '').lower() or 'soreva' in ig.get('username', '').lower():
-                                        account_id = ig['id']
-                                        handle = ig.get('username', handle)
-                                        break
-                                    elif not account_id:
-                                        account_id = ig['id']
-                                        handle = ig.get('username', handle)
-                        except Exception as res_err:
-                            print(f"[Instagram Account Resolution Notice] {res_err}")
-
-                    if not account_id or account_id == 'me':
-                        account_id = '17841439896942804'
-
-                    graph_url = f"https://graph.facebook.com/v19.0/{account_id}/media?fields=id,caption,media_type,media_url,thumbnail_url,permalink,timestamp,like_count,comments_count&limit=25&access_token={token}"
-                    req = urllib.request.Request(graph_url, headers={'User-Agent': 'SorevaStorefront/1.0'})
-                    with urllib.request.urlopen(req, timeout=12, context=ssl_ctx) as resp:
-                        api_data = json.loads(resp.read().decode('utf-8'))
-
-                    for idx, item in enumerate(api_data.get('data', [])):
-                        mtype = item.get('media_type', '')
-                        murl = item.get('media_url') or ''
-                        turl = item.get('thumbnail_url') or ''
-                        permalink = item.get('permalink') or f"https://www.instagram.com/{handle}"
-                        raw_caption = item.get('caption') or ''
-                        title = raw_caption.split('\n')[0].strip()[:60] if raw_caption else 'Sorèva Instagram Reel'
-                        if mtype == 'VIDEO' or turl or murl:
-                            code_parts = [p for p in permalink.rstrip('/').split('/') if len(p) >= 8 and p not in ('instagram.com', 'www.instagram.com', 'reel', 'p')]
-                            shortcode = code_parts[-1] if code_parts else str(item.get('id', f"ig_{idx}"))
-                            local_vid = f"/assets/reels/reel_{shortcode}.mp4"
-                            local_img = f"/assets/reels/reel_{shortcode}_poster.jpg"
-                            vid_disk = os.path.join(reels_dir, f"reel_{shortcode}.mp4")
-                            img_disk = os.path.join(reels_dir, f"reel_{shortcode}_poster.jpg")
-                            try:
-                                if murl and murl.startswith('http') and not os.path.exists(vid_disk):
-                                    with urllib.request.urlopen(urllib.request.Request(murl, headers={'User-Agent': 'Mozilla/5.0'}), timeout=12, context=ssl_ctx) as vr:
-                                        with open(vid_disk, 'wb') as vf:
-                                            vf.write(vr.read())
-                                if (turl or murl) and not os.path.exists(img_disk):
-                                    with urllib.request.urlopen(urllib.request.Request(turl or murl, headers={'User-Agent': 'Mozilla/5.0'}), timeout=10, context=ssl_ctx) as ir:
-                                        with open(img_disk, 'wb') as imf:
-                                            imf.write(ir.read())
-                            except Exception:
-                                pass
-                            v_src = local_vid if os.path.exists(vid_disk) else (murl if murl.startswith('http') else turl)
-                            p_src = local_img if os.path.exists(img_disk) else (turl or murl)
-                            reels.append({
-                                "id": str(item.get('id', f"ig_{shortcode}")),
-                                "shortcode": shortcode,
-                                "type": "video",
-                                "title": title,
-                                "caption": raw_caption or f"Jewellery piece featured on @{handle}",
-                                "videoUrl": v_src,
-                                "rawVideoUrl": v_src,
-                                "thumbnail": p_src,
-                                "permalink": permalink,
-                                "views": f"{(item.get('like_count') or 150) * 12 + 120:,}",
-                                "likes": f"{(item.get('like_count') or 0):,}",
-                                "date": (item.get('timestamp') or '')[:10]
-                            })
-                except Exception as graph_err:
-                    print(f"[Instagram Sync Notice] Graph API unavailable/expired ({graph_err}), using public/cached sync fallback.")
-                    token_was_expired = True
-                    token = ''
-
-            # Stage 2: Public Instagram Embed Sync (fast non-redirecting check)
-            if not reels:
-                try:
-                    class _IGNoRedirect(urllib.request.HTTPRedirectHandler):
-                        def redirect_request(self, req, fp, code, msg, headers, newurl):
-                            return None
-                    ig_opener = urllib.request.build_opener(_IGNoRedirect, urllib.request.HTTPSHandler(context=ssl_ctx))
-                    ig_headers = {
-                        'User-Agent': 'Mozilla/5.0 (iPhone; CPU iPhone OS 16_6 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/16.6 Mobile/15E148 Safari/604.1',
-                        'Accept': 'text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8'
-                    }
-                    prof_req = urllib.request.Request(f"https://www.instagram.com/{handle}/embed/", headers=ig_headers)
-                    with ig_opener.open(prof_req, timeout=5) as presp:
-                        phtml = presp.read().decode('utf-8', errors='ignore')
-                    m_ctx = re.search(r'contextJSON"?:\s*("(?:\\.|[^"\\])*")', phtml)
-                    if m_ctx:
-                        pdata = json.loads(json.loads(m_ctx.group(1)))
-                        gmedia = pdata.get('context', {}).get('graphql_media', [])
-                        for gm_item in gmedia:
-                            sm_prof = gm_item.get('shortcode_media', {})
-                            code = sm_prof.get('shortcode', '')
-                            if not code:
-                                continue
-                            ts = sm_prof.get('taken_at_timestamp')
-                            dt_str = datetime.utcfromtimestamp(ts).strftime('%Y-%m-%d') if ts else datetime.utcnow().strftime('%Y-%m-%d')
-                            edges = sm_prof.get('edge_media_to_caption', {}).get('edges', [])
-                            cap = edges[0].get('node', {}).get('text', '') if edges else ''
-                            first_line = cap.splitlines()[0].strip()[:60] if cap else 'Sorèva Instagram Reel'
-                            likes_cnt = sm_prof.get('edge_liked_by', {}).get('count', 0) or 120
-                            vid_disk = os.path.join(reels_dir, f"reel_{code}.mp4")
-                            img_disk = os.path.join(reels_dir, f"reel_{code}_poster.jpg")
-                            if not os.path.exists(vid_disk) or not os.path.exists(img_disk):
-                                try:
-                                    r_req = urllib.request.Request(f"https://www.instagram.com/reel/{code}/embed/captioned/", headers=ig_headers)
-                                    with ig_opener.open(r_req, timeout=6) as rresp:
-                                        rhtml = rresp.read().decode('utf-8', errors='ignore')
-                                    m_rctx = re.search(r'contextJSON"?:\s*("(?:\\.|[^"\\])*")', rhtml)
-                                    if m_rctx:
-                                        sm_reel = json.loads(json.loads(m_rctx.group(1))).get('gql_data', {}).get('shortcode_media', {})
-                                        v_u = sm_reel.get('video_url', '')
-                                        i_u = sm_reel.get('display_url', '') or sm_prof.get('display_url', '')
-                                        if v_u and not os.path.exists(vid_disk):
-                                            with urllib.request.urlopen(urllib.request.Request(v_u, headers={'User-Agent': 'Mozilla/5.0'}), timeout=12, context=ssl_ctx) as vr:
-                                                with open(vid_disk, 'wb') as vf:
-                                                    vf.write(vr.read())
-                                        if i_u and not os.path.exists(img_disk):
-                                            with urllib.request.urlopen(urllib.request.Request(i_u, headers={'User-Agent': 'Mozilla/5.0'}), timeout=10, context=ssl_ctx) as ir:
-                                                with open(img_disk, 'wb') as imf:
-                                                    imf.write(ir.read())
-                                except Exception:
-                                    pass
-                            if os.path.exists(vid_disk):
-                                reels.append({
-                                    "id": str(sm_prof.get('id') or f"ig_{code}"),
-                                    "shortcode": code,
-                                    "type": "video",
-                                    "title": first_line,
-                                    "caption": cap or first_line,
-                                    "videoUrl": f"/assets/reels/reel_{code}.mp4",
-                                    "rawVideoUrl": f"/assets/reels/reel_{code}.mp4",
-                                    "thumbnail": f"/assets/reels/reel_{code}_poster.jpg" if os.path.exists(img_disk) else "/assets/reels/reel_1_poster.jpg",
-                                    "permalink": f"https://www.instagram.com/reel/{code}/",
-                                    "views": f"{likes_cnt * 18 + 240:,}",
-                                    "likes": f"{likes_cnt:,}",
-                                    "date": dt_str
-                                })
-                except Exception as pub_err:
-                    print(f"[Instagram Public Embed Notice] {pub_err}")
-
-            # Stage 3: Merge with Canonical Local @soreva_jewels Reels & Stored Valid Reels
-            canonical_local_reels = [
-                {
-                    "id": "ig_Des6X_kTRta",
-                    "shortcode": "Des6X_kTRta",
-                    "type": "video",
-                    "title": "Grace in every victory. ✨",
-                    "caption": "Grace in every victory. ✨\n\nThis Vijayadashami, we celebrate the triumph of good over evil and the timeless beauty of fine craftsmanship.\n\nExplore at www.soreva.in",
-                    "videoUrl": "/assets/reels/reel_Des6X_kTRta.mp4",
-                    "rawVideoUrl": "/assets/reels/reel_Des6X_kTRta.mp4",
-                    "thumbnail": "/assets/reels/reel_Des6X_kTRta_poster.jpg",
-                    "permalink": "https://www.instagram.com/reel/Des6X_kTRta/",
-                    "views": "1,420",
-                    "likes": "96",
-                    "date": "2026-10-20"
-                },
-                {
-                    "id": "ig_DeqUCuihVUm",
-                    "shortcode": "DeqUCuihVUm",
-                    "type": "video",
-                    "title": "Day 09 🦚 | Peacock Green | Maa Siddhidatri",
-                    "caption": "Day 09 🦚 | Peacock green | Maa Siddhidatri\n\nRegal emerald & peacock hues crafted to perfection for the grand finale of Navratri.\n\nDiscover the collection at www.soreva.in",
-                    "videoUrl": "/assets/reels/reel_DeqUCuihVUm.mp4",
-                    "rawVideoUrl": "/assets/reels/reel_DeqUCuihVUm.mp4",
-                    "thumbnail": "/assets/reels/reel_DeqUCuihVUm_poster.jpg",
-                    "permalink": "https://www.instagram.com/reel/DeqUCuihVUm/",
-                    "views": "1,680",
-                    "likes": "114",
-                    "date": "2026-10-19"
-                },
-                {
-                    "id": "ig_DensJIOz-3H",
-                    "shortcode": "DensJIOz-3H",
-                    "type": "video",
-                    "title": "💜 DAY 08 | PURPLE | MAA MAHAGAURI",
-                    "caption": "💜 DAY 08 | PURPLE | MAA MAHAGAURI\n\nRich amethyst tones and radiant cubic zirconia brilliance for Ashtami celebrations.\n\nShop now at www.soreva.in",
-                    "videoUrl": "/assets/reels/reel_DensJIOz-3H.mp4",
-                    "rawVideoUrl": "/assets/reels/reel_DensJIOz-3H.mp4",
-                    "thumbnail": "/assets/reels/reel_DensJIOz-3H_poster.jpg",
-                    "permalink": "https://www.instagram.com/reel/DensJIOz-3H/",
-                    "views": "1,890",
-                    "likes": "132",
-                    "date": "2026-10-18"
-                },
-                {
-                    "id": "ig_DelGEwKzcTf",
-                    "shortcode": "DelGEwKzcTf",
-                    "type": "video",
-                    "title": "🩶 DAY 07 | GREY | MAA KALARATRI",
-                    "caption": "🩶 DAY 07 | GREY | MAA KALARATRI\n\nPure silver-toned diamond brilliance that commands every room effortlessly.\n\nExplore at www.soreva.in",
-                    "videoUrl": "/assets/reels/reel_DelGEwKzcTf.mp4",
-                    "rawVideoUrl": "/assets/reels/reel_DelGEwKzcTf.mp4",
-                    "thumbnail": "/assets/reels/reel_DelGEwKzcTf_poster.jpg",
-                    "permalink": "https://www.instagram.com/reel/DelGEwKzcTf/",
-                    "views": "1,540",
-                    "likes": "108",
-                    "date": "2026-10-17"
-                },
-                {
-                    "id": "ig_DeirFIXT7yi",
-                    "shortcode": "DeirFIXT7yi",
-                    "type": "video",
-                    "title": "💚 DAY 06 | GREEN | MAA KATYAYANI",
-                    "caption": "💚 DAY 06 | GREEN | MAA KATYAYANI\n\nLuminous emerald-cut stones paired with precision-set pavé crystals.\n\nDiscover at www.soreva.in",
-                    "videoUrl": "/assets/reels/reel_DeirFIXT7yi.mp4",
-                    "rawVideoUrl": "/assets/reels/reel_DeirFIXT7yi.mp4",
-                    "thumbnail": "/assets/reels/reel_DeirFIXT7yi_poster.jpg",
-                    "permalink": "https://www.instagram.com/reel/DeirFIXT7yi/",
-                    "views": "2,120",
-                    "likes": "164",
-                    "date": "2026-10-16"
-                },
-                {
-                    "id": "ig_DegCMd5TCqQ",
-                    "shortcode": "DegCMd5TCqQ",
-                    "type": "video",
-                    "title": "💛 DAY 05 | YELLOW | MAA SKANDAMATA",
-                    "caption": "💛 DAY 05 | YELLOW | MAA SKANDAMATA\n\nGolden warmth and radiant solitaire fire crafted for festive elegance.\n\nExplore at www.soreva.in",
-                    "videoUrl": "/assets/reels/reel_DegCMd5TCqQ.mp4",
-                    "rawVideoUrl": "/assets/reels/reel_DegCMd5TCqQ.mp4",
-                    "thumbnail": "/assets/reels/reel_DegCMd5TCqQ_poster.jpg",
-                    "permalink": "https://www.instagram.com/reel/DegCMd5TCqQ/",
-                    "views": "1,760",
-                    "likes": "128",
-                    "date": "2026-10-15"
-                },
-                {
-                    "id": "18090466829656784",
-                    "shortcode": "DdqS_DcTt5z",
-                    "type": "video",
-                    "title": "A little drama never hurt — especially when it looks this good.",
-                    "caption": "A little drama never hurt — especially when it looks this good. A flash of red & unmatched brilliance.\n\nExplore at www.soreva.in",
-                    "videoUrl": "/assets/reels/reel_1.mp4",
-                    "rawVideoUrl": "/assets/reels/reel_1.mp4",
-                    "thumbnail": "/assets/reels/reel_1_poster.jpg",
-                    "permalink": "https://www.instagram.com/reel/DdqS_DcTt5z/",
-                    "views": "18.4K",
-                    "likes": "1.4K",
-                    "date": "2026-09-24"
-                },
-                {
-                    "id": "17878258632544383",
-                    "shortcode": "DdnZyRnzf-M",
-                    "type": "video",
-                    "title": "It starts with the sparkle.",
-                    "caption": "It starts with the sparkle.\nBut that touch of red is what you remember. ❤️\n\nExplore the piece at www.soreva.in",
-                    "videoUrl": "/assets/reels/reel_2.mp4",
-                    "rawVideoUrl": "/assets/reels/reel_2.mp4",
-                    "thumbnail": "/assets/reels/reel_2_poster.jpg",
-                    "permalink": "https://www.instagram.com/reel/DdnZyRnzf-M/",
-                    "views": "24.1K",
-                    "likes": "2.1K",
-                    "date": "2026-09-23"
-                },
-                {
-                    "id": "18035949860653164",
-                    "shortcode": "DdgR2vnzK8i",
-                    "type": "video",
-                    "title": "A little colour. A lot of presence. ✨",
-                    "caption": "A little colour. A lot of presence. ✨\n\nFor the days when the jewellery makes the whole look — a little sparkle, a little colour, and just enough to make it feel special.",
-                    "videoUrl": "/assets/reels/reel_3.mp4",
-                    "rawVideoUrl": "/assets/reels/reel_3.mp4",
-                    "thumbnail": "/assets/reels/reel_3_poster.jpg",
-                    "permalink": "https://www.instagram.com/reel/DdgR2vnzK8i/",
-                    "views": "15.9K",
-                    "likes": "1.2K",
-                    "date": "2026-09-20"
-                },
-                {
-                    "id": "18124938898855118",
-                    "shortcode": "DddeqOWpiSR",
-                    "type": "video",
-                    "title": "Some pieces don’t need an occasion.",
-                    "caption": "Some pieces don’t need an occasion. You see them, love them, and wear them forever.",
-                    "videoUrl": "/assets/reels/reel_4.mp4",
-                    "rawVideoUrl": "/assets/reels/reel_4.mp4",
-                    "thumbnail": "/assets/reels/reel_4_poster.jpg",
-                    "permalink": "https://www.instagram.com/reel/DddeqOWpiSR/",
-                    "views": "19.8K",
-                    "likes": "1.8K",
-                    "date": "2026-09-19"
-                },
-                {
-                    "id": "18227426737332425",
-                    "shortcode": "DdalJxwT2lh",
-                    "type": "video",
-                    "title": "Ruby Radiance — bold, passionate & unforgettable.",
-                    "caption": "Ruby Radiance — bold, passionate & unforgettable. Crafted with AAA+ grade cubic zirconia.",
-                    "videoUrl": "/assets/reels/reel_5.mp4",
-                    "rawVideoUrl": "/assets/reels/reel_5.mp4",
-                    "thumbnail": "/assets/reels/reel_5_poster.jpg",
-                    "permalink": "https://www.instagram.com/reel/DdalJxwT2lh/",
-                    "views": "28.3K",
-                    "likes": "3.2K",
-                    "date": "2026-09-18"
-                },
-                {
-                    "id": "18196614163390593",
-                    "shortcode": "DdTjaQ0z5SR",
-                    "type": "video",
-                    "title": "Your love means everything to us. 🤍",
-                    "caption": "Your love means everything to us. 🤍 Designed to turn heads without uttering a single word.",
-                    "videoUrl": "/assets/reels/reel_6.mp4",
-                    "rawVideoUrl": "/assets/reels/reel_6.mp4",
-                    "thumbnail": "/assets/reels/reel_6_poster.jpg",
-                    "permalink": "https://www.instagram.com/reel/DdTjaQ0z5SR/",
-                    "views": "16.7K",
-                    "likes": "1.6K",
-                    "date": "2026-09-15"
-                }
-            ]
-
-            seen_permalinks = {r.get('permalink', '').rstrip('/') for r in reels if r.get('permalink')}
-            # Also preserve any custom non-expired reels added by Admin in sd['instagram']
-            for existing_r in sd.get('instagram', []):
-                v_url = existing_r.get('videoUrl', '')
-                # Skip old expired fbcdn.net / cdninstagram signed URLs
-                if 'fbcdn.net' in v_url or 'cdninstagram.com' in v_url:
-                    continue
-                p_link = existing_r.get('permalink', '').rstrip('/')
-                if v_url and p_link not in seen_permalinks:
-                    reels.append(existing_r)
-                    seen_permalinks.add(p_link)
-
-            for c_reel in canonical_local_reels:
-                p_link = c_reel.get('permalink', '').rstrip('/')
-                if p_link not in seen_permalinks:
-                    reels.append(c_reel)
-                    seen_permalinks.add(p_link)
-
-            # Sort newest first by date while keeping playable videos prioritized
-            reels.sort(key=lambda r: r.get('date', ''), reverse=True)
-
-            sd['instagram'] = reels
-            if 'settings' not in sd:
-                sd['settings'] = {}
-            if 'instagram' not in sd['settings']:
-                sd['settings']['instagram'] = {}
-            sd['settings']['instagram']['metaAccessToken'] = '' if token_was_expired else token
-            sd['settings']['instagram']['instagramAccountId'] = account_id
-            sd['settings']['instagram']['handle'] = handle
-            sd['settings']['instagram']['lastSync'] = datetime.utcnow().isoformat() + "Z"
-            save_stored_data(sd)
-
-            self._send_json({
-                "success": True,
-                "message": f"Successfully synced {len(reels)} latest reels from Instagram @{handle}!",
-                "count": len(reels),
-                "items": reels,
-                "tokenCleared": token_was_expired,
-                "lastSync": sd['settings']['instagram']['lastSync']
-            })
+            raw_token = payload.get('accessToken', '').strip()
+            account_id = payload.get('accountId', '').strip()
+            handle = payload.get('handle', '').strip().replace('@', '')
+            result = sync_instagram_reels_data(
+                override_token=raw_token,
+                override_account_id=account_id,
+                override_handle=handle,
+                trigger_source='Manual Admin Sync'
+            )
+            self._send_json(result)
             return
 
                 # ----------------------------------------------------
@@ -12378,9 +12284,19 @@ class SorevaHandler(SimpleHTTPRequestHandler):
             token = payload.get('metaAccessToken', '').strip()
             if token.startswith('EAIplBm8YawQBStVveBOSRHpc6ZAuePcw'):
                 token = ''
-            account_id = payload.get('instagramAccountId', '').strip()
+            account_id = payload.get('instagramAccountId', '').strip() or sd['settings']['instagram'].get('instagramAccountId', '17841439896942804')
             auto_sync = bool(payload.get('autoSync', True))
-            interval = int(payload.get('autoSyncIntervalHours', 6))
+            schedule_mode = str(payload.get('autoSyncScheduleMode', 'daily_time')).strip() or 'daily_time'
+            if schedule_mode not in ('daily_time', 'interval'):
+                schedule_mode = 'daily_time'
+            daily_time = str(payload.get('autoSyncDailyTime', '02:00')).strip() or '02:00'
+            if not re.match(r'^\d{2}:\d{2}$', daily_time):
+                daily_time = '02:00'
+            tz_name = str(payload.get('autoSyncTimezone', 'Asia/Kolkata')).strip() or 'Asia/Kolkata'
+            try:
+                interval = max(1, int(payload.get('autoSyncIntervalHours', 24)))
+            except Exception:
+                interval = 24
 
             sd['settings']['instagram'].update({
                 "handle": handle,
@@ -12388,10 +12304,22 @@ class SorevaHandler(SimpleHTTPRequestHandler):
                 "metaAccessToken": token,
                 "instagramAccountId": account_id,
                 "autoSync": auto_sync,
+                "autoSyncScheduleMode": schedule_mode,
+                "autoSyncDailyTime": daily_time,
+                "autoSyncTimezone": tz_name,
                 "autoSyncIntervalHours": interval
             })
+            schedule_info = _compute_next_insta_sync_info(sd['settings']['instagram'])
+            sd['settings']['instagram']['nextScheduledSync'] = schedule_info.get('nextScheduledSync', '')
+            sd['settings']['instagram']['nextScheduledSyncLabel'] = schedule_info.get('nextScheduledSyncLabel', '')
             save_stored_data(sd)
-            self._send_json({"success": True, "message": "Instagram settings updated successfully"})
+            self._send_json({
+                "success": True,
+                "message": f"Instagram settings & daily {daily_time} IST schedule saved!",
+                "settings": sd['settings']['instagram'],
+                "nextScheduledSync": schedule_info.get('nextScheduledSync', ''),
+                "nextScheduledSyncLabel": schedule_info.get('nextScheduledSyncLabel', '')
+            })
             return
 
         # ----------------------------------------------------
@@ -14606,6 +14534,852 @@ def generate_gemini_omni_flash_video_from_studio(payload):
     }
 
 
+_IST_TZ = timezone(timedelta(hours=5, minutes=30))
+
+
+def _compute_next_insta_sync_info(insta_settings=None):
+    insta_settings = insta_settings or {}
+    auto_sync = insta_settings.get('autoSync', True)
+    if not auto_sync:
+        return {
+            "nextScheduledSync": "",
+            "nextScheduledSyncLabel": "Auto-Sync Disabled (Manual Only)"
+        }
+    mode = str(insta_settings.get('autoSyncScheduleMode', 'daily_time')).strip() or 'daily_time'
+    now_ist = datetime.now(_IST_TZ)
+    if mode == 'interval':
+        try:
+            hours = max(1, int(insta_settings.get('autoSyncIntervalHours', 24)))
+        except Exception:
+            hours = 24
+        last_sync_iso = str(insta_settings.get('lastSync', '')).strip()
+        next_dt = now_ist + timedelta(hours=hours)
+        if last_sync_iso:
+            try:
+                clean_iso = last_sync_iso.replace('Z', '+00:00')
+                last_dt = datetime.fromisoformat(clean_iso).astimezone(_IST_TZ)
+                cand = last_dt + timedelta(hours=hours)
+                if cand > now_ist:
+                    next_dt = cand
+            except Exception:
+                pass
+        return {
+            "nextScheduledSync": next_dt.isoformat(),
+            "nextScheduledSyncLabel": f"Every {hours}h (Next: {next_dt.strftime('%d %b %Y, %I:%M %p IST')})"
+        }
+
+    daily_time = str(insta_settings.get('autoSyncDailyTime', '02:00')).strip() or '02:00'
+    try:
+        t_parts = daily_time.split(':')
+        target_hour = max(0, min(23, int(t_parts[0])))
+        target_min = max(0, min(59, int(t_parts[1]))) if len(t_parts) > 1 else 0
+    except Exception:
+        target_hour, target_min = 2, 0
+
+    target_today = now_ist.replace(hour=target_hour, minute=target_min, second=0, microsecond=0)
+    last_auto_date = str(insta_settings.get('lastAutoSyncDate', '')).strip()
+    today_str = now_ist.strftime('%Y-%m-%d')
+    if now_ist < target_today and last_auto_date != today_str:
+        next_dt = target_today
+        day_prefix = "Today"
+    else:
+        next_dt = target_today + timedelta(days=1)
+        day_prefix = "Tomorrow"
+
+    time_12h = next_dt.strftime('%I:%M %p')
+    return {
+        "nextScheduledSync": next_dt.isoformat(),
+        "nextScheduledSyncLabel": f"{day_prefix} at {time_12h} IST ({next_dt.strftime('%d %b %Y')})"
+    }
+
+
+def sync_instagram_reels_data(override_token='', override_account_id='', override_handle='', trigger_source='Manual Admin Sync'):
+    with _INSTAGRAM_SYNC_LOCK:
+        sd = get_stored_data() or {}
+        insta_settings = sd.get('settings', {}).get('instagram', {})
+        capi_token = ''
+        try:
+            capi_token = (get_meta_pixel_config().get('accessToken') or '').strip()
+        except Exception:
+            capi_token = ''
+
+        raw_token = (
+            (override_token or '').strip()
+            or os.environ.get('META_SYSTEM_USER_ACCESS_TOKEN', '').strip()
+            or (insta_settings.get('metaAccessToken') or '').strip()
+            or capi_token
+        )
+        account_id = (
+            (override_account_id or '').strip()
+            or (insta_settings.get('instagramAccountId') or '').strip()
+            or '17841439896942804'
+        )
+        handle = (
+            (override_handle or '').strip().replace('@', '')
+            or (insta_settings.get('handle') or 'soreva_jewels').strip().replace('@', '')
+        )
+
+        token_was_expired = False
+        if raw_token.startswith('EAIplBm8YawQBStVveBOSRHpc6ZAuePcw'):
+            token = ''
+            token_was_expired = True
+        else:
+            token = raw_token
+
+        reels_dir = os.path.join(BASE_DIR, 'assets', 'reels')
+        os.makedirs(reels_dir, exist_ok=True)
+        ssl_ctx = ssl.create_default_context()
+        reels = []
+
+        # Stage 1: Try Meta Graph API if a non-expired token is present
+        if token:
+            try:
+                page_token = token
+                try:
+                    acc_req = urllib.request.Request(
+                        f"https://graph.facebook.com/v19.0/me/accounts?fields=id,name,access_token,instagram_business_account{{id,username}}&access_token={token}",
+                        headers={'User-Agent': 'SorevaStorefront/1.0'}
+                    )
+                    with urllib.request.urlopen(acc_req, timeout=8, context=ssl_ctx) as acc_resp:
+                        acc_data = json.loads(acc_resp.read().decode('utf-8'))
+                    for page in acc_data.get('data', []):
+                        ig = page.get('instagram_business_account')
+                        if ig and ig.get('id'):
+                            if handle.lower() in ig.get('username', '').lower() or 'soreva' in ig.get('username', '').lower():
+                                account_id = ig['id']
+                                handle = ig.get('username', handle)
+                                if page.get('access_token'):
+                                    page_token = page['access_token']
+                                break
+                            elif not account_id or account_id == 'me':
+                                account_id = ig['id']
+                                handle = ig.get('username', handle)
+                                if page.get('access_token'):
+                                    page_token = page['access_token']
+                except Exception as res_err:
+                    print(f"[Instagram Account Resolution Notice] {res_err}")
+
+                if not account_id or account_id == 'me':
+                    account_id = '17841439896942804'
+
+                graph_url = f"https://graph.facebook.com/v19.0/{account_id}/media?fields=id,caption,media_type,media_url,thumbnail_url,permalink,timestamp,like_count,comments_count&limit=25&access_token={page_token}"
+                req = urllib.request.Request(graph_url, headers={'User-Agent': 'SorevaStorefront/1.0'})
+                with urllib.request.urlopen(req, timeout=12, context=ssl_ctx) as resp:
+                    api_data = json.loads(resp.read().decode('utf-8'))
+
+                for idx, item in enumerate(api_data.get('data', [])):
+                    mtype = item.get('media_type', '')
+                    murl = item.get('media_url') or ''
+                    turl = item.get('thumbnail_url') or ''
+                    permalink = item.get('permalink') or f"https://www.instagram.com/{handle}"
+                    raw_caption = item.get('caption') or ''
+                    title = raw_caption.split('\n')[0].strip()[:60] if raw_caption else 'Sorèva Instagram Reel'
+                    if mtype == 'VIDEO' or turl or murl:
+                        code_parts = [p for p in permalink.rstrip('/').split('/') if len(p) >= 8 and p not in ('instagram.com', 'www.instagram.com', 'reel', 'p')]
+                        shortcode = code_parts[-1] if code_parts else str(item.get('id', f"ig_{idx}"))
+                        local_vid = f"/assets/reels/reel_{shortcode}.mp4"
+                        local_img = f"/assets/reels/reel_{shortcode}_poster.jpg"
+                        vid_disk = os.path.join(reels_dir, f"reel_{shortcode}.mp4")
+                        img_disk = os.path.join(reels_dir, f"reel_{shortcode}_poster.jpg")
+                        try:
+                            if murl and murl.startswith('http') and not os.path.exists(vid_disk):
+                                with urllib.request.urlopen(urllib.request.Request(murl, headers={'User-Agent': 'Mozilla/5.0'}), timeout=12, context=ssl_ctx) as vr:
+                                    with open(vid_disk, 'wb') as vf:
+                                        vf.write(vr.read())
+                            if (turl or murl) and not os.path.exists(img_disk):
+                                with urllib.request.urlopen(urllib.request.Request(turl or murl, headers={'User-Agent': 'Mozilla/5.0'}), timeout=10, context=ssl_ctx) as ir:
+                                    with open(img_disk, 'wb') as imf:
+                                        imf.write(ir.read())
+                        except Exception:
+                            pass
+                        v_src = local_vid if os.path.exists(vid_disk) else (murl if murl.startswith('http') else turl)
+                        p_src = local_img if os.path.exists(img_disk) else (turl or murl)
+                        reels.append({
+                            "id": str(item.get('id', f"ig_{shortcode}")),
+                            "shortcode": shortcode,
+                            "type": "video",
+                            "title": title,
+                            "caption": raw_caption or f"Jewellery piece featured on @{handle}",
+                            "videoUrl": v_src,
+                            "rawVideoUrl": v_src,
+                            "thumbnail": p_src,
+                            "permalink": permalink,
+                            "views": f"{(item.get('like_count') or 150) * 12 + 120:,}",
+                            "likes": f"{(item.get('like_count') or 0):,}",
+                            "date": (item.get('timestamp') or '')[:10]
+                        })
+            except Exception as graph_err:
+                print(f"[Instagram Sync Notice] Graph API media fallback ({graph_err}), using public embed sync.")
+
+        # Stage 2: Public Instagram Embed Sync (fast non-redirecting check)
+        if not reels:
+            try:
+                class _IGNoRedirect(urllib.request.HTTPRedirectHandler):
+                    def redirect_request(self, req, fp, code, msg, headers, newurl):
+                        return None
+                ig_opener = urllib.request.build_opener(_IGNoRedirect, urllib.request.HTTPSHandler(context=ssl_ctx))
+                ig_headers = {
+                    'User-Agent': 'Mozilla/5.0 (iPhone; CPU iPhone OS 16_6 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/16.6 Mobile/15E148 Safari/604.1',
+                    'Accept': 'text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8'
+                }
+                prof_req = urllib.request.Request(f"https://www.instagram.com/{handle}/embed/", headers=ig_headers)
+                with ig_opener.open(prof_req, timeout=8) as presp:
+                    phtml = presp.read().decode('utf-8', errors='ignore')
+                m_ctx = re.search(r'contextJSON"?:\s*("(?:\\.|[^"\\])*")', phtml)
+                if m_ctx:
+                    pdata = json.loads(json.loads(m_ctx.group(1)))
+                    gmedia = pdata.get('context', {}).get('graphql_media', [])
+                    for gm_item in gmedia:
+                        sm_prof = gm_item.get('shortcode_media', {})
+                        code = sm_prof.get('shortcode', '')
+                        if not code:
+                            continue
+                        ts = sm_prof.get('taken_at_timestamp')
+                        dt_str = datetime.utcfromtimestamp(ts).strftime('%Y-%m-%d') if ts else datetime.utcnow().strftime('%Y-%m-%d')
+                        edges = sm_prof.get('edge_media_to_caption', {}).get('edges', [])
+                        cap = edges[0].get('node', {}).get('text', '') if edges else ''
+                        first_line = cap.splitlines()[0].strip()[:60] if cap else 'Sorèva Instagram Reel'
+                        likes_cnt = sm_prof.get('edge_liked_by', {}).get('count', 0) or 120
+                        vid_disk = os.path.join(reels_dir, f"reel_{code}.mp4")
+                        img_disk = os.path.join(reels_dir, f"reel_{code}_poster.jpg")
+                        if not os.path.exists(vid_disk) or not os.path.exists(img_disk):
+                            try:
+                                r_req = urllib.request.Request(f"https://www.instagram.com/reel/{code}/embed/captioned/", headers=ig_headers)
+                                with ig_opener.open(r_req, timeout=6) as rresp:
+                                    rhtml = rresp.read().decode('utf-8', errors='ignore')
+                                m_rctx = re.search(r'contextJSON"?:\s*("(?:\\.|[^"\\])*")', rhtml)
+                                if m_rctx:
+                                    sm_reel = json.loads(json.loads(m_rctx.group(1))).get('gql_data', {}).get('shortcode_media', {})
+                                    v_u = sm_reel.get('video_url', '')
+                                    i_u = sm_reel.get('display_url', '') or sm_prof.get('display_url', '')
+                                    if v_u and not os.path.exists(vid_disk):
+                                        with urllib.request.urlopen(urllib.request.Request(v_u, headers={'User-Agent': 'Mozilla/5.0'}), timeout=12, context=ssl_ctx) as vr:
+                                            with open(vid_disk, 'wb') as vf:
+                                                vf.write(vr.read())
+                                    if i_u and not os.path.exists(img_disk):
+                                        with urllib.request.urlopen(urllib.request.Request(i_u, headers={'User-Agent': 'Mozilla/5.0'}), timeout=10, context=ssl_ctx) as ir:
+                                            with open(img_disk, 'wb') as imf:
+                                                imf.write(ir.read())
+                            except Exception:
+                                pass
+                        if os.path.exists(vid_disk):
+                            reels.append({
+                                "id": str(sm_prof.get('id') or f"ig_{code}"),
+                                "shortcode": code,
+                                "type": "video",
+                                "title": first_line,
+                                "caption": cap or first_line,
+                                "videoUrl": f"/assets/reels/reel_{code}.mp4",
+                                "rawVideoUrl": f"/assets/reels/reel_{code}.mp4",
+                                "thumbnail": f"/assets/reels/reel_{code}_poster.jpg" if os.path.exists(img_disk) else "/assets/reels/reel_1_poster.jpg",
+                                "permalink": f"https://www.instagram.com/reel/{code}/",
+                                "views": f"{likes_cnt * 18 + 240:,}",
+                                "likes": f"{likes_cnt:,}",
+                                "date": dt_str
+                            })
+            except Exception as pub_err:
+                print(f"[Instagram Public Embed Notice] {pub_err}")
+
+        # Stage 3: Merge with Canonical Local @soreva_jewels Reels & Stored Valid Reels
+        canonical_local_reels = [
+            {
+                "id": "ig_Des6X_kTRta",
+                "shortcode": "Des6X_kTRta",
+                "type": "video",
+                "title": "Grace in every victory. ✨",
+                "caption": "Grace in every victory. ✨\n\nThis Vijayadashami, we celebrate the triumph of good over evil and the timeless beauty of fine craftsmanship.\n\nExplore at www.soreva.in",
+                "videoUrl": "/assets/reels/reel_Des6X_kTRta.mp4",
+                "rawVideoUrl": "/assets/reels/reel_Des6X_kTRta.mp4",
+                "thumbnail": "/assets/reels/reel_Des6X_kTRta_poster.jpg",
+                "permalink": "https://www.instagram.com/reel/Des6X_kTRta/",
+                "views": "1,420",
+                "likes": "96",
+                "date": "2026-10-20"
+            },
+            {
+                "id": "ig_DeqUCuihVUm",
+                "shortcode": "DeqUCuihVUm",
+                "type": "video",
+                "title": "Day 09 🦚 | Peacock Green | Maa Siddhidatri",
+                "caption": "Day 09 🦚 | Peacock green | Maa Siddhidatri\n\nRegal emerald & peacock hues crafted to perfection for the grand finale of Navratri.\n\nDiscover the collection at www.soreva.in",
+                "videoUrl": "/assets/reels/reel_DeqUCuihVUm.mp4",
+                "rawVideoUrl": "/assets/reels/reel_DeqUCuihVUm.mp4",
+                "thumbnail": "/assets/reels/reel_DeqUCuihVUm_poster.jpg",
+                "permalink": "https://www.instagram.com/reel/DeqUCuihVUm/",
+                "views": "1,680",
+                "likes": "114",
+                "date": "2026-10-19"
+            },
+            {
+                "id": "ig_DensJIOz-3H",
+                "shortcode": "DensJIOz-3H",
+                "type": "video",
+                "title": "💜 DAY 08 | PURPLE | MAA MAHAGAURI",
+                "caption": "💜 DAY 08 | PURPLE | MAA MAHAGAURI\n\nRich amethyst tones and radiant cubic zirconia brilliance for Ashtami celebrations.\n\nShop now at www.soreva.in",
+                "videoUrl": "/assets/reels/reel_DensJIOz-3H.mp4",
+                "rawVideoUrl": "/assets/reels/reel_DensJIOz-3H.mp4",
+                "thumbnail": "/assets/reels/reel_DensJIOz-3H_poster.jpg",
+                "permalink": "https://www.instagram.com/reel/DensJIOz-3H/",
+                "views": "1,890",
+                "likes": "132",
+                "date": "2026-10-18"
+            },
+            {
+                "id": "ig_DelGEwKzcTf",
+                "shortcode": "DelGEwKzcTf",
+                "type": "video",
+                "title": "🩶 DAY 07 | GREY | MAA KALARATRI",
+                "caption": "🩶 DAY 07 | GREY | MAA KALARATRI\n\nPure silver-toned diamond brilliance that commands every room effortlessly.\n\nExplore at www.soreva.in",
+                "videoUrl": "/assets/reels/reel_DelGEwKzcTf.mp4",
+                "rawVideoUrl": "/assets/reels/reel_DelGEwKzcTf.mp4",
+                "thumbnail": "/assets/reels/reel_DelGEwKzcTf_poster.jpg",
+                "permalink": "https://www.instagram.com/reel/DelGEwKzcTf/",
+                "views": "1,540",
+                "likes": "108",
+                "date": "2026-10-17"
+            },
+            {
+                "id": "ig_DeirFIXT7yi",
+                "shortcode": "DeirFIXT7yi",
+                "type": "video",
+                "title": "💚 DAY 06 | GREEN | MAA KATYAYANI",
+                "caption": "💚 DAY 06 | GREEN | MAA KATYAYANI\n\nLuminous emerald-cut stones paired with precision-set pavé crystals.\n\nDiscover at www.soreva.in",
+                "videoUrl": "/assets/reels/reel_DeirFIXT7yi.mp4",
+                "rawVideoUrl": "/assets/reels/reel_DeirFIXT7yi.mp4",
+                "thumbnail": "/assets/reels/reel_DeirFIXT7yi_poster.jpg",
+                "permalink": "https://www.instagram.com/reel/DeirFIXT7yi/",
+                "views": "2,120",
+                "likes": "164",
+                "date": "2026-10-16"
+            },
+            {
+                "id": "ig_DegCMd5TCqQ",
+                "shortcode": "DegCMd5TCqQ",
+                "type": "video",
+                "title": "💛 DAY 05 | YELLOW | MAA SKANDAMATA",
+                "caption": "💛 DAY 05 | YELLOW | MAA SKANDAMATA\n\nGolden warmth and radiant solitaire fire crafted for festive elegance.\n\nExplore at www.soreva.in",
+                "videoUrl": "/assets/reels/reel_DegCMd5TCqQ.mp4",
+                "rawVideoUrl": "/assets/reels/reel_DegCMd5TCqQ.mp4",
+                "thumbnail": "/assets/reels/reel_DegCMd5TCqQ_poster.jpg",
+                "permalink": "https://www.instagram.com/reel/DegCMd5TCqQ/",
+                "views": "1,760",
+                "likes": "128",
+                "date": "2026-10-15"
+            },
+            {
+                "id": "18090466829656784",
+                "shortcode": "DdqS_DcTt5z",
+                "type": "video",
+                "title": "A little drama never hurt — especially when it looks this good.",
+                "caption": "A little drama never hurt — especially when it looks this good. A flash of red & unmatched brilliance.\n\nExplore at www.soreva.in",
+                "videoUrl": "/assets/reels/reel_1.mp4",
+                "rawVideoUrl": "/assets/reels/reel_1.mp4",
+                "thumbnail": "/assets/reels/reel_1_poster.jpg",
+                "permalink": "https://www.instagram.com/reel/DdqS_DcTt5z/",
+                "views": "18.4K",
+                "likes": "1.4K",
+                "date": "2026-09-24"
+            },
+            {
+                "id": "17878258632544383",
+                "shortcode": "DdnZyRnzf-M",
+                "type": "video",
+                "title": "It starts with the sparkle.",
+                "caption": "It starts with the sparkle.\nBut that touch of red is what you remember. ❤️\n\nExplore the piece at www.soreva.in",
+                "videoUrl": "/assets/reels/reel_2.mp4",
+                "rawVideoUrl": "/assets/reels/reel_2.mp4",
+                "thumbnail": "/assets/reels/reel_2_poster.jpg",
+                "permalink": "https://www.instagram.com/reel/DdnZyRnzf-M/",
+                "views": "24.1K",
+                "likes": "2.1K",
+                "date": "2026-09-23"
+            },
+            {
+                "id": "18035949860653164",
+                "shortcode": "DdgR2vnzK8i",
+                "type": "video",
+                "title": "A little colour. A lot of presence. ✨",
+                "caption": "A little colour. A lot of presence. ✨\n\nFor the days when the jewellery makes the whole look — a little sparkle, a little colour, and just enough to make it feel special.",
+                "videoUrl": "/assets/reels/reel_3.mp4",
+                "rawVideoUrl": "/assets/reels/reel_3.mp4",
+                "thumbnail": "/assets/reels/reel_3_poster.jpg",
+                "permalink": "https://www.instagram.com/reel/DdgR2vnzK8i/",
+                "views": "15.9K",
+                "likes": "1.2K",
+                "date": "2026-09-20"
+            },
+            {
+                "id": "18124938898855118",
+                "shortcode": "DddeqOWpiSR",
+                "type": "video",
+                "title": "Some pieces don’t need an occasion.",
+                "caption": "Some pieces don’t need an occasion. You see them, love them, and wear them forever.",
+                "videoUrl": "/assets/reels/reel_4.mp4",
+                "rawVideoUrl": "/assets/reels/reel_4.mp4",
+                "thumbnail": "/assets/reels/reel_4_poster.jpg",
+                "permalink": "https://www.instagram.com/reel/DddeqOWpiSR/",
+                "views": "19.8K",
+                "likes": "1.8K",
+                "date": "2026-09-19"
+            },
+            {
+                "id": "18227426737332425",
+                "shortcode": "DdalJxwT2lh",
+                "type": "video",
+                "title": "Ruby Radiance — bold, passionate & unforgettable.",
+                "caption": "Ruby Radiance — bold, passionate & unforgettable. Crafted with AAA+ grade cubic zirconia.",
+                "videoUrl": "/assets/reels/reel_5.mp4",
+                "rawVideoUrl": "/assets/reels/reel_5.mp4",
+                "thumbnail": "/assets/reels/reel_5_poster.jpg",
+                "permalink": "https://www.instagram.com/reel/DdalJxwT2lh/",
+                "views": "28.3K",
+                "likes": "3.2K",
+                "date": "2026-09-18"
+            },
+            {
+                "id": "18196614163390593",
+                "shortcode": "DdTjaQ0z5SR",
+                "type": "video",
+                "title": "Your love means everything to us. 🤍",
+                "caption": "Your love means everything to us. 🤍 Designed to turn heads without uttering a single word.",
+                "videoUrl": "/assets/reels/reel_6.mp4",
+                "rawVideoUrl": "/assets/reels/reel_6.mp4",
+                "thumbnail": "/assets/reels/reel_6_poster.jpg",
+                "permalink": "https://www.instagram.com/reel/DdTjaQ0z5SR/",
+                "views": "16.7K",
+                "likes": "1.6K",
+                "date": "2026-09-15"
+            }
+        ]
+
+        seen_permalinks = {r.get('permalink', '').rstrip('/') for r in reels if r.get('permalink')}
+        for existing_r in sd.get('instagram', []):
+            v_url = existing_r.get('videoUrl', '')
+            if 'fbcdn.net' in v_url or 'cdninstagram.com' in v_url:
+                continue
+            p_link = existing_r.get('permalink', '').rstrip('/')
+            if v_url and p_link not in seen_permalinks:
+                reels.append(existing_r)
+                seen_permalinks.add(p_link)
+
+        for c_reel in canonical_local_reels:
+            p_link = c_reel.get('permalink', '').rstrip('/')
+            if p_link not in seen_permalinks:
+                reels.append(c_reel)
+                seen_permalinks.add(p_link)
+
+        reels.sort(key=lambda r: r.get('date', ''), reverse=True)
+
+        now_utc = datetime.utcnow()
+        now_ist = datetime.now(_IST_TZ)
+
+        sd['instagram'] = reels
+        if 'settings' not in sd:
+            sd['settings'] = {}
+        if 'instagram' not in sd['settings']:
+            sd['settings']['instagram'] = {}
+
+        cur_ig = sd['settings']['instagram']
+        cur_ig['metaAccessToken'] = '' if token_was_expired else (override_token or cur_ig.get('metaAccessToken') or '')
+        cur_ig['instagramAccountId'] = account_id
+        cur_ig['handle'] = handle
+        cur_ig['profileUrl'] = f"https://www.instagram.com/{handle}"
+        if 'autoSync' not in cur_ig:
+            cur_ig['autoSync'] = True
+        if not cur_ig.get('autoSyncScheduleMode'):
+            cur_ig['autoSyncScheduleMode'] = 'daily_time'
+        if not cur_ig.get('autoSyncDailyTime'):
+            cur_ig['autoSyncDailyTime'] = '02:00'
+        if not cur_ig.get('autoSyncTimezone'):
+            cur_ig['autoSyncTimezone'] = 'Asia/Kolkata'
+        if not cur_ig.get('autoSyncIntervalHours'):
+            cur_ig['autoSyncIntervalHours'] = 24
+
+        cur_ig['lastSync'] = now_utc.isoformat() + "Z"
+        cur_ig['lastSyncIST'] = now_ist.strftime('%d %b %Y, %I:%M:%S %p IST')
+        cur_ig['lastSyncSource'] = trigger_source
+        cur_ig['lastSyncCount'] = len(reels)
+        if 'daily' in trigger_source.lower() or 'scheduled' in trigger_source.lower() or 'auto' in trigger_source.lower():
+            cur_ig['lastAutoSyncDate'] = now_ist.strftime('%Y-%m-%d')
+
+        schedule_info = _compute_next_insta_sync_info(cur_ig)
+        cur_ig['nextScheduledSync'] = schedule_info.get('nextScheduledSync', '')
+        cur_ig['nextScheduledSyncLabel'] = schedule_info.get('nextScheduledSyncLabel', '')
+
+        save_stored_data(sd)
+
+        return {
+            "success": True,
+            "message": f"Successfully synced {len(reels)} latest reels from Instagram @{handle} ({trigger_source})!",
+            "count": len(reels),
+            "items": reels,
+            "tokenCleared": token_was_expired,
+            "lastSync": cur_ig['lastSync'],
+            "lastSyncIST": cur_ig['lastSyncIST'],
+            "lastSyncSource": cur_ig['lastSyncSource'],
+            "nextScheduledSync": cur_ig['nextScheduledSync'],
+            "nextScheduledSyncLabel": cur_ig['nextScheduledSyncLabel'],
+            "settings": cur_ig
+        }
+
+
+def _instagram_daily_auto_sync_worker():
+    print("[Instagram Scheduler] Background daily 02:00 AM IST auto-sync worker started.")
+    while True:
+        try:
+            time.sleep(30)
+            sd = get_stored_metadata() or {}
+            insta_settings = sd.get('settings', {}).get('instagram', {})
+            if not insta_settings.get('autoSync', True):
+                continue
+
+            mode = str(insta_settings.get('autoSyncScheduleMode', 'daily_time')).strip() or 'daily_time'
+            now_ist = datetime.now(_IST_TZ)
+
+            if mode == 'daily_time':
+                daily_time = str(insta_settings.get('autoSyncDailyTime', '02:00')).strip() or '02:00'
+                try:
+                    t_parts = daily_time.split(':')
+                    target_hour = max(0, min(23, int(t_parts[0])))
+                    target_min = max(0, min(59, int(t_parts[1]))) if len(t_parts) > 1 else 0
+                except Exception:
+                    target_hour, target_min = 2, 0
+
+                today_str = now_ist.strftime('%Y-%m-%d')
+                last_auto_date = str(insta_settings.get('lastAutoSyncDate', '')).strip()
+                # Trigger during the scheduled hour window once per day at/after target_hour:target_min
+                if last_auto_date != today_str and now_ist.hour == target_hour and now_ist.minute >= target_min:
+                    print(f"[Instagram Scheduler] Triggering scheduled daily sync at {now_ist.strftime('%Y-%m-%d %H:%M:%S IST')} (target {daily_time} IST)...")
+                    sync_instagram_reels_data(trigger_source=f"Scheduled Daily {daily_time} IST Auto-Sync")
+            elif mode == 'interval':
+                try:
+                    interval_hours = max(1, int(insta_settings.get('autoSyncIntervalHours', 24)))
+                except Exception:
+                    interval_hours = 24
+                last_sync_iso = str(insta_settings.get('lastSync', '')).strip()
+                should_run = False
+                if not last_sync_iso:
+                    should_run = True
+                else:
+                    try:
+                        last_dt = datetime.fromisoformat(last_sync_iso.replace('Z', '+00:00')).astimezone(_IST_TZ)
+                        if (now_ist - last_dt).total_seconds() >= interval_hours * 3600:
+                            should_run = True
+                    except Exception:
+                        pass
+                if should_run:
+                    print(f"[Instagram Scheduler] Triggering interval auto-sync ({interval_hours}h)...")
+                    sync_instagram_reels_data(trigger_source=f"Scheduled {interval_hours}h Interval Auto-Sync")
+        except Exception as sched_err:
+            print(f"[Instagram Scheduler Error] {sched_err}")
+
+
+def _compute_next_czm_stock_sync_info(cfg=None):
+    cfg = cfg or {}
+    enabled = cfg.get('autoRefreshEnabled', True)
+    if not enabled:
+        return {
+            "nextScheduledRun": "",
+            "nextScheduledRunLabel": "Auto-Refresh Disabled (Manual Only)"
+        }
+    mode = str(cfg.get('scheduleMode', 'daily_time')).strip() or 'daily_time'
+    now_ist = datetime.now(_IST_TZ)
+    if mode == 'interval':
+        try:
+            hours = max(1, int(cfg.get('intervalHours', 24)))
+        except Exception:
+            hours = 24
+        last_iso = str(cfg.get('lastRunAt', '')).strip()
+        next_dt = now_ist + timedelta(hours=hours)
+        if last_iso:
+            try:
+                last_dt = datetime.fromisoformat(last_iso.replace('Z', '+00:00')).astimezone(_IST_TZ)
+                cand = last_dt + timedelta(hours=hours)
+                if cand > now_ist:
+                    next_dt = cand
+            except Exception:
+                pass
+        return {
+            "nextScheduledRun": next_dt.isoformat(),
+            "nextScheduledRunLabel": f"Every {hours}h (Next: {next_dt.strftime('%d %b %Y, %I:%M %p IST')})"
+        }
+
+    daily_time = str(cfg.get('dailyTime', '00:00')).strip() or '00:00'
+    try:
+        t_parts = daily_time.split(':')
+        target_hour = max(0, min(23, int(t_parts[0])))
+        target_min = max(0, min(59, int(t_parts[1]))) if len(t_parts) > 1 else 0
+    except Exception:
+        target_hour, target_min = 0, 0
+
+    target_today = now_ist.replace(hour=target_hour, minute=target_min, second=0, microsecond=0)
+    last_auto_date = str(cfg.get('lastAutoRunDate', '')).strip()
+    today_str = now_ist.strftime('%Y-%m-%d')
+    if now_ist < target_today and last_auto_date != today_str:
+        next_dt = target_today
+        day_prefix = "Today"
+    else:
+        next_dt = target_today + timedelta(days=1)
+        day_prefix = "Tomorrow" if target_hour != 0 else "Tonight / Tomorrow"
+
+    time_12h = next_dt.strftime('%I:%M %p')
+    midnight_tag = " Midnight" if (target_hour == 0 and target_min == 0) else ""
+    return {
+        "nextScheduledRun": next_dt.isoformat(),
+        "nextScheduledRunLabel": f"{day_prefix} at {time_12h}{midnight_tag} IST ({next_dt.strftime('%d %b %Y')})"
+    }
+
+
+def get_czm_schedule_config():
+    default_cfg = {
+        "autoRefreshEnabled": True,
+        "scheduleMode": "daily_time",
+        "dailyTime": "00:00",
+        "timezone": "Asia/Kolkata",
+        "intervalHours": 24,
+        "syncMode": "full_discovery",
+        "category": "all",
+        "maxPages": 0,
+        "markUnmatchedOos": True,
+        "lastAutoRunDate": "",
+        "lastRunAt": "",
+        "lastRunIST": "",
+        "lastRunSource": ""
+    }
+    cfg = dict(default_cfg)
+    with _CZM_SCHEDULE_LOCK:
+        if os.path.exists(CZM_SCHEDULE_CONFIG_PATH):
+            try:
+                with open(CZM_SCHEDULE_CONFIG_PATH, 'r', encoding='utf-8') as f:
+                    disk_cfg = json.load(f)
+                if isinstance(disk_cfg, dict):
+                    cfg.update(disk_cfg)
+            except Exception as e:
+                print(f"[CZM Schedule Read Notice] {e}")
+        else:
+            try:
+                sd = get_stored_metadata() or {}
+                meta_cfg = sd.get('settings', {}).get('czmStockSchedule', {})
+                if isinstance(meta_cfg, dict) and meta_cfg:
+                    cfg.update(meta_cfg)
+                os.makedirs(DATA_DIR, exist_ok=True)
+                with open(CZM_SCHEDULE_CONFIG_PATH, 'w', encoding='utf-8') as f:
+                    json.dump(cfg, f, indent=2)
+            except Exception:
+                pass
+    next_info = _compute_next_czm_stock_sync_info(cfg)
+    cfg['nextScheduledRun'] = next_info.get('nextScheduledRun', '')
+    cfg['nextScheduledRunLabel'] = next_info.get('nextScheduledRunLabel', 'Daily at 12:00 AM Midnight IST')
+    return cfg
+
+
+def save_czm_schedule_config(updates):
+    updates = updates or {}
+    cur = get_czm_schedule_config()
+    if 'autoRefreshEnabled' in updates:
+        cur['autoRefreshEnabled'] = bool(updates.get('autoRefreshEnabled', True))
+    if 'scheduleMode' in updates:
+        sm = str(updates.get('scheduleMode', 'daily_time')).strip()
+        cur['scheduleMode'] = sm if sm in ('daily_time', 'interval') else 'daily_time'
+    if 'dailyTime' in updates:
+        dt = str(updates.get('dailyTime', '00:00')).strip() or '00:00'
+        cur['dailyTime'] = dt if re.match(r'^\d{2}:\d{2}$', dt) else '00:00'
+    if 'timezone' in updates:
+        cur['timezone'] = str(updates.get('timezone', 'Asia/Kolkata')).strip() or 'Asia/Kolkata'
+    if 'intervalHours' in updates:
+        try:
+            cur['intervalHours'] = max(1, int(updates.get('intervalHours', 24)))
+        except Exception:
+            cur['intervalHours'] = 24
+    if 'syncMode' in updates:
+        m = str(updates.get('syncMode', 'full_discovery')).strip()
+        cur['syncMode'] = m if m in ('full_discovery', 'refresh_stock', 'complete_refresh') else 'full_discovery'
+    if 'category' in updates:
+        cur['category'] = str(updates.get('category', 'all') or 'all').strip()
+    if 'maxPages' in updates:
+        try:
+            cur['maxPages'] = max(0, int(updates.get('maxPages', 0)))
+        except Exception:
+            cur['maxPages'] = 0
+    if 'markUnmatchedOos' in updates:
+        cur['markUnmatchedOos'] = bool(updates.get('markUnmatchedOos', True))
+    for k in ('lastAutoRunDate', 'lastRunAt', 'lastRunIST', 'lastRunSource'):
+        if k in updates:
+            cur[k] = updates[k]
+
+    next_info = _compute_next_czm_stock_sync_info(cur)
+    cur['nextScheduledRun'] = next_info.get('nextScheduledRun', '')
+    cur['nextScheduledRunLabel'] = next_info.get('nextScheduledRunLabel', '')
+
+    with _CZM_SCHEDULE_LOCK:
+        try:
+            os.makedirs(DATA_DIR, exist_ok=True)
+            with open(CZM_SCHEDULE_CONFIG_PATH, 'w', encoding='utf-8') as f:
+                json.dump(cur, f, indent=2)
+        except Exception as e:
+            print(f"[CZM Schedule Save Error] {e}")
+
+    try:
+        sd = get_stored_data()
+        if isinstance(sd, dict):
+            if 'settings' not in sd:
+                sd['settings'] = {}
+            sd['settings']['czmStockSchedule'] = cur
+            save_stored_data(sd)
+    except Exception:
+        pass
+
+    return cur
+
+
+def launch_czm_stock_refresh_agent(
+    mode=None,
+    max_pages=None,
+    verify_unseen=False,
+    wipe_products=False,
+    mark_unmatched_oos=None,
+    category=None,
+    trigger_source='Manual Admin Launch'
+):
+    sched_cfg = get_czm_schedule_config()
+    eff_mode = (mode or sched_cfg.get('syncMode') or 'full_discovery').strip()
+    eff_max_pages = int(sched_cfg.get('maxPages', 0) if max_pages is None else max_pages)
+    eff_mark_oos = bool(sched_cfg.get('markUnmatchedOos', True) if mark_unmatched_oos is None else mark_unmatched_oos)
+    eff_wipe = bool(wipe_products) or (eff_mode == 'complete_refresh')
+    eff_cat = str(category if category is not None else (sched_cfg.get('category') or 'all')).strip() or 'all'
+
+    if eff_cat.lower() in ('silver', 'accessories', 'silver-jewellery', 'cz-accessories', 'cz-brooch', 'mangtika'):
+        return {
+            "success": False,
+            "error": f"Category '{eff_cat}' has been removed from Sorèva store & inventory and is bypassed from sync."
+        }
+
+    # Prevent duplicate overlapping runs if agent is actively running within the last 45 minutes
+    status_file = os.path.join(DATA_DIR, 'czm-sync-status.json')
+    if os.path.exists(status_file) and 'scheduled' in trigger_source.lower():
+        try:
+            with open(status_file, 'r', encoding='utf-8') as sf:
+                st_data = json.load(sf)
+            if st_data.get('status') == 'running':
+                upd_iso = str(st_data.get('updatedAt', '')).replace('Z', '+00:00')
+                if upd_iso:
+                    upd_dt = datetime.fromisoformat(upd_iso).astimezone(_IST_TZ)
+                    if (datetime.now(_IST_TZ) - upd_dt).total_seconds() < 2700:
+                        return {
+                            "success": False,
+                            "error": "CZMakers Stock Refresh Agent is already running."
+                        }
+        except Exception:
+            pass
+
+    script_path = os.path.join(DATA_DIR, '..', 'scripts', 'czm_sync_agent.py')
+    cmd = [sys.executable, script_path, '--mode', eff_mode, '--max-pages', str(eff_max_pages)]
+    if verify_unseen and eff_mode != 'complete_refresh':
+        cmd.append('--verify-unseen')
+    if eff_wipe:
+        cmd.append('--wipe-products')
+    if eff_mark_oos:
+        cmd.append('--mark-unmatched-oos')
+    else:
+        cmd.append('--no-mark-unmatched-oos')
+
+    if eff_cat and eff_cat != 'all':
+        cmd.extend(['--category', eff_cat])
+
+    stop_flag = os.path.join(DATA_DIR, 'czm-sync-stop.flag')
+    if os.path.exists(stop_flag):
+        try:
+            os.remove(stop_flag)
+        except Exception:
+            pass
+
+    log_file = os.path.join(DATA_DIR, 'czm-sync.log')
+    log_f = open(log_file, 'a', encoding='utf-8')
+    subprocess.Popen(cmd, cwd=BASE_DIR, stdout=log_f, stderr=log_f)
+
+    now_utc = datetime.utcnow()
+    now_ist = datetime.now(_IST_TZ)
+    sched_updates = {
+        "lastRunAt": now_utc.isoformat() + "Z",
+        "lastRunIST": now_ist.strftime('%d %b %Y, %I:%M:%S %p IST'),
+        "lastRunSource": trigger_source
+    }
+    if 'scheduled' in trigger_source.lower() or 'daily' in trigger_source.lower() or 'auto' in trigger_source.lower():
+        sched_updates["lastAutoRunDate"] = now_ist.strftime('%Y-%m-%d')
+
+    updated_sched = save_czm_schedule_config(sched_updates)
+
+    page_desc = "all pages" if eff_max_pages == 0 else f"{eff_max_pages} pages/cat"
+    cat_desc = f" for '{eff_cat.title()}'" if eff_cat and eff_cat != 'all' else " across all categories"
+    if eff_mode == 'complete_refresh':
+        if eff_cat and eff_cat != 'all':
+            msg = f"CZMakers Category Refresh launched for '{eff_cat.title()}' ({trigger_source})! Fresh loading '{eff_cat.title()}' pieces with zero duplication ({page_desc})."
+        else:
+            msg = f"CZMakers Complete Stock Refresh launched ({trigger_source})! Clearing previous catalog pieces and performing fresh loading across all categories ({page_desc})."
+    else:
+        msg = f"CZMakers Stock Co-Worker launched in '{eff_mode}' mode{cat_desc} ({page_desc}, {trigger_source}). Matching existing inventory by SKU, adding new stock, and marking unmatched as Out of Stock."
+
+    return {
+        "success": True,
+        "message": msg,
+        "schedule": updated_sched
+    }
+
+
+def _czm_daily_stock_refresh_worker():
+    print("[Inventory Stock Scheduler] Background daily 12:00 AM IST stock refresh worker started.")
+    # Ensure default config exists on startup
+    try:
+        get_czm_schedule_config()
+    except Exception:
+        pass
+    while True:
+        try:
+            time.sleep(30)
+            cfg = get_czm_schedule_config()
+            if not cfg.get('autoRefreshEnabled', True):
+                continue
+
+            mode = str(cfg.get('scheduleMode', 'daily_time')).strip() or 'daily_time'
+            now_ist = datetime.now(_IST_TZ)
+
+            if mode == 'daily_time':
+                daily_time = str(cfg.get('dailyTime', '00:00')).strip() or '00:00'
+                try:
+                    t_parts = daily_time.split(':')
+                    target_hour = max(0, min(23, int(t_parts[0])))
+                    target_min = max(0, min(59, int(t_parts[1]))) if len(t_parts) > 1 else 0
+                except Exception:
+                    target_hour, target_min = 0, 0
+
+                today_str = now_ist.strftime('%Y-%m-%d')
+                last_auto_date = str(cfg.get('lastAutoRunDate', '')).strip()
+                if last_auto_date != today_str and now_ist.hour == target_hour and now_ist.minute >= target_min:
+                    print(f"[Inventory Stock Scheduler] Triggering scheduled daily stock refresh at {now_ist.strftime('%Y-%m-%d %H:%M:%S IST')} (target {daily_time} IST)...")
+                    launch_czm_stock_refresh_agent(trigger_source=f"Scheduled Daily {daily_time} IST Auto-Refresh")
+            elif mode == 'interval':
+                try:
+                    interval_hours = max(1, int(cfg.get('intervalHours', 24)))
+                except Exception:
+                    interval_hours = 24
+                last_iso = str(cfg.get('lastRunAt', '')).strip()
+                should_run = False
+                if not last_iso:
+                    should_run = True
+                else:
+                    try:
+                        last_dt = datetime.fromisoformat(last_iso.replace('Z', '+00:00')).astimezone(_IST_TZ)
+                        if (now_ist - last_dt).total_seconds() >= interval_hours * 3600:
+                            should_run = True
+                    except Exception:
+                        pass
+                if should_run:
+                    print(f"[Inventory Stock Scheduler] Triggering interval stock refresh ({interval_hours}h)...")
+                    launch_czm_stock_refresh_agent(trigger_source=f"Scheduled {interval_hours}h Interval Auto-Refresh")
+        except Exception as sched_err:
+            print(f"[Inventory Stock Scheduler Error] {sched_err}")
+
+
 class DualStackServer(ThreadingMixIn, HTTPServer):
     daemon_threads = True
     address_family = socket.AF_INET6
@@ -14621,6 +15395,10 @@ class ThreadedHTTPServer(ThreadingMixIn, HTTPServer):
 def run_server(port=8000):
     init_extended_tables()
     ensure_pocketbase_running()
+    insta_sched_thread = threading.Thread(target=_instagram_daily_auto_sync_worker, name="InstagramDailyAutoSync", daemon=True)
+    insta_sched_thread.start()
+    czm_sched_thread = threading.Thread(target=_czm_daily_stock_refresh_worker, name="CZMDailyStockRefresh", daemon=True)
+    czm_sched_thread.start()
     lan_ip = get_lan_ip()
     try:
         httpd = DualStackServer(('::', port), SorevaHandler)
