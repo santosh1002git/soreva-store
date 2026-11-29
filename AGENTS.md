@@ -1,15 +1,14 @@
 # Sorèva Store - Agent Operational Guidelines & Rules
 
 ## 🌿 Environment & Branching Rules
-1. **Primary Working Branch is `development`**:
-   - ALL code modifications, feature developments, bug fixes, UI enhancements, and script updates MUST be made on the `development` branch.
+1. **Primary Working Branch is `development` (Remote Dev Server First)**:
+   - ALL code modifications, feature developments, bug fixes, UI enhancements, and script updates MUST be made on the `development` branch and deployed directly to **`https://dev.soreva.in/`** (not left local-only).
    - Never make direct commits or edits to the `production` or `main` branches unless explicitly asked to execute a promotion.
-   - Always ensure local work is on `development` (`git checkout development`).
+   - Always ensure local work is on `development` (`git checkout development`), commit only clean source files (avoid overwriting live `data/*` or `pb/pb_data/data.db`), push to `origin/development`, then deploy to `ubuntu@dev.soreva.in` (`/var/www/soreva-development`) and restart `sudo systemctl restart soreva-development`.
 
 2. **Promotion to Production Protocol**:
    - Only promote when the user explicitly requests: *"promote to production"*, *"deploy to production"*, or *"publish live"*.
-   - When requested, run `scripts/promote_to_production.sh` (or merge `development` into `production`, push to `origin/production` and `origin/main`, then switch back to `development`).
-   - Remind the user to pull on the live AWS server (`cd /var/www/soreva-production && git pull origin production && sudo systemctl restart soreva-production`).
+   - When requested, merge `development` into `production` & `main`, push to `origin/production` and `origin/main`, switch back to `development`, and deploy onto `/var/www/soreva-production` (`sudo systemctl restart soreva-production`) so `https://soreva.in/` updates cleanly.
 
 3. **Security & Secrets**:
    - Never commit `data/razorpay-config.json`, `data/czm-credentials.json`, `server.log`, or `.env`.
