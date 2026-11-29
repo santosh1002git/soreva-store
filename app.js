@@ -14304,7 +14304,7 @@ function updateProductSeoRichSnippet(product) {
     const price = Number(product.priceINR || 1499).toFixed(2);
     const inStock = !(typeof isProductOutOfStock === 'function' && isProductOutOfStock(product));
     const prodUrl = `${baseDomain}/product.html?id=${encodeURIComponent(pid)}`;
-    const rawImg = String(product.primaryImg || 'assets/uploads/hero_IMG_1011_1793295629.webp');
+    const rawImg = String(product.primaryImg || 'assets/og-roselle-edit.jpg');
     const imgUrl = rawImg.startsWith('http') ? rawImg : `${baseDomain}/${rawImg.replace(/^\//, '')}`;
 
     // Update Meta Description & OpenGraph Product Tags for Google & Meta Catalog Crawler
