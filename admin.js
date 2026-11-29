@@ -7991,6 +7991,12 @@ async function loadNotificationSettings(isRefresh = false) {
         const elWaTmpl = document.getElementById('notifWaTemplate');
         if (elWaTmpl) elWaTmpl.value = wa.messageTemplate || '';
 
+        const chkWaAdmin = document.getElementById('notifWaAdminAlertEnabled');
+        if (chkWaAdmin) chkWaAdmin.checked = wa.adminAlertEnabled !== false;
+
+        const elWaAdminPhone = document.getElementById('notifWaAdminAlertPhone');
+        if (elWaAdminPhone) elWaAdminPhone.value = wa.adminAlertPhone || '919741118940';
+
         toggleWaProviderFields();
 
         if (isRefresh && typeof showToast === 'function') {
@@ -8068,6 +8074,8 @@ async function saveNotificationSettings() {
     const elWaMsgType = document.getElementById('notifWaMessageType');
     const elWaTmplName = document.getElementById('notifWaTemplateName');
     const elWaTmpl = document.getElementById('notifWaTemplate');
+    const chkWaAdmin = document.getElementById('notifWaAdminAlertEnabled');
+    const elWaAdminPhone = document.getElementById('notifWaAdminAlertPhone');
 
     const payload = {
         email: {
@@ -8098,7 +8106,9 @@ async function saveNotificationSettings() {
             customWebhookUrl: elWaWebhook ? elWaWebhook.value.trim() : '',
             messageType: elWaMsgType ? elWaMsgType.value : 'template',
             templateName: elWaTmplName ? elWaTmplName.value.trim() || 'hello_world' : 'hello_world',
-            messageTemplate: elWaTmpl ? elWaTmpl.value : ''
+            messageTemplate: elWaTmpl ? elWaTmpl.value : '',
+            adminAlertEnabled: chkWaAdmin ? chkWaAdmin.checked : true,
+            adminAlertPhone: elWaAdminPhone ? (elWaAdminPhone.value.trim() || '919741118940') : '919741118940'
         }
     };
 
@@ -8302,6 +8312,8 @@ async function sendTestCustomerWhatsApp() {
     const elWaMsgType = document.getElementById('notifWaMessageType');
     const elWaTmplName = document.getElementById('notifWaTemplateName');
     const elWaTmpl = document.getElementById('notifWaTemplate');
+    const chkWaAdmin = document.getElementById('notifWaAdminAlertEnabled');
+    const elWaAdminPhone = document.getElementById('notifWaAdminAlertPhone');
 
     const reqBody = {
         phone: phone,
@@ -8372,11 +8384,85 @@ async function sendTestCustomerWhatsApp() {
     }
 }
 
+async function sendTestAdminWhatsApp() {
+    const btn = document.getElementById('btnTestAdminWa');
+    const statusBox = document.getElementById('testAdminWaStatus');
+    const phoneInput = document.getElementById('notifWaAdminAlertPhone');
+    const phone = phoneInput ? (phoneInput.value.trim() || '919741118940') : '919741118940';
+
+    const elWaProv = document.getElementById('notifWaProvider');
+    const elWaCountry = document.getElementById('notifWaCountry');
+    const elWaPhoneId = document.getElementById('notifWaPhoneId');
+    const elWaToken = document.getElementById('notifWaToken');
+    const elWaWebhook = document.getElementById('notifWaWebhook');
+    const elWaMsgType = document.getElementById('notifWaMessageType');
+    const elWaTmplName = document.getElementById('notifWaTemplateName');
+
+    const reqBody = {
+        targetType: 'admin',
+        phone: phone,
+        adminAlertPhone: phone,
+        adminAlertEnabled: true,
+        provider: elWaProv ? elWaProv.value : 'meta',
+        defaultCountryCode: elWaCountry ? elWaCountry.value.trim() : '91',
+        metaPhoneNumberId: elWaPhoneId ? (elWaPhoneId.value.trim() || '9741118940') : '9741118940',
+        customWebhookUrl: elWaWebhook ? elWaWebhook.value.trim() : '',
+        messageType: elWaMsgType ? elWaMsgType.value : 'template',
+        templateName: elWaTmplName ? elWaTmplName.value.trim() : 'hello_world'
+    };
+    if (elWaToken && elWaToken.value.trim()) {
+        reqBody.metaApiToken = elWaToken.value.trim();
+    }
+
+    if (btn) {
+        btn.disabled = true;
+        btn.innerHTML = '<i class="fa-solid fa-spinner fa-spin"></i> Sending...';
+    }
+    if (statusBox) {
+        statusBox.style.display = 'block';
+        statusBox.style.background = 'rgba(229, 174, 184, 0.12)';
+        statusBox.style.color = '#f4cdd5';
+        statusBox.style.border = '1px solid rgba(229, 174, 184, 0.35)';
+        statusBox.textContent = `Sending test Admin New-Order WhatsApp alert to ${phone}...`;
+    }
+
+    try {
+        const resp = await fetch('/api/admin/notifications/test-whatsapp', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify(reqBody)
+        });
+        const res = await resp.json();
+        if (statusBox) {
+            const linkHtml = res.whatsappUrl
+                ? `<div style="margin-top: 8px;"><a href="${res.whatsappUrl}" target="_blank" rel="noopener" style="display: inline-flex; align-items: center; gap: 6px; background: #25D366; color: #0b141a; font-weight: 700; padding: 5px 12px; border-radius: 6px; text-decoration: none; font-size: 0.78rem;"><i class="fa-brands fa-whatsapp"></i> Preview Alert in WhatsApp</a></div>`
+                : '';
+            statusBox.style.background = res.success ? 'rgba(37, 211, 102, 0.15)' : 'rgba(239, 68, 68, 0.15)';
+            statusBox.style.color = res.success ? '#81c784' : '#fca5a5';
+            statusBox.style.border = res.success ? '1px solid rgba(37, 211, 102, 0.3)' : '1px solid rgba(239, 68, 68, 0.3)';
+            statusBox.innerHTML = `<strong>${res.success ? '✓ Admin Alert Dispatched:' : '✗ Notice:'}</strong> ${res.message}${linkHtml}`;
+        }
+        if (typeof showToast === 'function') showToast(res.message);
+    } catch (err) {
+        if (statusBox) {
+            statusBox.style.background = 'rgba(239, 68, 68, 0.15)';
+            statusBox.style.color = '#fca5a5';
+            statusBox.textContent = 'Error sending test Admin alert: ' + err.message;
+        }
+    } finally {
+        if (btn) {
+            btn.disabled = false;
+            btn.innerHTML = '<i class="fa-brands fa-whatsapp"></i> Test Admin Alert';
+        }
+    }
+}
+
 window.loadNotificationSettings = loadNotificationSettings;
 window.saveNotificationSettings = saveNotificationSettings;
 window.sendTestCustomerEmail = sendTestCustomerEmail;
 window.sendTestSupportEmail = sendTestSupportEmail;
 window.sendTestCustomerWhatsApp = sendTestCustomerWhatsApp;
+window.sendTestAdminWhatsApp = sendTestAdminWhatsApp;
 window.toggleWaProviderFields = toggleWaProviderFields;
 window.copyVariableTag = copyVariableTag;
 window.togglePasswordVisibility = togglePasswordVisibility;

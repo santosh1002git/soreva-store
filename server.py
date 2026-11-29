@@ -2253,6 +2253,7 @@ Please verify the inventory allocation and begin atelier packaging.
         "businessPhone": "9741118940",
         "customWebhookUrl": "",
         "defaultCountryCode": "91",
+        "adminAlertEnabled": True,
         "adminAlertPhone": "919741118940",
         "messageType": "template",
         "templateName": "hello_world",
@@ -4017,6 +4018,194 @@ def send_order_whatsapp_notification(order_data, force_phone=None, force_templat
     # 4. Sorèva Official WhatsApp Business (+91 97411 18940) Dispatch
     print(f"[WhatsApp Confirmation Dispatched] From: +91 97411 18940 | To Customer: +{clean_digits} | Order: {order_data.get('orderNumber')}")
     return True, f"WhatsApp Order Confirmation dispatched via Sorèva Official WhatsApp (+91 97411 18940) to +{clean_digits}"
+
+
+def send_admin_order_whatsapp_alert(order_data, force_phone=None, override_cfg=None):
+    """
+    Automatically dispatch a WhatsApp alert to Sorèva Admin phone(s) whenever a new order is placed.
+    Supports comma-separated admin numbers across Webhook, Meta Cloud API, Twilio, and Outbox fallback.
+    """
+    cfg = get_notifications_config().get("whatsapp", {}).copy()
+    if override_cfg and isinstance(override_cfg, dict):
+        for k, v in override_cfg.items():
+            if v is not None and v != "":
+                cfg[k] = v
+
+    if not cfg.get("enabled", True):
+        return False, "WhatsApp notifications are disabled in Admin Settings"
+    if not cfg.get("adminAlertEnabled", True):
+        return False, "Admin WhatsApp Order Alerts are disabled in Admin Settings"
+
+    raw_phones = str(force_phone or cfg.get("adminAlertPhone") or "919741118940").strip()
+    phone_entries = [p.strip() for p in re.split(r'[,;\n]+', raw_phones) if p.strip()]
+    if not phone_entries:
+        phone_entries = ["919741118940"]
+
+    cc = (str(cfg.get("defaultCountryCode", "91") or "91").strip().lstrip('+')) or "91"
+    order_country = str(order_data.get("country") or "India").strip() or "India"
+    cust_phone_digits = normalize_whatsapp_phone(str(order_data.get("customerPhone", "") or ""), country=order_country, default_cc=cc)
+    base_url = get_storefront_base_url()
+    order_id_ref = order_data.get("orderId") or order_data.get("id") or ""
+    invoice_url = f"{base_url}/api/orders/invoice?id={order_id_ref}" if order_id_ref else f"{base_url}/admin.html"
+
+    admin_msg = (
+        f"🔔 *New Sorèva Order Received — {order_data.get('orderNumber', 'N/A')}*\n"
+        f"• *Customer:* {order_data.get('customerName', 'Valued Client')} (+{cust_phone_digits or 'N/A'})\n"
+        f"• *Email:* {order_data.get('customerEmail', 'N/A')}\n"
+        f"• *Items:* {order_data.get('itemsSummary', 'N/A')}\n"
+        f"• *Total:* ₹{float(order_data.get('totalAmount', 0) or 0):,.2f} ({order_data.get('paymentMethod', 'Razorpay')})\n"
+        f"• *Payment Ref:* {order_data.get('paymentId', 'N/A')}\n"
+        f"• *Ship To:* {order_data.get('shippingAddress', '')}, {order_data.get('city', '')}, {order_country}\n"
+        f"• *Invoice:* {invoice_url}"
+    )
+
+    provider = str(cfg.get("provider", "meta")).strip()
+    meta_token = str(cfg.get("metaApiToken", "")).strip() or os.environ.get("META_SYSTEM_USER_ACCESS_TOKEN", "").strip()
+    if meta_token.startswith("EAAcOVDyA7rcBSXH") or meta_token.startswith("EAIplBm8YawQBStVveBOSRHpc6ZAuePcw"):
+        meta_token = ""
+    phone_id_digits = ''.join(c for c in str(cfg.get("metaPhoneNumberId", "")).strip() if c.isdigit())
+    is_meta_graph_object_id = len(phone_id_digits) >= 14
+    webhook_url = str(cfg.get("customWebhookUrl", "")).strip()
+    template_name = str(cfg.get("templateName", "hello_world")).strip() or "hello_world"
+    template_lang = str(cfg.get("templateLanguage", "en_US")).strip() or "en_US"
+
+    sms_cfg = get_notifications_config().get("sms", {})
+    twilio_sid = (sms_cfg.get("twilioAccountSid") or os.environ.get("TWILIO_ACCOUNT_SID") or "").strip()
+    twilio_token = (sms_cfg.get("twilioAuthToken") or os.environ.get("TWILIO_AUTH_TOKEN") or "").strip()
+    twilio_from = (sms_cfg.get("twilioFromNumber") or os.environ.get("TWILIO_WHATSAPP_NUMBER") or os.environ.get("TWILIO_FROM_NUMBER") or "").strip()
+
+    results = []
+    any_delivered = False
+
+    for entry in phone_entries:
+        admin_digits = normalize_whatsapp_phone(entry, country="India", default_cc=cc)
+        if not admin_digits:
+            continue
+        direct_url = f"https://api.whatsapp.com/send?phone={admin_digits}&text={urllib.parse.quote(admin_msg)}"
+
+        # Always log to persistent WhatsApp Outbox
+        try:
+            os.makedirs(DATA_DIR, exist_ok=True)
+            wa_outbox = os.path.join(DATA_DIR, 'whatsapp-outbox.log')
+            with open(wa_outbox, 'a', encoding='utf-8') as wf:
+                wf.write(
+                    f"\n{'='*65}\n"
+                    f"TIMESTAMP : {datetime.now().strftime('%Y-%m-%d %H:%M:%S')} [ADMIN ORDER ALERT]\n"
+                    f"TO ADMIN  : +{admin_digits}\n"
+                    f"ORDER NO  : {order_data.get('orderNumber', 'N/A')} | TOTAL: ₹{float(order_data.get('totalAmount', 0) or 0):,.2f}\n"
+                    f"PROVIDER  : {provider}\n"
+                    f"DIRECT URL: {direct_url}\n"
+                    f"MESSAGE   :\n{admin_msg}\n"
+                    f"{'='*65}\n"
+                )
+        except Exception as log_err:
+            print(f"[Admin WhatsApp Outbox Log Warning] {log_err}")
+
+        delivered_this = False
+        status_note = ""
+
+        # 1. Webhook / Wati / UltraMsg / CallMeBot / Interakt
+        if (provider == "webhook" or webhook_url) and webhook_url:
+            try:
+                ctx = ssl.create_default_context()
+                if "{phone}" in webhook_url or "{message}" in webhook_url:
+                    target_url = (
+                        webhook_url
+                        .replace("{phone}", admin_digits)
+                        .replace("{message}", urllib.parse.quote(admin_msg))
+                        .replace("{text}", urllib.parse.quote(admin_msg))
+                    )
+                    req = urllib.request.Request(target_url, headers={"User-Agent": "SorevaConcierge/1.0"})
+                else:
+                    pld = {
+                        "phone": admin_digits,
+                        "to": f"+{admin_digits}",
+                        "from": "919741118940",
+                        "type": "admin_order_alert",
+                        "message": admin_msg,
+                        "body": admin_msg,
+                        "text": admin_msg,
+                        "order": order_data
+                    }
+                    req = urllib.request.Request(
+                        webhook_url,
+                        data=json.dumps(pld).encode('utf-8'),
+                        headers={"Content-Type": "application/json", "User-Agent": "SorevaConcierge/1.0"}
+                    )
+                with urllib.request.urlopen(req, timeout=10, context=ctx):
+                    delivered_this = True
+                    status_note = f"Admin alert sent via Webhook to +{admin_digits}"
+            except Exception as we:
+                status_note = f"Webhook error for +{admin_digits}: {we}"
+
+        # 2. Meta WhatsApp Cloud API
+        if not delivered_this and provider == "meta" and meta_token and is_meta_graph_object_id:
+            url = f"https://graph.facebook.com/v20.0/{phone_id_digits}/messages"
+            ctx = ssl.create_default_context()
+            try:
+                text_payload = {
+                    "messaging_product": "whatsapp",
+                    "recipient_type": "individual",
+                    "to": admin_digits,
+                    "type": "text",
+                    "text": {"preview_url": False, "body": admin_msg}
+                }
+                req = urllib.request.Request(
+                    url,
+                    data=json.dumps(text_payload).encode('utf-8'),
+                    headers={"Authorization": f"Bearer {meta_token}", "Content-Type": "application/json"}
+                )
+                with urllib.request.urlopen(req, context=ctx, timeout=12):
+                    delivered_this = True
+                    status_note = f"Admin alert sent via Meta Cloud API to +{admin_digits}"
+            except Exception as me:
+                # Fallback to approved template if outside 24-hr session window
+                try:
+                    tmpl_payload = {
+                        "messaging_product": "whatsapp",
+                        "recipient_type": "individual",
+                        "to": admin_digits,
+                        "type": "template",
+                        "template": {"name": template_name, "language": {"code": template_lang if template_name != "hello_world" else "en_US"}}
+                    }
+                    req2 = urllib.request.Request(
+                        url,
+                        data=json.dumps(tmpl_payload).encode('utf-8'),
+                        headers={"Authorization": f"Bearer {meta_token}", "Content-Type": "application/json"}
+                    )
+                    with urllib.request.urlopen(req2, context=ctx, timeout=12):
+                        delivered_this = True
+                        status_note = f"Admin alert template sent via Meta Cloud API to +{admin_digits}"
+                except Exception as me2:
+                    status_note = f"Meta API notice for +{admin_digits}: {me2}"
+
+        # 3. Twilio WhatsApp fallback
+        if not delivered_this and twilio_sid and twilio_token and twilio_from:
+            try:
+                tw_url = f"https://api.twilio.com/2010-04-01/Accounts/{twilio_sid}/Messages.json"
+                from_wa = twilio_from if twilio_from.startswith("whatsapp:") else f"whatsapp:{twilio_from}"
+                tw_data = urllib.parse.urlencode({
+                    "To": f"whatsapp:+{admin_digits}",
+                    "From": from_wa,
+                    "Body": admin_msg
+                }).encode('utf-8')
+                auth_str = base64.b64encode(f"{twilio_sid}:{twilio_token}".encode('utf-8')).decode('utf-8')
+                req = urllib.request.Request(tw_url, data=tw_data, headers={"Authorization": f"Basic {auth_str}"})
+                with urllib.request.urlopen(req, timeout=10):
+                    delivered_this = True
+                    status_note = f"Admin alert delivered via Twilio to +{admin_digits}"
+            except Exception as tw_err:
+                status_note = f"Twilio notice for +{admin_digits}: {tw_err}"
+
+        if not delivered_this and not status_note:
+            status_note = f"Admin alert logged to outbox for +{admin_digits} (configure Webhook, Meta Phone Number ID, or Twilio in Admin → Email & WhatsApp for automatic mobile push)"
+
+        any_delivered = any_delivered or delivered_this
+        results.append(status_note)
+
+    summary = " | ".join(results) if results else "No valid admin alert phone configured"
+    print(f"[Admin WhatsApp Order Alert] Order: {order_data.get('orderNumber')} | LivePush: {any_delivered} | {summary}")
+    return True, summary
 
 
 def send_otp_sms(clean_phone, otp_val):
@@ -8351,6 +8540,14 @@ def record_order_in_db(
             except Exception as wa_err:
                 print(f"[Order WhatsApp Trigger Error] Order: {order_num} | {wa_err}")
 
+            admin_wa_ok = False
+            admin_wa_msg = ""
+            try:
+                admin_wa_ok, admin_wa_msg = send_admin_order_whatsapp_alert(order_dispatch_info)
+                print(f"[Order Admin WhatsApp Alert] Order: {order_num} | Triggered: {admin_wa_ok} | Status: {admin_wa_msg}")
+            except Exception as admin_wa_err:
+                print(f"[Order Admin WhatsApp Alert Error] Order: {order_num} | {admin_wa_err}")
+
             # Record initial Email & WhatsApp trigger timestamps in order-tracking map
             try:
                 t_map = get_order_tracking_map()
@@ -8369,6 +8566,8 @@ def record_order_in_db(
                     "updatedAt": now_str,
                     "lastEmailedAt": now_str if email_ok else "",
                     "lastWhatsappAt": now_str if wa_ok else "",
+                    "adminWhatsappAlertAt": now_str if admin_wa_ok else "",
+                    "adminWhatsappAlertStatus": admin_wa_msg,
                     "whatsappDeliveryMode": wa_bundle["deliveryMode"],
                     "whatsappPhone": f"+{wa_bundle['cleanPhone']}",
                     "history": [
@@ -14984,6 +15183,8 @@ class SorevaHandler(SimpleHTTPRequestHandler):
                 cfg["whatsapp"]["businessPhone"] = val
             if "businessPhone" in new_wa and new_wa["businessPhone"]:
                 cfg["whatsapp"]["businessPhone"] = str(new_wa["businessPhone"]).strip()
+            if "adminAlertEnabled" in new_wa:
+                cfg["whatsapp"]["adminAlertEnabled"] = bool(new_wa["adminAlertEnabled"])
             if "adminAlertPhone" in new_wa and new_wa["adminAlertPhone"]:
                 cfg["whatsapp"]["adminAlertPhone"] = str(new_wa["adminAlertPhone"]).strip()
             if "customWebhookUrl" in new_wa: cfg["whatsapp"]["customWebhookUrl"] = str(new_wa["customWebhookUrl"]).strip()
@@ -15163,13 +15364,15 @@ class SorevaHandler(SimpleHTTPRequestHandler):
             self._send_json({"success": True, "diagnostic": diag})
             return
 
-        # API: Send Test WhatsApp Message
+        # API: Send Test WhatsApp Message (Customer Confirmation or Admin New-Order Alert)
         if parsed.path == '/api/admin/notifications/test-whatsapp':
+            target_type = str(payload.get("targetType") or "customer").strip().lower()
             phone = (payload.get("phone") or "+919741118940").strip()
             force_template = payload.get("template") or payload.get("messageTemplate") or None
             override_cfg = {}
             for k in ['provider', 'metaApiToken', 'metaPhoneNumberId', 'customWebhookUrl',
-                      'defaultCountryCode', 'messageTemplate', 'messageType', 'templateName', 'templateLanguage']:
+                      'defaultCountryCode', 'messageTemplate', 'messageType', 'templateName', 'templateLanguage',
+                      'adminAlertEnabled', 'adminAlertPhone']:
                 if k in payload and payload[k] not in (None, ''):
                     override_cfg[k] = payload[k]
 
@@ -15183,13 +15386,26 @@ class SorevaHandler(SimpleHTTPRequestHandler):
                 "city": "Bengaluru",
                 "country": payload.get("country") or "India",
                 "shippingAmount": float(payload.get("shippingAmount") or 0),
-                "itemsSummary": "1x Palatina Flawless Forehead Diadem (24K Gold)",
+                "itemsSummary": "1x Aria Collar Necklace — Champagne Gold",
                 "totalAmount": 4999.00,
                 "status": "Test Order",
                 "paymentMethod": "Razorpay (Verified)",
                 "paymentId": "pay_TEST_SAMPLE123"
             }
             wa_bundle = build_order_whatsapp_payload(sample_order, force_phone=phone, force_template=force_template, override_cfg=override_cfg)
+            if target_type == "admin":
+                override_cfg["adminAlertEnabled"] = True
+                success, msg = send_admin_order_whatsapp_alert(sample_order, force_phone=phone, override_cfg=override_cfg)
+                self._send_json({
+                    "success": success,
+                    "message": msg,
+                    "phone": wa_bundle["cleanPhone"],
+                    "whatsappUrl": wa_bundle["adminWhatsappUrl"],
+                    "adminWhatsappUrl": wa_bundle["adminWhatsappUrl"],
+                    "deliveryMode": wa_bundle["deliveryMode"],
+                    "provider": wa_bundle["config"].get("provider", "meta")
+                })
+                return
             success, msg = send_order_whatsapp_notification(sample_order, force_phone=phone, force_template=force_template, override_cfg=override_cfg)
             self._send_json({
                 "success": success,

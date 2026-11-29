@@ -3385,6 +3385,31 @@
                                 <small style="font-size: 0.76rem; color: var(--admin-muted); display: block; margin-top: 4px;">WhatsApp supports *bold*, _italics_, and emojis. Placeholders are dynamically interpolated.</small>
                             </div>
 
+                            <!-- ADMIN NEW ORDER WHATSAPP ALERT BOX -->
+                            <div style="background: rgba(229, 174, 184, 0.08); border: 1px solid rgba(229, 174, 184, 0.35); border-radius: 10px; padding: 14px 16px; margin-bottom: 18px;">
+                                <div style="display: flex; justify-content: space-between; align-items: center; gap: 12px; margin-bottom: 10px;">
+                                    <div>
+                                        <div style="font-size: 0.86rem; font-weight: 700; color: #ffffff; display: flex; align-items: center; gap: 7px;">
+                                            <i class="fa-solid fa-bell" style="color: #e5aeb8;"></i> Admin New-Order WhatsApp Alert
+                                        </div>
+                                        <div style="font-size: 0.75rem; color: var(--admin-muted); margin-top: 2px;">Automatically push a WhatsApp alert to your admin number(s) whenever a customer places an order.</div>
+                                    </div>
+                                    <label class="switch-toggle" title="Enable/Disable Admin New-Order WhatsApp Alert">
+                                        <input type="checkbox" id="notifWaAdminAlertEnabled" checked>
+                                        <span class="switch-slider"></span>
+                                    </label>
+                                </div>
+                                <label style="font-size: 0.78rem; font-weight: 600; display: block; margin-bottom: 6px; color: var(--admin-text);">Admin Alert WhatsApp Number(s)</label>
+                                <div style="display: flex; gap: 10px;">
+                                    <input type="text" id="notifWaAdminAlertPhone" class="admin-input" placeholder="e.g. 919741118940 (comma-separated for multiple)" value="919741118940" style="flex: 1; font-size: 0.85rem;">
+                                    <button type="button" class="btn-admin-outline" id="btnTestAdminWa" onclick="sendTestAdminWhatsApp()" style="white-space: nowrap; font-size: 0.82rem; color: #f4cdd5; border-color: rgba(229, 174, 184, 0.5);">
+                                        <i class="fa-brands fa-whatsapp"></i> Test Admin Alert
+                                    </button>
+                                </div>
+                                <small style="font-size: 0.73rem; color: var(--admin-muted); display: block; margin-top: 5px;">Separate multiple numbers with commas (e.g. <code>919741118940, 9198...</code>). Uses your active Meta Cloud API, Webhook, or Twilio gateway.</small>
+                                <div id="testAdminWaStatus" style="display: none; margin-top: 8px; font-size: 0.8rem; padding: 6px 10px; border-radius: 6px;"></div>
+                            </div>
+
                             <!-- TEST WHATSAPP BOX -->
                             <div style="background: rgba(0,0,0,0.25); border: 1px solid var(--admin-border); border-radius: 8px; padding: 14px;">
                                 <div style="font-size: 0.8rem; font-weight: 600; color: var(--admin-text); margin-bottom: 8px; display: flex; align-items: center; gap: 6px;">
@@ -6810,7 +6835,7 @@
     <div class="toast-container" id="adminToastContainer"></div>
 
     <!-- Scripts -->
-    <script src="admin.js?v=v107_occasions"></script>
+    <script src="admin.js?v=v108_wa_alerts"></script>
 
     </body>
 </html>
