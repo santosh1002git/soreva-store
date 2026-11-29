@@ -8963,8 +8963,8 @@ function renderOrderReturnClaimWidget(o) {
                 </div>
                 <button type="button" onclick="toggleOrderReturnClaimForm('${safeOid}')" style="background:none;border:none;color:#a89892;cursor:pointer;font-size:1rem;"><i class="fa-solid fa-xmark"></i></button>
             </div>
-            <p style="font-size:0.78rem; color:rgba(255, 255, 255,0.72); margin:0 0 12px; line-height:1.5;">
-                Please submit your claim within <strong>48 hours of delivery</strong> along with clear photographs of the damaged product/packaging and your continuous unboxing video. Once approved and the returned piece is received at our atelier, your finance refund is processed directly to your account.
+            <p style="font-size:0.78rem; color:rgba(255, 255, 255,0.78); margin:0 0 12px; line-height:1.5;">
+                We're here to make this right quickly. Please share clear photos of the piece along with your quick, uncut unboxing video within <strong>48 hours of delivery</strong> — once verified and received at our atelier, we'll promptly send a fresh replacement or process your full refund.
             </p>
             <div style="display:grid; grid-template-columns:repeat(auto-fit, minmax(210px, 1fr)); gap:10px; margin-bottom:10px;">
                 <div>
@@ -12466,7 +12466,7 @@ function renderProductPageContent(product) {
                         • Free delivery across India.<br>
                         • <strong>Processing & Dispatch:</strong> 1–3 business days after payment confirmation.<br>
                         • <strong>Transit & Delivery:</strong> 3–7 business days with real-time SMS, WhatsApp & Email tracking.<br>
-                        • <strong>Sorèva Care:</strong> 48-hour claim window for damaged, defective, or incorrect items (unboxing video required).<br>
+                        • <strong>Sorèva Care Assurance:</strong> Every piece is hand-checked before dispatch and protected by our 48-hour care window — if anything arrives damaged or incorrect, share a quick unboxing video for a swift replacement or full refund.<br>
                         • <a href="shipping-delivery-policy.html" style="color: var(--gold-accent); text-decoration: underline; font-weight: 500;">Shipping Policy</a> · <a href="return-exchange-policy.html" style="color: var(--gold-accent); text-decoration: underline; font-weight: 500;">Return Policy</a>
                     </div>
                 </details>
