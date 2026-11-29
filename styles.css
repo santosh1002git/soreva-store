@@ -15134,31 +15134,42 @@ body:has(.cart-drawer.active, .wishlist-drawer.active, .mobile-nav-drawer.active
     font-weight: 600;
 }
 
-/* Right Panel: 6-Col Asymmetric Mosaic (Row 1: 3x2-col, Row 2: 2x3-col) */
+/* Right Panel: Balanced 6-Pillar Responsive Grid (3x2 Desktop, 2x3 Tablet/Mobile, 1-Col Small Phone) */
 #promiseSection.v102-atelier-promise .promise-grid {
     display: grid !important;
-    grid-template-columns: repeat(6, minmax(0, 1fr)) !important;
-    gap: 14px !important;
+    grid-template-columns: repeat(3, minmax(0, 1fr)) !important;
+    gap: 16px !important;
     max-width: none !important;
     margin: 0 !important;
+    align-items: stretch !important;
 }
 
-#promiseSection.v102-atelier-promise .promise-card {
-    grid-column: span 2;
+#promiseSection.v102-atelier-promise .promise-card,
+#promiseSection.v102-atelier-promise .promise-card.promise-card-wide {
+    grid-column: span 1 !important;
+    display: flex !important;
+    flex-direction: column !important;
+    justify-content: flex-start !important;
+    height: 100% !important;
     background: rgba(255, 255, 255, 0.038) !important;
-    border: 1px solid rgba(244, 205, 213, 0.16) !important;
+    border: 1px solid rgba(244, 205, 213, 0.18) !important;
     border-radius: 14px !important;
-    padding: 20px 20px 18px !important;
+    padding: 22px 20px 20px !important;
     text-align: left !important;
     align-items: flex-start !important;
     box-shadow: 0 8px 24px rgba(0, 0, 0, 0.22) !important;
     transition: transform 0.28s cubic-bezier(0.16, 1, 0.3, 1), border-color 0.25s ease, background-color 0.25s ease, box-shadow 0.28s ease !important;
 }
 
-#promiseSection.v102-atelier-promise .promise-card.promise-card-wide {
-    grid-column: span 3;
-    background: linear-gradient(135deg, rgba(244, 205, 213, 0.075) 0%, rgba(255, 255, 255, 0.03) 100%) !important;
-    border-color: rgba(244, 205, 213, 0.24) !important;
+#promiseSection.v102-atelier-promise .promise-policy-link {
+    color: #f4cdd5;
+    text-decoration: underline;
+    font-weight: 600;
+    white-space: nowrap;
+}
+
+#promiseSection.v102-atelier-promise .promise-policy-link:hover {
+    color: #ffffff;
 }
 
 #promiseSection.v102-atelier-promise .promise-card::after {
@@ -15231,27 +15242,31 @@ body:has(.cart-drawer.active, .wishlist-drawer.active, .mobile-nav-drawer.active
     margin: 0 !important;
 }
 
-/* Tablet */
-@media (max-width: 1080px) {
+/* Tablet (<= 1120px): Manifesto Top + Clean 3x2 Grid */
+@media (max-width: 1120px) {
     .promise-charter-layout {
         grid-template-columns: 1fr;
         gap: 20px;
     }
     .promise-manifesto {
-        padding: 22px 24px;
+        padding: 24px 26px;
+    }
+    #promiseSection.v102-atelier-promise .promise-grid {
+        grid-template-columns: repeat(3, minmax(0, 1fr)) !important;
+        gap: 14px !important;
     }
 }
 
-/* Mobile (<= 768px): Sculpted Dark Manifesto + 2x2 Grid + Full-Width 5th Banner (Zero Truncation) */
-@media (max-width: 768px) {
+/* Small Tablet / Large Mobile (<= 820px): Clean 2x3 Symmetrical Grid (All 6 Equal Cards) */
+@media (max-width: 820px) {
     #promiseSection.v102-atelier-promise {
-        padding: 28px 0 32px !important;
+        padding: 36px 0 40px !important;
     }
     .promise-charter-layout {
-        gap: 14px !important;
+        gap: 16px !important;
     }
     .promise-manifesto {
-        padding: 18px 16px 16px !important;
+        padding: 20px 18px 18px !important;
         border-radius: 14px !important;
     }
     .promise-seal-row {
@@ -15259,87 +15274,85 @@ body:has(.cart-drawer.active, .wishlist-drawer.active, .mobile-nav-drawer.active
         gap: 8px !important;
     }
     .promise-seal-crest {
-        width: 26px !important;
-        height: 26px !important;
-        font-size: 0.7rem !important;
+        width: 28px !important;
+        height: 28px !important;
+        font-size: 0.72rem !important;
     }
     .promise-kicker {
-        font-size: 0.62rem !important;
+        font-size: 0.64rem !important;
         letter-spacing: 2px !important;
     }
     #promiseSection.v102-atelier-promise .promise-title {
-        font-size: 1.48rem !important;
+        font-size: 1.56rem !important;
         margin-bottom: 6px !important;
     }
     .promise-manifesto-copy {
-        font-size: 0.78rem !important;
-        line-height: 1.45 !important;
+        font-size: 0.82rem !important;
+        line-height: 1.48 !important;
         margin-bottom: 14px !important;
     }
     .promise-hallmarks {
         padding-top: 12px !important;
     }
     .promise-hallmark-item strong {
-        font-size: 0.98rem !important;
+        font-size: 1rem !important;
     }
     .promise-hallmark-item span {
-        font-size: 0.58rem !important;
+        font-size: 0.6rem !important;
     }
     #promiseSection.v102-atelier-promise .promise-grid {
         grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
-        gap: 10px !important;
+        gap: 12px !important;
     }
     #promiseSection.v102-atelier-promise .promise-card,
-    #promiseSection.v102-atelier-promise .promise-card.promise-card-wide {
+    #promiseSection.v102-atelier-promise .promise-card.promise-card-wide,
+    #promiseSection.v102-atelier-promise .promise-card:last-child {
         grid-column: span 1 !important;
-        padding: 14px 12px 13px !important;
+        display: flex !important;
+        flex-direction: column !important;
+        align-items: flex-start !important;
+        text-align: left !important;
+        gap: 0 !important;
+        padding: 15px 14px 14px !important;
         border-radius: 12px !important;
+        height: 100% !important;
+    }
+    #promiseSection.v102-atelier-promise .promise-card:last-child .promise-card-head {
+        width: 100% !important;
+        margin-bottom: 9px !important;
+    }
+    #promiseSection.v102-atelier-promise .promise-card:last-child .promise-num {
+        display: inline !important;
     }
     .promise-card-head {
-        margin-bottom: 8px !important;
+        margin-bottom: 9px !important;
     }
     #promiseSection.v102-atelier-promise .promise-icon-wrap {
-        width: 30px !important;
-        height: 30px !important;
-        font-size: 0.8rem !important;
+        width: 32px !important;
+        height: 32px !important;
+        font-size: 0.84rem !important;
     }
     .promise-num {
-        font-size: 0.92rem !important;
+        font-size: 0.94rem !important;
     }
     #promiseSection.v102-atelier-promise .promise-card-title {
-        font-size: 0.86rem !important;
-        margin-bottom: 4px !important;
+        font-size: 0.88rem !important;
+        margin-bottom: 5px !important;
     }
     #promiseSection.v102-atelier-promise .promise-card-desc {
-        font-size: 0.72rem !important;
-        line-height: 1.42 !important;
+        font-size: 0.74rem !important;
+        line-height: 1.45 !important;
         display: block !important;
         -webkit-line-clamp: unset !important;
         overflow: visible !important;
     }
-    /* 5th Pillar spans cleanly across bottom with full description intact */
-    #promiseSection.v102-atelier-promise .promise-card:last-child {
-        grid-column: 1 / -1 !important;
-        display: flex !important;
-        flex-direction: row !important;
-        align-items: center !important;
-        gap: 12px !important;
-        padding: 13px 14px !important;
-    }
-    #promiseSection.v102-atelier-promise .promise-card:last-child .promise-card-head {
-        width: auto !important;
-        margin-bottom: 0 !important;
-        flex-shrink: 0 !important;
-    }
-    #promiseSection.v102-atelier-promise .promise-card:last-child .promise-num {
-        display: none !important;
-    }
-    #promiseSection.v102-atelier-promise .promise-card:last-child .promise-card-copy {
-        flex: 1 !important;
-        min-width: 0 !important;
-    }
-    #promiseSection.v102-atelier-promise .promise-card:last-child .promise-card-desc {
-        display: block !important;
+}
+
+/* Compact Phones (<= 420px): Clean Single-Column Stack for Comfortable Readability */
+@media (max-width: 420px) {
+    #promiseSection.v102-atelier-promise .promise-grid {
+        grid-template-columns: 1fr !important;
+        gap: 10px !important;
     }
 }
 
