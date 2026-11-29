@@ -5782,7 +5782,7 @@ def save_razorpay_config(cfg):
 def get_meta_pixel_config():
     """Retrieve Meta Pixel and Marketing configuration with dev/prod environment awareness."""
     env_app_env = os.environ.get("APP_ENV", "development").lower()
-    default_live_token = "EAAcOVDyA7rcBSueg7GpMBZCeZBPEWZCThsVShybj1GiMwZBRUkzndVy8NaDkiMg3CFyou2WTqo9ZCwZAweT2I9u6wajMXEWrZAEGkRWjtif1nniHVdoWZCywBPfdBdAvKw9KnV23aZCpqVLOgi3IkMxZB3Kz5GOzhsqODt5CGANMZCfMb3J5oru7C6FtACgw5yOINlpgUPHnqnXHcVqSfje6cxKKkR6ZA8VAjYerzeIiSB56"
+    default_live_token = ""
     env_token = os.environ.get("META_SYSTEM_USER_ACCESS_TOKEN", "").strip() or default_live_token
     env_ad_account = os.environ.get("META_AD_ACCOUNT_ID", "act_1445135684093464").strip()
     env_pixel_id = os.environ.get("META_PIXEL_ID", "").strip()
