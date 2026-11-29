@@ -818,7 +818,7 @@ def get_home_store_data_cached():
             "coupons": meta_dict.get("coupons", []),
             "heroSlides": meta_dict.get("heroSlides", []),
             "categories": meta_dict.get("categories", []),
-            "occasions": meta_dict.get("occasions", get_occasions_config(None, all_products)),
+            "occasions": get_occasions_config(meta_dict, all_products),
             "announcements": meta_dict.get("announcements", []),
             "spotlight": meta_dict.get("spotlight", {}),
             "testimonials": meta_dict.get("testimonials", []),
@@ -10469,7 +10469,7 @@ class SorevaHandler(SimpleHTTPRequestHandler):
             sd_fast = get_stored_data() or {}
             cats_fast = sd_fast.get('categories', [])
             _, _, _, slim_prods_fast, meta_fast = get_slim_store_data_cached()
-            occ_fast = meta_fast.get('occasions') if isinstance(meta_fast, dict) and meta_fast.get('occasions') else get_occasions_config(sd_fast, slim_prods_fast)
+            occ_fast = get_occasions_config(meta_fast if (isinstance(meta_fast, dict) and meta_fast.get('occasions')) else sd_fast, slim_prods_fast)
             self._custom_cache_headers = True
             self._send_json({
                 "success": True,

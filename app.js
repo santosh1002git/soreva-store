@@ -924,10 +924,18 @@ function renderOccasions(occasionsList) {
     const activeOccs = source.filter(o => o && o.active !== false);
     if (!activeOccs.length) return;
 
+    const legacyOccImgMap = {
+        'assets/uploads/hero_IMG_1011_1793295629.webp': 'assets/occasions/wedding-edit.jpg',
+        'assets/uploads/hero_892EBCFB-E4CE-4CD6-BDBE-47798CFE11CF_1793289393.webp': 'assets/occasions/festive-edit.jpg',
+        'assets/uploads/category_34560A54-F191-486A-8F70-F0E62330BE19_1793297326.webp': 'assets/occasions/everyday-elegance.jpg',
+        'assets/uploads/hero_51DDE93C-C31C-4457-B2D1-964786154BD7_1793298307.webp': 'assets/occasions/evening-edit.jpg'
+    };
+
     grid.innerHTML = activeOccs.map(o => {
         const slug = String(o.slug || '').trim().toLowerCase();
         const cnt = Math.max(Number(o.productCount || 0), Number(liveCounts[slug] || 0));
-        const imgUrl = o.image || o.fallbackImage || 'assets/categories/necklaces.webp';
+        const rawImg = String(o.image || '').trim();
+        const imgUrl = legacyOccImgMap[rawImg] || rawImg || o.fallbackImage || 'assets/categories/necklaces.webp';
         const fbUrl = o.fallbackImage || 'assets/categories/necklaces.webp';
         return `
             <a href="catalog.html?occasion=${encodeURIComponent(slug)}" class="occasion-editorial-card" data-occasion="${escapeHtml(slug)}">
