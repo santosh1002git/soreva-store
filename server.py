@@ -3374,7 +3374,7 @@ def generate_customer_order_html_email(order_data, custom_heading=None, custom_b
                     </td>
                     <td style="width: 33.33%; text-align: center; padding: 8px 6px;">
                         <div style="font-size: 20px; margin-bottom: 4px;">📦</div>
-                        <div style="color: #f5f2eb; font-size: 11px; font-weight: 600;">Velvet Box</div>
+                        <div style="color: #f5f2eb; font-size: 11px; font-weight: 600;">Signature Box</div>
                         <div style="color: #8c7e78; font-size: 10px;">Signature Presentation</div>
                     </td>
                     <td style="width: 33.33%; text-align: center; padding: 8px 6px;">

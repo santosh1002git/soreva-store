@@ -1859,7 +1859,7 @@ function _detectProductReviewCategory(product) {
 const SOREVA_CURATED_REVIEW_POOLS = {
     necklace: [
         { rating: 5, title: 'Sits cleanly on the collarbone', body: 'Wore this to my cousin\'s sangeet and it stayed flat against the neckline all evening without flipping over. The stone setting looks far finer than typical imitation sets.', name: 'Nandini Kulkarni', city: 'Pune' },
-        { rating: 5, title: 'Subtle fire under evening lights', body: 'The stones catch warm indoor lighting without looking flashy or loud. Arrived well cushioned inside the velvet box with the clasp already secure.', name: 'Roshni Deshmukh', city: 'Mumbai' },
+        { rating: 5, title: 'Subtle fire under evening lights', body: 'The stones catch warm indoor lighting without looking flashy or loud. Arrived well cushioned inside the luxury box with the clasp already secure.', name: 'Roshni Deshmukh', city: 'Mumbai' },
         { rating: 4, title: 'Lovely finish, slightly dainty clasp', body: 'Very elegant drape and comfortable weight for a 5-hour reception. The back lock took me a minute to fasten solo, though once closed it feels completely secure.', name: 'Divya Subramanian', city: 'Chennai' },
         { rating: 5, title: 'Comfortable even on sensitive skin', body: 'I usually get redness around my neck after a few hours of plated jewellery, so I was cautious. Zero irritation after wearing it through a full wedding dinner.', name: 'Shruti Agarwal', city: 'Jaipur' },
         { rating: 4, title: 'More delicate than the close-up photo', body: 'Zoomed product shots made it seem a little broader, but in person the slimmer profile actually pairs much better with both silk sarees and cocktail gowns.', name: 'Meghna Iyer', city: 'Bengaluru' },
@@ -1893,14 +1893,14 @@ const SOREVA_CURATED_REVIEW_POOLS = {
         { rating: 4, title: 'Secure lock, needed two hands the first time', body: 'Once you get used to the safety latch it\'s quick to put on, and I appreciate that it won\'t pop open accidentally at a crowded wedding.', name: 'Lakshmi Sundaram', city: 'Chennai' },
         { rating: 5, title: 'No tarnishing after repeated wear', body: 'I keep it in the pouch it came in and avoid spraying perfume directly on it — still has the exact same bright lustre months later.', name: 'Aparna Deshpande', city: 'Pune' },
         { rating: 4, title: 'Comfortable fit for petite wrists', body: 'Usually bangles slide too far down my arm, so I was relieved this fits cleanly without feeling tight. Slightly sleeker width than I expected, looks very graceful.', name: 'Nidhi Bansal', city: 'Delhi NCR' },
-        { rating: 5, title: 'Gifted for Diwali and everyone asked where it\'s from', body: 'The velvet box presentation made it feel truly special. Stone alignment is uniform right up to the hinge.', name: 'Kruti Shah', city: 'Ahmedabad' },
+        { rating: 5, title: 'Gifted for Diwali and everyone asked where it\'s from', body: 'The signature box presentation made it feel truly special. Stone alignment is uniform right up to the hinge.', name: 'Kruti Shah', city: 'Ahmedabad' },
         { rating: 5, title: 'Polished inner finish, zero scratches', body: 'Smooth along the inside edges so it feels great against the skin even during humid evenings.', name: 'Swati Mishra', city: 'Nagpur' },
         { rating: 4, title: 'Lovely shine, wish there were more size notes', body: 'Looked gorgeous with my festive kurta set. Measuring my wrist beforehand helped confirm the fit.', name: 'Vani Krishnan', city: 'Hyderabad' }
     ],
     pendants: [
         { rating: 5, title: 'Effortless daily-to-evening piece', body: 'Delicate enough for work meetings yet sparkles nicely over a silk kurta in the evening. The chain lies smoothly without tangling.', name: 'Gayatri Kulkarni', city: 'Pune' },
         { rating: 5, title: 'Fine chain lustre and crisp stones', body: 'The pendant stays centred instead of sliding around to the clasp. Really impressed by how natural the stone clarity looks in sunlight.', name: 'Radhika Menon', city: 'Bengaluru' },
-        { rating: 4, title: 'Graceful proportion, dainty chain', body: 'The chain is delicate as expected for a fine-jewellery look, so I store it flat in the velvet box. Pairs wonderfully with a V-neck.', name: 'Shweta Tiwari', city: 'Lucknow' },
+        { rating: 4, title: 'Graceful proportion, dainty chain', body: 'The chain is delicate as expected for a fine-jewellery look, so I store it flat in the signature box. Pairs wonderfully with a V-neck.', name: 'Shweta Tiwari', city: 'Lucknow' },
         { rating: 5, title: 'Skin-friendly for all-day wear', body: 'Wore it through a full workday and dinner afterwards with zero itching or dullness. Arrived quickly with neat packaging.', name: 'Komal Bhatia', city: 'Mumbai' },
         { rating: 4, title: 'Great gift piece, slightly shorter drop', body: 'Sits right below the collarbone which looks chic with western outfits and kurtis alike. Would appreciate an extra 1-inch extender loop.', name: 'Aishwarya Rao', city: 'Hyderabad' },
         { rating: 5, title: 'Looks remarkably like real diamond work', body: 'Even my mother asked if I had bought fine diamond jewellery. Clean micro-setting and lovely finish.', name: 'Poonam Chawla', city: 'Delhi NCR' },
@@ -5040,7 +5040,7 @@ function renderProducts(isLoadMore = false) {
         <div class="catalog-editorial-interlude is-blush" aria-label="Complimentary Luxury Gifting">
             <div class="interlude-inner">
                 <span class="interlude-kicker"><i class="fa-solid fa-gift"></i> COMPLIMENTARY LUXURY PRESENTATION</span>
-                <h4 class="interlude-heading">Signature Velvet Box &amp; <em>Care Guide Included</em></h4>
+                <h4 class="interlude-heading">Signature Luxury Box &amp; <em>Care Guide Included</em></h4>
                 <div class="interlude-pillars">
                     <span><i class="fa-solid fa-box-open"></i> Keepsake Gift Packaging</span>
                     <span><i class="fa-solid fa-truck-fast"></i> Insured Express Dispatch</span>
@@ -12447,7 +12447,7 @@ function renderProductPageContent(product) {
             <strong style="color: var(--text-dark); display: inline-flex; align-items: center; gap: 8px;">
                 <i class="fa-solid fa-box" style="color: var(--gold-accent); width: 16px;"></i> Packaging:
             </strong>
-            <span style="color: var(--text-dark); font-weight: 500;">Includes Signature Velvet-Lined Keepsake Box</span>
+            <span style="color: var(--text-dark); font-weight: 500;">Includes Signature Luxury Box</span>
         </li>
     `;
 
