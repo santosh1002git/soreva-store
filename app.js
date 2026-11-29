@@ -5479,7 +5479,7 @@ function ensureCheckoutModalInDOM() {
             <!-- CHECKOUT FORM VIEW -->
             <div id="checkoutFormView">
                 <div style="text-align: center; margin-bottom: 24px;">
-                    <img src="assets/logo-white.png" alt="Sorèva" style="height: 38px; width: auto; object-fit: contain; margin-bottom: 8px;">
+                    <img src="assets/logo-black.png?v=clean2026" alt="Sorèva" style="height: 38px; width: auto; object-fit: contain; margin-bottom: 8px;">
                     <h2 style="font-family: 'Playfair Display', Georgia, serif; font-size: 1.6rem; color: #e5aeb8;">Boutique Atelier Checkout</h2>
                     <p style="font-size: 0.88rem; color: rgba(255, 255, 255,0.7);">Enter your delivery details to reserve and finalize your handcrafted jewellery.</p>
                 </div>
@@ -6507,15 +6507,15 @@ function openCheckoutModal() {
         subtotalINR += itemTot;
 
         return `
-            <div style="display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 8px 0; border-bottom: 1px dashed rgba(255,255,255,0.08);">
+            <div style="display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 9px 0; border-bottom: 1px dashed #ecdbe0;">
                 <div style="display: flex; align-items: center; gap: 10px;">
-                    <img src="${getCardImgUrl(prod.primaryImg) || 'assets/placeholder-jewelry.svg'}" alt="${(prod.name || '').replace(/"/g, '&quot;')}" style="width: 44px; height: 44px; object-fit: cover; border-radius: 6px; border: 1px solid rgba(229, 174, 184,0.2);" onerror="this.onerror=null; this.src='assets/placeholder-jewelry.svg';">
+                    <img src="${getCardImgUrl(prod.primaryImg) || 'assets/placeholder-jewelry.svg'}" alt="${(prod.name || '').replace(/"/g, '&quot;')}" style="width: 44px; height: 44px; object-fit: cover; border-radius: 8px; border: 1px solid #ecdbe0; background: #ffffff;" onerror="this.onerror=null; this.src='assets/placeholder-jewelry.svg';">
                     <div>
-                        <div style="font-size: 0.85rem; font-weight: 600; color: #fff;">${(prod.name || 'Bespoke Jewellery').replace(/</g, '&lt;')}</div>
-                        <div style="font-size: 0.75rem; color: rgba(255, 255, 255,0.6);">${item.qty || 1} × ${formatPrice(price)} • ${(item.finish || '24K Gold').replace(/</g, '&lt;')}</div>
+                        <div style="font-size: 0.85rem; font-weight: 600; color: #111111;">${(prod.name || 'Bespoke Jewellery').replace(/</g, '&lt;')}</div>
+                        <div style="font-size: 0.75rem; color: #6b6b72;">${item.qty || 1} × ${formatPrice(price)} • ${(item.finish || '24K Gold').replace(/</g, '&lt;')}</div>
                     </div>
                 </div>
-                <strong style="color: #f4cdd5; font-size: 0.9rem;">${formatPrice(itemTot)}</strong>
+                <strong style="color: #111111; font-size: 0.9rem;">${formatPrice(itemTot)}</strong>
             </div>
         `;
     }).join('');

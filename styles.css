@@ -17285,3 +17285,321 @@ img.has-custom-frame,
         overflow: hidden;
     }
 }
+
+/* ==========================================================================
+   BOUTIQUE CHECKOUT — LIGHT AIRY WHITE & BLUSH PINK THEME (v119)
+   Strict Sorèva Palette: Crisp White, Soft Blush Pink, Cool Gray & Black
+   ========================================================================== */
+#checkoutModalBackdrop {
+    background: rgba(17, 17, 17, 0.48) !important;
+    backdrop-filter: blur(8px) !important;
+    -webkit-backdrop-filter: blur(8px) !important;
+}
+
+#checkoutModalBackdrop .checkout-modal {
+    background: linear-gradient(180deg, #ffffff 0%, #fffafb 100%) !important;
+    border: 1px solid #f0d7de !important;
+    border-radius: 20px !important;
+    color: #111111 !important;
+    box-shadow: 0 26px 70px rgba(17, 17, 17, 0.18), 0 0 0 1px rgba(229, 174, 184, 0.28) !important;
+}
+
+#checkoutModalBackdrop .checkout-modal > .modal-close-btn {
+    width: 36px !important;
+    height: 36px !important;
+    border-radius: 50% !important;
+    background: #f5f5f7 !important;
+    border: 1px solid #e5e5e7 !important;
+    color: #111111 !important;
+    display: inline-flex !important;
+    align-items: center !important;
+    justify-content: center !important;
+    font-size: 1rem !important;
+    transition: all 0.2s ease !important;
+}
+
+#checkoutModalBackdrop .checkout-modal > .modal-close-btn:hover {
+    background: #fdf4f6 !important;
+    border-color: #e5aeb8 !important;
+    color: #111111 !important;
+}
+
+/* Header Title & Subtitle */
+#checkoutFormView > div:first-child h2 {
+    color: #111111 !important;
+    letter-spacing: -0.01em !important;
+}
+
+#checkoutFormView > div:first-child p {
+    color: #5a5a5f !important;
+}
+
+/* Section Headings (Shipping Destination & Order Summary) */
+#checkoutModalBackdrop .checkout-grid h4 {
+    color: #111111 !important;
+    font-weight: 700 !important;
+}
+
+#checkoutModalBackdrop .checkout-grid h4 i {
+    color: #c97f8f !important;
+}
+
+/* Labels */
+#checkoutModalBackdrop .checkout-modal label,
+#checkoutOrderForm label {
+    color: #2c2c30 !important;
+    font-weight: 600 !important;
+}
+
+/* Form Inputs & Selects */
+#checkoutOrderForm input[type="text"],
+#checkoutOrderForm input[type="email"],
+#checkoutOrderForm input[type="tel"],
+#checkoutOrderForm select,
+#chkCouponCodeInput {
+    background: #ffffff !important;
+    border: 1px solid #dcdce0 !important;
+    color: #111111 !important;
+    border-radius: 10px !important;
+    transition: border-color 0.2s ease, box-shadow 0.2s ease !important;
+}
+
+#checkoutOrderForm input[type="text"]::placeholder,
+#checkoutOrderForm input[type="email"]::placeholder,
+#checkoutOrderForm input[type="tel"]::placeholder,
+#chkCouponCodeInput::placeholder {
+    color: #8e8e93 !important;
+}
+
+#checkoutOrderForm input[type="text"]:focus,
+#checkoutOrderForm input[type="email"]:focus,
+#checkoutOrderForm input[type="tel"]:focus,
+#checkoutOrderForm select:focus,
+#chkCouponCodeInput:focus {
+    outline: none !important;
+    border-color: #c97f8f !important;
+    box-shadow: 0 0 0 3px rgba(229, 174, 184, 0.26) !important;
+}
+
+#checkoutOrderForm select option {
+    background: #ffffff !important;
+    color: #111111 !important;
+}
+
+/* Commercial / B2B GST Box */
+#chkCommercialOrderSection {
+    background: #fdf4f6 !important;
+    border: 1px dashed #e5aeb8 !important;
+    border-radius: 12px !important;
+}
+
+#chkCommercialOrderSection label span {
+    color: #111111 !important;
+}
+
+#chkCommercialOrderSection label span i,
+#chkGstinLiveHint i {
+    color: #c97f8f !important;
+}
+
+#chkCommercialGstWrap {
+    border-top-color: rgba(201, 127, 143, 0.28) !important;
+}
+
+#chkGstinLiveHint {
+    color: #5a5a5f !important;
+}
+
+/* Razorpay Payment Card */
+#lblPayRazorpay {
+    background: #fdf4f6 !important;
+    border: 1px solid #e5aeb8 !important;
+    border-radius: 12px !important;
+}
+
+#lblPayRazorpay span[style*="color: #ffffff"] {
+    color: #111111 !important;
+}
+
+#lblPayRazorpay .fa-shield-halved {
+    color: #c97f8f !important;
+}
+
+#lblPayRazorpay p {
+    color: #52525b !important;
+}
+
+#lblPayRazorpay span[style*="rgba(46,125,50"] {
+    background: #ecfdf3 !important;
+    color: #15803d !important;
+    border-color: #bbf7d0 !important;
+}
+
+#lblPayRazorpay span[style*="rgba(255,255,255,0.08)"] {
+    background: #ffffff !important;
+    color: #111111 !important;
+    border: 1px solid #ecd2d9 !important;
+}
+
+/* Primary Submit Button (Signature Sleek Black -> Blush Hover) */
+#btnSubmitOrder {
+    background: #111111 !important;
+    color: #ffffff !important;
+    border: 1px solid #111111 !important;
+    border-radius: 10px !important;
+    box-shadow: 0 10px 24px rgba(17, 17, 17, 0.14) !important;
+    transition: background 0.22s ease, color 0.22s ease, border-color 0.22s ease, transform 0.2s ease !important;
+}
+
+#btnSubmitOrder:hover {
+    background: #e5aeb8 !important;
+    border-color: #e5aeb8 !important;
+    color: #111111 !important;
+    transform: translateY(-1px) !important;
+}
+
+/* Right Column: Order Summary Card */
+#checkoutFormView .checkout-grid > div:last-child {
+    background: #fdf7f8 !important;
+    border: 1px solid #f0dce1 !important;
+    border-radius: 16px !important;
+}
+
+#chkItemsList > div {
+    border-bottom-color: #ecdbe0 !important;
+}
+
+#chkItemsList img {
+    border-color: #ecdbe0 !important;
+    background: #ffffff !important;
+}
+
+#chkCouponContainer {
+    border-top-color: #e9d2d8 !important;
+}
+
+#chkApplyCouponBtn {
+    background: #111111 !important;
+    color: #ffffff !important;
+    border-radius: 8px !important;
+}
+
+#chkApplyCouponBtn:hover {
+    background: #e5aeb8 !important;
+    color: #111111 !important;
+}
+
+#chkCouponAppliedBadge {
+    background: #ecfdf3 !important;
+    border-color: #bbf7d0 !important;
+}
+
+#chkCouponAppliedBadge > div {
+    color: #15803d !important;
+}
+
+#chkCouponAppliedBadge button {
+    color: #5a5a5f !important;
+}
+
+/* Summary Totals Breakdown */
+#checkoutFormView .checkout-grid > div:last-child > div:last-child {
+    border-top-color: #ecdbe0 !important;
+}
+
+#checkoutFormView .checkout-grid > div:last-child > div:last-child > div:first-child,
+#chkGstRow {
+    color: #52525b !important;
+}
+
+#chkSubtotal,
+#chkGstAmount {
+    color: #111111 !important;
+    font-weight: 600 !important;
+}
+
+#chkDiscount,
+#chkShippingRow,
+#chkShippingAmount {
+    color: #15803d !important;
+    font-weight: 600 !important;
+}
+
+#chkIntlShippingNotice {
+    background: #ffffff !important;
+    border-color: #e5aeb8 !important;
+    color: #3f3f46 !important;
+}
+
+#checkoutFormView .checkout-grid > div:last-child > div:last-child > div:last-child {
+    color: #111111 !important;
+    border-top-color: #e5aeb8 !important;
+}
+
+#chkGrandTotal {
+    color: #111111 !important;
+}
+
+/* Order Confirmed Success View (Light Boutique Style) */
+#checkoutSuccessView > div:first-child {
+    background: #ecfdf3 !important;
+    border-color: #22c55e !important;
+    color: #15803d !important;
+}
+
+#checkoutSuccessView h2 {
+    color: #111111 !important;
+}
+
+#checkoutSuccessView > p {
+    color: #52525b !important;
+}
+
+#checkoutSuccessView #successCustName,
+#checkoutSuccessView #successTotalAmt {
+    color: #111111 !important;
+}
+
+#checkoutSuccessView > div:nth-of-type(2) {
+    background: #fdf4f6 !important;
+    border-color: #e5aeb8 !important;
+}
+
+#checkoutSuccessView > div:nth-of-type(2) span {
+    color: #5a5a5f !important;
+}
+
+#checkoutSuccessView #successOrderNum,
+#checkoutSuccessView #successPaymentId {
+    color: #111111 !important;
+}
+
+#checkoutSuccessView #successInvoiceNum,
+#checkoutSuccessView #successPaymentMethod,
+#checkoutSuccessView > div:nth-of-type(2) > div:last-child strong,
+#checkoutSuccessView > div:nth-of-type(3),
+#checkoutSuccessView #successWaStatusNote {
+    color: #15803d !important;
+}
+
+#checkoutSuccessView #successInvoiceBtn {
+    background: #ffffff !important;
+    color: #111111 !important;
+    border-color: #d4d4d8 !important;
+}
+
+#checkoutSuccessView #successInvoiceBtn:hover {
+    border-color: #111111 !important;
+    background: #fdf4f6 !important;
+}
+
+#checkoutSuccessView button[onclick*="openCustomerOrdersModal"] {
+    background: #fdf4f6 !important;
+    color: #111111 !important;
+    border-color: #e5aeb8 !important;
+}
+
+#checkoutSuccessView button[onclick="closeCheckoutModal()"] {
+    background: #111111 !important;
+    color: #ffffff !important;
+}
