@@ -16490,3 +16490,184 @@ img.has-custom-frame,
         gap: 11px;
     }
 }
+
+
+/* ==========================================================================
+   FIND YOUR SORÈVA LOOK — HOMEPAGE TEASER, DEDICATED PAGE & CATALOG STRIP (v113)
+   ========================================================================== */
+.stylist-teaser-section {
+    padding: 46px 0;
+    background: #fffdfb;
+}
+
+.stylist-teaser-card {
+    background: radial-gradient(circle at 12% 20%, rgba(197, 160, 89, 0.18), transparent 45%),
+                radial-gradient(circle at 88% 82%, rgba(229, 174, 184, 0.16), transparent 48%),
+                linear-gradient(135deg, #171110 0%, #231816 55%, #140e0d 100%);
+    border: 1px solid rgba(212, 175, 132, 0.36);
+    border-radius: 22px;
+    padding: 34px 40px;
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 28px;
+    flex-wrap: wrap;
+    box-shadow: 0 20px 50px rgba(24, 15, 13, 0.16);
+}
+
+.stylist-teaser-copy {
+    flex: 1;
+    min-width: 280px;
+}
+
+.stylist-teaser-title {
+    margin: 0 0 8px;
+    font-family: var(--font-heading, 'Cormorant Garamond', Georgia, serif);
+    font-size: clamp(1.75rem, 3vw, 2.35rem);
+    font-weight: 600;
+    color: #fff;
+    line-height: 1.16;
+}
+
+.stylist-teaser-title em {
+    color: #f0c2ca;
+    font-style: italic;
+}
+
+.stylist-teaser-desc {
+    margin: 0 0 16px;
+    font-size: 0.93rem;
+    color: rgba(255, 246, 240, 0.8);
+    line-height: 1.52;
+    max-width: 620px;
+}
+
+.stylist-teaser-steps {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+}
+
+.stylist-teaser-steps span {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    font-size: 0.74rem;
+    font-weight: 600;
+    padding: 5px 12px;
+    border-radius: 999px;
+    background: rgba(255, 255, 255, 0.06);
+    border: 1px solid rgba(212, 175, 132, 0.3);
+    color: #f6e2be;
+}
+
+.stylist-teaser-actions {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    min-width: 230px;
+}
+
+.stylist-teaser-cta {
+    justify-content: center;
+    padding: 13px 24px;
+    font-size: 0.9rem;
+}
+
+.stylist-teaser-actions .stylist-btn-ghost {
+    justify-content: center;
+}
+
+.stylist-dedicated-page {
+    padding-top: 122px;
+    padding-bottom: 84px;
+    min-height: 78vh;
+}
+
+.stylist-page-breadcrumbs {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    font-size: 0.8rem;
+    color: rgba(255, 246, 240, 0.65);
+    margin: 0 auto 20px;
+    max-width: 1120px;
+}
+
+.stylist-page-breadcrumbs a {
+    color: rgba(255, 246, 240, 0.78);
+    text-decoration: none;
+}
+
+.stylist-page-breadcrumbs a:hover {
+    color: #f3d299;
+}
+
+.stylist-page-breadcrumbs i {
+    font-size: 0.6rem;
+    opacity: 0.6;
+}
+
+.stylist-page-breadcrumbs span {
+    color: #f3d299;
+    font-weight: 600;
+}
+
+.catalog-stylist-strip {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 14px;
+    flex-wrap: wrap;
+    padding: 13px 18px;
+    margin-bottom: 22px;
+    border-radius: 14px;
+    background: linear-gradient(135deg, #1b1413, #271b19);
+    border: 1px solid rgba(212, 175, 132, 0.35);
+    color: #fff;
+}
+
+.catalog-stylist-strip-text {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    font-size: 0.86rem;
+    color: rgba(255, 246, 240, 0.88);
+}
+
+.catalog-stylist-strip-text i {
+    color: #f3d299;
+    font-size: 1rem;
+    flex-shrink: 0;
+}
+
+.catalog-stylist-strip-cta {
+    display: inline-flex;
+    align-items: center;
+    gap: 7px;
+    padding: 8px 16px;
+    border-radius: 999px;
+    background: linear-gradient(135deg, #e5aeb8, #c77b8b);
+    color: #140f0e;
+    font-size: 0.8rem;
+    font-weight: 700;
+    text-decoration: none;
+    white-space: nowrap;
+}
+
+.catalog-stylist-strip-cta:hover {
+    opacity: 0.94;
+}
+
+@media (max-width: 720px) {
+    .stylist-teaser-card {
+        padding: 24px 20px;
+    }
+    .stylist-teaser-actions {
+        width: 100%;
+    }
+    .stylist-dedicated-page {
+        padding-top: 104px;
+        padding-bottom: 58px;
+    }
+}
