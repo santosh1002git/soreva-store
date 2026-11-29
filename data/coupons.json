@@ -1,0 +1,11 @@
+[
+  {
+    "id": "cpn_welcome15",
+    "code": "WELCOME15",
+    "discountPercent": 15,
+    "discountAmountINR": 0,
+    "minSpendINR": 0,
+    "active": true,
+    "description": "15% OFF on your first order (The Sorèva Circle)"
+  }
+]

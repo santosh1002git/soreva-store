@@ -53,7 +53,7 @@
     <link rel="icon" href="data:image/svg+xml,<svg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 100 100%22><text y=%22.9em%22 font-size=%2290%22>💎</text></svg>">
 
     <!-- Custom Stylesheet with Cache-Buster -->
-    <link rel="stylesheet" href="styles.css?v=luxury_v106">
+    <link rel="stylesheet" href="styles.css?v=luxury_v118">
 
     <!-- Meta Pixel Code -->
     <script>
@@ -217,9 +217,24 @@
         <nav class="header-category-bar" aria-label="Category Navigation">
             <div class="container">
                 <ul class="category-nav-list dropdown-nav-list">
-                    <li class="nav-dropdown-item"><a href="catalog.html" class="cat-nav-link" style="color: var(--gold-accent); font-weight: 700;"><i class="fa-solid fa-gem" style="margin-right: 5px; font-size: 0.8rem;"></i>All Products</a></li>
                     <li class="nav-dropdown-item"><a href="about-us.html" class="cat-nav-link" style="color: var(--gold-accent); font-weight: 600;">The Maison</a></li>
-                    
+
+                    <!-- Personal Jewellery Styling Assistant -->
+                    <li class="nav-dropdown-item">
+                        <a href="find-your-look.html" class="cat-nav-link" style="color: var(--gold-accent); font-weight: 700;"><i class="fa-solid fa-wand-magic-sparkles" style="margin-right: 5px; font-size: 0.78rem;"></i>Find Your Look</a>
+                    </li>
+
+                    <!-- Shop by Occasion -->
+                    <li class="nav-dropdown-item">
+                        <a href="index.html#shopByOccasionSection" class="cat-nav-link" style="color: var(--gold-accent); font-weight: 600;">Shop by Occasion <i class="fa-solid fa-chevron-down" style="font-size: 0.6rem; margin-left: 4px;"></i></a>
+                        <div class="nav-dropdown-menu">
+                            <a href="catalog.html?occasion=wedding-edit">The Wedding Edit</a>
+                            <a href="catalog.html?occasion=festive-edit">The Festive Edit</a>
+                            <a href="catalog.html?occasion=everyday-elegance">Everyday Elegance</a>
+                            <a href="catalog.html?occasion=evening-edit">The Evening Edit</a>
+                        </div>
+                    </li>
+
                     <!-- 1. Necklace -->
                     <li class="nav-dropdown-item">
                         <a href="catalog.html?cat=necklace" class="cat-nav-link">Necklaces <i class="fa-solid fa-chevron-down" style="font-size: 0.6rem; margin-left: 4px;"></i></a>
@@ -276,6 +291,9 @@
                             <a href="catalog.html?cat=wristwear&sub=Bracelets%20%26%20Rings%20Combo">Hathphool &amp; Ring Combos</a>
                         </div>
                     </li>
+
+                    <!-- 6. All Products -->
+                    <li class="nav-dropdown-item"><a href="catalog.html" class="cat-nav-link" style="color: var(--gold-accent); font-weight: 700;"><i class="fa-solid fa-gem" style="margin-right: 5px; font-size: 0.8rem;"></i>All Products</a></li>
                 </ul>
             </div>
         </nav>
@@ -334,9 +352,18 @@
                 </nav>
 
                 <!-- Section Header -->
-                <div class="section-header" style="text-align: left; margin-bottom: 24px;">
+                <div class="section-header" style="text-align: left; margin-bottom: 20px;">
                     <h1 class="section-title" id="catalogTitle" style="font-size: 2.2rem; margin-bottom: 6px;">Cubic Zirconia <em>Masterpieces</em></h1>
                     <p class="section-desc" id="catalogDesc" style="margin: 0; max-width: 780px;">Discover handcrafted royal chokers, brilliant solitaires, chandelier earrings, and enduring tennis bracelets.</p>
+                </div>
+
+                <!-- Compact Find Your Sorèva Look Discovery Strip -->
+                <div class="catalog-stylist-strip">
+                    <div class="catalog-stylist-strip-text">
+                        <i class="fa-solid fa-wand-magic-sparkles"></i>
+                        <span><strong>Need help choosing?</strong> Answer 4 quick questions for personalized matches tailored to your occasion, outfit &amp; budget.</span>
+                    </div>
+                    <a href="find-your-look.html" class="catalog-stylist-strip-cta">Find Your Sorèva Look <i class="fa-solid fa-arrow-right"></i></a>
                 </div>
 
                 <!-- CZMakers-style Catalog Layout with Sidebar -->
@@ -363,6 +390,19 @@
                                 <div class="accordion-body">
                                     <div class="filter-options-list" id="categoryFilterList">
                                         <!-- Dynamic options with counts injected via JS -->
+                                    </div>
+                                </div>
+                            </div>
+
+                            <!-- 1.5 BY OCCASION -->
+                            <div class="filter-group-accordion open" data-filter-group="occasion">
+                                <button type="button" class="accordion-header" onclick="toggleFilterAccordion(this)">
+                                    <span class="group-title">Shop by Occasion</span>
+                                    <i class="fa-solid fa-chevron-down accordion-icon"></i>
+                                </button>
+                                <div class="accordion-body">
+                                    <div class="filter-options-list" id="occasionFilterList">
+                                        <!-- Dynamic occasion edit checkboxes with counts injected via JS -->
                                     </div>
                                 </div>
                             </div>
@@ -589,6 +629,7 @@
                         <li><a href="catalog.html?cat=rings">Finger Rings</a></li>
                         <li><a href="catalog.html?cat=pendants">Pendants</a></li>
                         <li><a href="catalog.html?cat=wristwear">Wristwear</a></li>
+                        <li><a href="find-your-look.html" style="color: var(--gold-accent); font-weight: 600;">Find Your Sorèva Look</a></li>
                     </ul>
                 </div>
 
@@ -609,11 +650,12 @@
                 <div class="footer-col">
                     <h4>Join The Sorèva Circle</h4>
                     <p class="newsletter-desc">
-                        Subscribe for private seasonal sales, new collection drops, and receive <strong>10% OFF</strong> on your first order.
+                        Join The Sorèva Circle to receive an <strong>exclusive voucher</strong>, early access to new drops, and private atelier offers.
                     </p>
-                    <form class="newsletter-form" onsubmit="handleNewsletterSubscribe(event)">
-                        <input type="email" class="newsletter-input" placeholder="Your email address" required>
-                        <button type="submit" class="newsletter-btn">Subscribe</button>
+                    <form class="newsletter-form newsletter-form-v109" onsubmit="handleNewsletterSubscribe(event)">
+                        <input type="email" class="newsletter-input newsletter-email-input" placeholder="Your email address" autocomplete="email" required>
+                        <input type="tel" class="newsletter-input newsletter-phone-input" placeholder="WhatsApp / Mobile number" autocomplete="tel" inputmode="tel" required>
+                        <button type="submit" class="newsletter-btn">Get Exclusive Voucher</button>
                     </form>
                     <div class="social-links">
                         <a href="https://www.instagram.com/soreva_jewels" target="_blank" rel="noopener" class="social-link-btn" title="Instagram"><i class="fa-brands fa-instagram"></i></a>
@@ -1193,7 +1235,7 @@
         </div>
     </div>
 
-    <script src="app.js?v=luxury_v106"></script>
+    <script src="app.js?v=luxury_v123"></script>
 
     </body>
 </html>

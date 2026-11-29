@@ -77,7 +77,7 @@
     <link rel="icon" href="data:image/svg+xml,<svg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 100 100%22><text y=%22.9em%22 font-size=%2290%22>💎</text></svg>">
 
     <!-- Custom Stylesheet with Cache-Buster -->
-    <link rel="stylesheet" href="styles.css?v=luxury_v106">
+    <link rel="stylesheet" href="styles.css?v=luxury_v118">
 
     <!-- Meta Pixel Code -->
     <script>
@@ -262,9 +262,24 @@
         <nav class="header-category-bar" aria-label="Category Navigation">
             <div class="container">
                 <ul class="category-nav-list dropdown-nav-list">
-                    <li class="nav-dropdown-item"><a href="catalog.html" class="cat-nav-link" style="color: var(--gold-accent); font-weight: 700;"><i class="fa-solid fa-gem" style="margin-right: 5px; font-size: 0.8rem;"></i>All Products</a></li>
                     <li class="nav-dropdown-item"><a href="about-us.html" class="cat-nav-link" style="color: var(--gold-accent); font-weight: 600;">The Maison</a></li>
-                    
+
+                    <!-- Personal Jewellery Styling Assistant -->
+                    <li class="nav-dropdown-item">
+                        <a href="find-your-look.html" class="cat-nav-link" style="color: var(--gold-accent); font-weight: 700;"><i class="fa-solid fa-wand-magic-sparkles" style="margin-right: 5px; font-size: 0.78rem;"></i>Find Your Look</a>
+                    </li>
+
+                    <!-- Shop by Occasion -->
+                    <li class="nav-dropdown-item">
+                        <a href="index.html#shopByOccasionSection" class="cat-nav-link" style="color: var(--gold-accent); font-weight: 600;">Shop by Occasion <i class="fa-solid fa-chevron-down" style="font-size: 0.6rem; margin-left: 4px;"></i></a>
+                        <div class="nav-dropdown-menu">
+                            <a href="catalog.html?occasion=wedding-edit">The Wedding Edit</a>
+                            <a href="catalog.html?occasion=festive-edit">The Festive Edit</a>
+                            <a href="catalog.html?occasion=everyday-elegance">Everyday Elegance</a>
+                            <a href="catalog.html?occasion=evening-edit">The Evening Edit</a>
+                        </div>
+                    </li>
+
                     <!-- 1. Necklace -->
                     <li class="nav-dropdown-item">
                         <a href="catalog.html?cat=necklace" class="cat-nav-link">Necklaces <i class="fa-solid fa-chevron-down" style="font-size: 0.6rem; margin-left: 4px;"></i></a>
@@ -321,6 +336,9 @@
                             <a href="catalog.html?cat=wristwear&sub=Bracelets%20%26%20Rings%20Combo">Hathphool &amp; Ring Combos</a>
                         </div>
                     </li>
+
+                    <!-- 6. All Products -->
+                    <li class="nav-dropdown-item"><a href="catalog.html" class="cat-nav-link" style="color: var(--gold-accent); font-weight: 700;"><i class="fa-solid fa-gem" style="margin-right: 5px; font-size: 0.8rem;"></i>All Products</a></li>
                 </ul>
             </div>
         </nav>
@@ -395,13 +413,13 @@
                         <div id="pdpBadgeContainer" style="margin-bottom: 8px;"></div>
                         <h1 id="pdpTitle" style="font-family: var(--font-heading); font-size: 2.5rem; color: var(--gold-accent); margin-bottom: 12px;">Product Title</h1>
                         
-                        <div style="display: flex; gap: 16px; align-items: center; margin-bottom: 24px;">
-                            <div style="color: var(--gold-hover);">
-                                <i class="fa-solid fa-star"></i><i class="fa-solid fa-star"></i><i class="fa-solid fa-star"></i><i class="fa-solid fa-star"></i><i class="fa-solid fa-star-half-stroke"></i>
-                                <span id="pdpRating" style="color: var(--text-dark); margin-left: 6px; font-weight: 600;">4.8</span>
+                        <div id="pdpRatingRow" style="display: flex; gap: 14px; align-items: center; flex-wrap: wrap; margin-bottom: 24px;">
+                            <div style="display: inline-flex; align-items: center; gap: 4px; color: var(--gold-hover);">
+                                <span id="pdpStarsWrap" aria-label="Product star rating"><i class="fa-solid fa-star"></i><i class="fa-solid fa-star"></i><i class="fa-solid fa-star"></i><i class="fa-solid fa-star"></i><i class="fa-solid fa-star-half-stroke"></i></span>
+                                <span id="pdpRating" style="color: var(--text-dark); margin-left: 6px; font-weight: 600;"></span>
                             </div>
-                            <span style="color: var(--border-color);">|</span>
-                            <a href="#testimonials" onclick="scrollToReviewsSection(event)" style="color: var(--text-muted); font-size: 0.9rem; text-decoration: underline; cursor: pointer;" id="pdpReviews">12 Reviews</a>
+                            <span id="pdpRatingDivider" style="color: var(--border-color);">|</span>
+                            <a href="#testimonials" onclick="scrollToReviewsSection(event)" style="color: var(--text-muted); font-size: 0.9rem; text-decoration: underline; cursor: pointer;" id="pdpReviews">Reviews</a>
                         </div>
                         
                         <div class="pdp-price-wrap" style="margin-bottom: 24px;">
@@ -445,8 +463,8 @@
                                 <span>Includes Signature Luxury Keepsake Box</span>
                             </div>
                             <div style="display: flex; align-items: center; gap: 16px; color: var(--text-dark);">
-                                <i class="fa-solid fa-shield-heart" style="font-size: 1.2rem; color: var(--gold-accent); width: 24px;"></i>
-                                <a href="return-exchange-policy.html" style="color: inherit; text-decoration: none;"><span>Sorèva Care: 48-Hour Claim Window & Replacement</span></a>
+                                <i class="fa-solid fa-arrows-rotate" style="font-size: 1.2rem; color: var(--gold-accent); width: 24px;"></i>
+                                <a href="return-exchange-policy.html" style="color: inherit; text-decoration: none;"><span><strong>7-Day Easy Exchange</strong> on eligible unused pieces &amp; <strong>Free Replacement / Refund</strong> on defective or wrong items</span></a>
                             </div>
                         </div>
                     </div>
@@ -474,64 +492,78 @@
         <section class="testimonials-section" id="testimonials" style="border-top: 1px solid var(--border-color); background: #fdf5f7;">
             <span id="reviews" style="display:block; position:relative; top:-100px; visibility:hidden;"></span>
             <div class="container">
-                <div class="section-header" style="text-align: center; margin-bottom: 48px;">
-                    <span class="section-tag" style="color: var(--gold-accent); text-transform: uppercase; letter-spacing: 2px; font-size: 0.85rem; font-weight: 600;">Verified Customer Feedback</span>
-                    <h2 class="section-title" style="font-family: var(--font-heading); font-size: 2.2rem; color: var(--theme-color); margin-top: 8px;">Client Reviews & Ratings</h2>
-                    <p class="section-desc" style="max-width: 650px; margin: 10px auto 0; color: var(--text-muted);">Discover why jewellery connoisseurs celebrate Sorèva's radiant craftsmanship, enduring anti-tarnish finish, and signature packaging.</p>
+                <div class="section-header" style="text-align: center; margin-bottom: 36px;">
+                    <span class="section-tag" style="color: var(--gold-accent); text-transform: uppercase; letter-spacing: 2px; font-size: 0.85rem; font-weight: 600;">Customer Feedback</span>
+                    <h2 class="section-title" style="font-family: var(--font-heading); font-size: 2.2rem; color: var(--theme-color); margin-top: 8px;">Client Reviews &amp; Ratings</h2>
+                    <p class="section-desc" id="pdpReviewsSubtitle" style="max-width: 650px; margin: 10px auto 0; color: var(--text-muted);">Authentic impressions from Sorèva patrons who styled this piece.</p>
                 </div>
 
-                <div class="testimonials-grid" id="productTestimonialsGrid">
-                    <div class="review-card">
-                        <div class="review-stars">
-                            <i class="fa-solid fa-star"></i><i class="fa-solid fa-star"></i><i class="fa-solid fa-star"></i><i class="fa-solid fa-star"></i><i class="fa-solid fa-star"></i>
-                        </div>
-                        <p class="review-quote">"The sparkle is genuinely identical to natural diamonds!"</p>
-                        <p class="review-body">
-                            "I ordered this piece for a family gala. The craftsmanship exceeded every expectation — it catches stage lights with such fire. Absolutely breathtaking packaging too."
-                        </p>
-                        <div class="reviewer-meta">
-                            <div class="reviewer-monogram-avatar" aria-hidden="true">AS</div>
-                            <div class="reviewer-info">
-                                <h5>Ananya Sharma</h5>
-                                <span><i class="fa-solid fa-circle-check"></i> Verified Buyer • Mumbai</span>
-                            </div>
-                        </div>
-                    </div>
+                <!-- Dynamic Rating Summary + Distribution Bars + Write Review CTA -->
+                <div id="pdpReviewsSummaryBar" class="pdp-reviews-summary"></div>
 
-                    <div class="review-card">
-                        <div class="review-stars">
-                            <i class="fa-solid fa-star"></i><i class="fa-solid fa-star"></i><i class="fa-solid fa-star"></i><i class="fa-solid fa-star"></i><i class="fa-solid fa-star"></i>
-                        </div>
-                        <p class="review-quote">"Skin-safe and hasn't tarnished after months of wear."</p>
-                        <p class="review-body">
-                            "I have sensitive skin and react to most fashion jewellery. Sorèva's jewellery has been with me for months without a single hint of irritation or discoloration. Pure quality!"
-                        </p>
-                        <div class="reviewer-meta">
-                            <div class="reviewer-monogram-avatar" aria-hidden="true">PR</div>
-                            <div class="reviewer-info">
-                                <h5>Pooja Rao</h5>
-                                <span><i class="fa-solid fa-circle-check"></i> Verified Buyer • Bangalore</span>
+                <!-- Collapsible Write a Review Form -->
+                <div id="pdpWriteReviewWrap" class="pdp-write-review-wrap" style="display: none;">
+                    <form id="pdpWriteReviewForm" class="pdp-write-review-form" novalidate>
+                        <div class="pdp-wr-header">
+                            <div>
+                                <h3>Share Your Experience</h3>
+                                <p>Tell fellow shoppers about the craftsmanship, comfort, finish, and styling of this piece.</p>
                             </div>
+                            <button type="button" class="pdp-wr-close" onclick="togglePdpWriteReviewForm(false)" aria-label="Close review form">
+                                <i class="fa-solid fa-xmark"></i>
+                            </button>
                         </div>
-                    </div>
 
-                    <div class="review-card">
-                        <div class="review-stars">
-                            <i class="fa-solid fa-star"></i><i class="fa-solid fa-star"></i><i class="fa-solid fa-star"></i><i class="fa-solid fa-star"></i><i class="fa-solid fa-star"></i>
+                        <div class="pdp-wr-rating-row">
+                            <label>Your Rating <span style="color:#e5aeb8;">*</span></label>
+                            <div class="pdp-star-picker" id="pdpStarPicker" role="radiogroup" aria-label="Select star rating">
+                                <button type="button" class="pdp-star-pick-btn active" data-val="1" aria-label="1 star"><i class="fa-solid fa-star"></i></button>
+                                <button type="button" class="pdp-star-pick-btn active" data-val="2" aria-label="2 stars"><i class="fa-solid fa-star"></i></button>
+                                <button type="button" class="pdp-star-pick-btn active" data-val="3" aria-label="3 stars"><i class="fa-solid fa-star"></i></button>
+                                <button type="button" class="pdp-star-pick-btn active" data-val="4" aria-label="4 stars"><i class="fa-solid fa-star"></i></button>
+                                <button type="button" class="pdp-star-pick-btn active" data-val="5" aria-label="5 stars"><i class="fa-solid fa-star"></i></button>
+                                <span id="pdpStarPickerLabel" class="pdp-star-picker-label">5 / 5 — Exceptional</span>
+                            </div>
+                            <input type="hidden" id="pdpReviewRatingInput" value="5">
                         </div>
-                        <p class="review-quote">"Express delivery arrived in just 2 days in pristine condition."</p>
-                        <p class="review-body">
-                            "Ordered for special gifting. The piece arrived in just 48 hours in Sorèva's keepsake velvet-lined presentation box. Everyone complimented the cut and fire."
-                        </p>
-                        <div class="reviewer-meta">
-                            <div class="reviewer-monogram-avatar" aria-hidden="true">MP</div>
-                            <div class="reviewer-info">
-                                <h5>Meera Patel</h5>
-                                <span><i class="fa-solid fa-circle-check"></i> Verified Buyer • Dubai</span>
+
+                        <div class="pdp-wr-grid">
+                            <div class="pdp-wr-field">
+                                <label for="pdpReviewName">Your Name <span style="color:#e5aeb8;">*</span></label>
+                                <input type="text" id="pdpReviewName" maxlength="60" placeholder="e.g. Kavita Nair" required>
+                            </div>
+                            <div class="pdp-wr-field">
+                                <label for="pdpReviewCity">City</label>
+                                <input type="text" id="pdpReviewCity" maxlength="60" placeholder="e.g. Pune">
+                            </div>
+                            <div class="pdp-wr-field">
+                                <label for="pdpReviewEmail">Order Email <span style="font-weight:400; color:var(--text-muted);">(optional, verifies purchase)</span></label>
+                                <input type="email" id="pdpReviewEmail" maxlength="120" placeholder="you@example.com">
+                            </div>
+                            <div class="pdp-wr-field">
+                                <label for="pdpReviewTitle">Review Headline</label>
+                                <input type="text" id="pdpReviewTitle" maxlength="120" placeholder="e.g. Delicate sparkle and lightweight">
                             </div>
                         </div>
-                    </div>
+
+                        <div class="pdp-wr-field" style="margin-top: 14px;">
+                            <label for="pdpReviewBody">Your Review <span style="color:#e5aeb8;">*</span></label>
+                            <textarea id="pdpReviewBody" rows="4" maxlength="1200" placeholder="Share how it looks in person, how it wears, delivery experience, etc." required></textarea>
+                        </div>
+
+                        <div id="pdpReviewFormStatus" class="pdp-wr-status" role="status" aria-live="polite"></div>
+
+                        <div class="pdp-wr-actions">
+                            <button type="button" class="pdp-wr-cancel-btn" onclick="togglePdpWriteReviewForm(false)">Cancel</button>
+                            <button type="submit" id="pdpReviewSubmitBtn" class="pdp-wr-submit-btn">
+                                <i class="fa-solid fa-paper-plane"></i> Submit Review
+                            </button>
+                        </div>
+                    </form>
                 </div>
+
+                <!-- Product-Specific Reviews Grid (Populated dynamically by renderProductReviewsSection) -->
+                <div class="testimonials-grid" id="productTestimonialsGrid"></div>
             </div>
         </section>
     </main>
@@ -576,6 +608,7 @@
                         <li><a href="catalog.html?cat=rings">Finger Rings</a></li>
                         <li><a href="catalog.html?cat=pendants">Pendants</a></li>
                         <li><a href="catalog.html?cat=wristwear">Wristwear</a></li>
+                        <li><a href="find-your-look.html" style="color: var(--gold-accent); font-weight: 600;">Find Your Sorèva Look</a></li>
                     </ul>
                 </div>
 
@@ -596,11 +629,12 @@
                 <div class="footer-col">
                     <h4>Join The Sorèva Circle</h4>
                     <p class="newsletter-desc">
-                        Subscribe for private seasonal sales, new collection drops, and receive <strong>10% OFF</strong> on your first order.
+                        Join The Sorèva Circle to receive an <strong>exclusive voucher</strong>, early access to new drops, and private atelier offers.
                     </p>
-                    <form class="newsletter-form" onsubmit="handleNewsletterSubscribe(event)">
-                        <input type="email" class="newsletter-input" placeholder="Your email address" required>
-                        <button type="submit" class="newsletter-btn">Subscribe</button>
+                    <form class="newsletter-form newsletter-form-v109" onsubmit="handleNewsletterSubscribe(event)">
+                        <input type="email" class="newsletter-input newsletter-email-input" placeholder="Your email address" autocomplete="email" required>
+                        <input type="tel" class="newsletter-input newsletter-phone-input" placeholder="WhatsApp / Mobile number" autocomplete="tel" inputmode="tel" required>
+                        <button type="submit" class="newsletter-btn">Get Exclusive Voucher</button>
                     </form>
                     <div class="social-links">
                         <a href="https://www.instagram.com/soreva_jewels" target="_blank" rel="noopener" class="social-link-btn" title="Instagram"><i class="fa-brands fa-instagram"></i></a>
@@ -1180,7 +1214,7 @@
         </div>
     </div>
 
-    <script src="app.js?v=luxury_v106"></script>
+    <script src="app.js?v=luxury_v123"></script>
 
     </body>
 </html>
