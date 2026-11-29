@@ -843,7 +843,7 @@ const DEFAULT_OCCASIONS_LIST = [
         kicker: 'Bridal Couture',
         subtitle: 'Bridal jewellery, chokers & statement sets',
         description: 'Opulent bridal jewellery, royal chokers, and heirloom statement sets crafted for weddings, sangeets, and grand receptions.',
-        image: 'assets/uploads/hero_IMG_1011_1793295629.webp',
+        image: 'assets/occasions/wedding-edit.jpg',
         fallbackImage: 'assets/categories/necklaces.webp',
         active: true
     },
@@ -854,7 +854,7 @@ const DEFAULT_OCCASIONS_LIST = [
         kicker: 'Celebrations',
         subtitle: 'Jewellery for celebrations & special occasions',
         description: 'Radiant festive silhouettes crafted for Diwali, pujas, family gatherings, and joyous celebrations.',
-        image: 'assets/uploads/hero_892EBCFB-E4CE-4CD6-BDBE-47798CFE11CF_1793289393.webp',
+        image: 'assets/occasions/festive-edit.jpg',
         fallbackImage: 'assets/categories/earrings.webp',
         active: true
     },
@@ -865,7 +865,7 @@ const DEFAULT_OCCASIONS_LIST = [
         kicker: 'Daily Luxury',
         subtitle: 'Minimal, sophisticated daily wear',
         description: 'Effortless, minimal, and sophisticated daily wear designed to bring quiet luxury to every day.',
-        image: 'assets/uploads/category_34560A54-F191-486A-8F70-F0E62330BE19_1793297326.webp',
+        image: 'assets/occasions/everyday-elegance.jpg',
         fallbackImage: 'assets/categories/pendants.webp',
         active: true
     },
@@ -876,7 +876,7 @@ const DEFAULT_OCCASIONS_LIST = [
         kicker: 'After Hours',
         subtitle: 'Statement pieces for parties & evenings',
         description: 'Captivating statement pieces and luminous silhouettes designed for cocktail parties, soirées, and glamorous evenings.',
-        image: 'assets/uploads/hero_51DDE93C-C31C-4457-B2D1-964786154BD7_1793298307.webp',
+        image: 'assets/occasions/evening-edit.jpg',
         fallbackImage: 'assets/categories/wristwear.webp',
         active: true
     }
