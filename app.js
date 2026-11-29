@@ -8958,21 +8958,22 @@ function renderOrderReturnClaimWidget(o) {
         ${claimStatusHtml}
         <div id="returnClaimDrawer_${safeOid}" style="display: none; margin-top: 14px; padding: 16px; border-radius: 10px; background: rgba(12, 12, 14, 0.92); border: 1px solid rgba(248, 113, 113, 0.45);">
             <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:12px;">
-                <div style="font-size:0.9rem; font-weight:700; color:#fca5a5;">
-                    <i class="fa-solid fa-box-open"></i> Raise Damaged / Defective Product Return Claim — ${safeOnum}
+                <div style="font-size:0.9rem; font-weight:700; color:#f4cdd5;">
+                    <i class="fa-solid fa-arrows-rotate"></i> 7-Day Exchange, Free Replacement or Refund — ${safeOnum}
                 </div>
                 <button type="button" onclick="toggleOrderReturnClaimForm('${safeOid}')" style="background:none;border:none;color:#a89892;cursor:pointer;font-size:1rem;"><i class="fa-solid fa-xmark"></i></button>
             </div>
             <p style="font-size:0.78rem; color:rgba(255, 255, 255,0.78); margin:0 0 12px; line-height:1.5;">
-                We're here to make this right quickly. Please share clear photos of the piece along with your quick, uncut unboxing video within <strong>48 hours of delivery</strong> — once verified and received at our atelier, we'll promptly send a fresh replacement or process your full refund.
+                Enjoy a <strong>7-day easy exchange</strong> on eligible unused pieces or a <strong>free replacement / full refund</strong> if an item arrives damaged, defective, or incorrect. Photos help us review faster, and an unboxing video is completely optional.
             </p>
             <div style="display:grid; grid-template-columns:repeat(auto-fit, minmax(210px, 1fr)); gap:10px; margin-bottom:10px;">
                 <div>
-                    <label style="display:block; font-size:0.75rem; color:#f4cdd5; margin-bottom:4px; font-weight:600;">Reason for Return Claim *</label>
+                    <label style="display:block; font-size:0.75rem; color:#f4cdd5; margin-bottom:4px; font-weight:600;">How Can We Help? *</label>
                     <select id="retReason_${safeOid}" style="width:100%; padding:9px 12px; border-radius:7px; background:#141416; border:1px solid rgba(229, 174, 184,0.4); color:#fff; font-size:0.84rem;">
-                        <option value="Damaged During Transit">Damaged During Transit</option>
-                        <option value="Manufacturing Defect / Stone Loose">Manufacturing Defect / Stone Loose</option>
-                        <option value="Incorrect Item / Variant Received">Incorrect Item / Variant Received</option>
+                        <option value="7-Day Exchange (Unused Product)">7-Day Exchange (Eligible Unused Piece)</option>
+                        <option value="Damaged During Transit">Damaged During Transit (Free Replacement / Refund)</option>
+                        <option value="Manufacturing Defect / Stone Loose">Defective Product / Loose Stone (Free Replacement / Refund)</option>
+                        <option value="Incorrect Item / Variant Received">Incorrect Item / Variant Received (Free Replacement / Refund)</option>
                         <option value="Missing Item in Parcel">Missing Item in Parcel</option>
                     </select>
                 </div>
@@ -8989,23 +8990,23 @@ function renderOrderReturnClaimWidget(o) {
                 <input type="text" id="retUpi_${safeOid}" value="${escapeHtml(claim?.customerUpiOrBank || '')}" placeholder="e.g. yourname@okaxis or Bank A/C & IFSC (Optional for Prepaid Razorpay orders)" style="width:100%; box-sizing:border-box; padding:9px 12px; border-radius:7px; background:#141416; border:1px solid rgba(229, 174, 184,0.35); color:#fff; font-size:0.84rem;">
             </div>
             <div style="margin-bottom:12px;">
-                <label style="display:block; font-size:0.75rem; color:#f4cdd5; margin-bottom:4px; font-weight:600;">Describe the Damage / Issue *</label>
-                <textarea id="retDesc_${safeOid}" rows="2" placeholder="Describe the damage or defect noticed upon unboxing..." style="width:100%; box-sizing:border-box; padding:9px 12px; border-radius:7px; background:#141416; border:1px solid rgba(229, 174, 184,0.35); color:#fff; font-size:0.84rem;">${escapeHtml(claim?.description || '')}</textarea>
+                <label style="display:block; font-size:0.75rem; color:#f4cdd5; margin-bottom:4px; font-weight:600;">Details / Notes *</label>
+                <textarea id="retDesc_${safeOid}" rows="2" placeholder="Share the style you'd like to exchange for, or briefly describe the issue..." style="width:100%; box-sizing:border-box; padding:9px 12px; border-radius:7px; background:#141416; border:1px solid rgba(229, 174, 184,0.35); color:#fff; font-size:0.84rem;">${escapeHtml(claim?.description || '')}</textarea>
             </div>
 
             <div style="display:grid; grid-template-columns:repeat(auto-fit, minmax(220px, 1fr)); gap:12px; margin-bottom:12px;">
                 <div style="padding:12px; border-radius:8px; background:rgba(255,255,255,0.03); border:1px dashed rgba(229, 174, 184,0.45);">
                     <label style="display:block; font-size:0.78rem; color:#f4cdd5; font-weight:700; margin-bottom:6px;">
-                        <i class="fa-solid fa-camera"></i> Upload Damage Photos (JPG/PNG/WebP) *
+                        <i class="fa-solid fa-camera"></i> Share Photos (Helpful for Fast Review)
                     </label>
                     <input type="file" accept="image/*" multiple onchange="uploadReturnClaimFiles(this, '${safeOid}', 'image')" style="font-size:0.78rem; color:#ccc; width:100%;">
                     <div id="retImagesPreview_${safeOid}" data-urls='${JSON.stringify(claim?.images || [])}' style="display:flex; gap:6px; flex-wrap:wrap; margin-top:8px;">
                         ${(claim?.images || []).map(u => `<img src="${escapeHtml(u)}" style="width:48px;height:48px;object-fit:cover;border-radius:6px;border:1px solid #e5aeb8;">`).join('')}
                     </div>
                 </div>
-                <div style="padding:12px; border-radius:8px; background:rgba(255,255,255,0.03); border:1px dashed rgba(229, 174, 184,0.45);">
-                    <label style="display:block; font-size:0.78rem; color:#f4cdd5; font-weight:700; margin-bottom:6px;">
-                        <i class="fa-solid fa-video"></i> Upload Unboxing Video (MP4/MOV/WebM) *
+                <div style="padding:12px; border-radius:8px; background:rgba(255,255,255,0.03); border:1px dashed rgba(229, 174, 184,0.35);">
+                    <label style="display:block; font-size:0.78rem; color:#d8c8cc; font-weight:600; margin-bottom:6px;">
+                        <i class="fa-solid fa-video"></i> Unboxing Video (Optional — Never Mandatory)
                     </label>
                     <input type="file" accept="video/*" onchange="uploadReturnClaimFiles(this, '${safeOid}', 'video')" style="font-size:0.78rem; color:#ccc; width:100%;">
                     <div id="retVideosPreview_${safeOid}" data-urls='${JSON.stringify(claim?.videos || [])}' style="display:flex; gap:6px; flex-wrap:wrap; margin-top:8px; font-size:0.76rem; color:#81c784;">
@@ -9101,9 +9102,9 @@ window.submitOrderReturnClaim = async function(orderId, orderNumber, customerEma
     try { images = JSON.parse(imgPreview?.getAttribute('data-urls') || '[]'); } catch (e) {}
     try { videos = JSON.parse(vidPreview?.getAttribute('data-urls') || '[]'); } catch (e) {}
 
-    if (!images.length && !videos.length) {
+    if (!description && !images.length && !videos.length) {
         if (statusEl) {
-            statusEl.innerHTML = '<i class="fa-solid fa-triangle-exclamation"></i> Please upload at least one damage photo or unboxing video before submitting.';
+            statusEl.innerHTML = '<i class="fa-solid fa-triangle-exclamation"></i> Please share a brief note or photo so our concierge team can help you quickly.';
             statusEl.style.color = '#f87171';
         }
         return;
@@ -9180,9 +9181,9 @@ window.submitPolicyPageReturnClaim = async function(btnEl) {
     try { images = JSON.parse(imgPreview?.getAttribute('data-urls') || '[]'); } catch (e) {}
     try { videos = JSON.parse(vidPreview?.getAttribute('data-urls') || '[]'); } catch (e) {}
 
-    if (!images.length && !videos.length) {
+    if (!description && !images.length && !videos.length) {
         if (statusEl) {
-            statusEl.innerHTML = '<i class="fa-solid fa-triangle-exclamation"></i> Please upload at least one damage photo or unboxing video.';
+            statusEl.innerHTML = '<i class="fa-solid fa-triangle-exclamation"></i> Please share a brief note or photo so our concierge team can assist you.';
             statusEl.style.color = '#f87171';
         }
         return;
@@ -12466,7 +12467,8 @@ function renderProductPageContent(product) {
                         • Free delivery across India.<br>
                         • <strong>Processing & Dispatch:</strong> 1–3 business days after payment confirmation.<br>
                         • <strong>Transit & Delivery:</strong> 3–7 business days with real-time SMS, WhatsApp & Email tracking.<br>
-                        • <strong>Sorèva Care Assurance:</strong> Every piece is hand-checked before dispatch and protected by our 48-hour care window — if anything arrives damaged or incorrect, share a quick unboxing video for a swift replacement or full refund.<br>
+                        • <strong>7-Day Easy Exchange:</strong> Exchange eligible unused pieces in original packaging within 7 days of delivery (subject to hygiene standards).<br>
+                        • <strong>Defective or Wrong Item:</strong> Free replacement or 100% full refund — no mandatory unboxing video required.<br>
                         • <a href="shipping-delivery-policy.html" style="color: var(--gold-accent); text-decoration: underline; font-weight: 500;">Shipping Policy</a> · <a href="return-exchange-policy.html" style="color: var(--gold-accent); text-decoration: underline; font-weight: 500;">Return Policy</a>
                     </div>
                 </details>

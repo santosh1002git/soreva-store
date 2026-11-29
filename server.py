@@ -15396,8 +15396,8 @@ class SorevaHandler(SimpleHTTPRequestHandler):
                 self._send_json({"error": "Order ID or Order Number is required to raise a return claim."}, 400)
                 return
 
-            if not images and not videos:
-                self._send_json({"error": "Please upload at least one photograph or unboxing video showing the damaged/received product."}, 400)
+            if not description and not images and not videos:
+                self._send_json({"error": "Please include a brief description or photo so our care team can assist you promptly."}, 400)
                 return
 
             conn = get_db()
