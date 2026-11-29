@@ -14868,7 +14868,7 @@ document.addEventListener('keydown', function(e) {
         if (state.loading) {
             bodyHtml = `
                 <div style="text-align: center; padding: 54px 16px;">
-                    <i class="fa-solid fa-wand-magic-sparkles fa-beat-fade" style="font-size: 2.2rem; color: #f3d299; margin-bottom: 14px; display: block;"></i>
+                    <i class="fa-solid fa-wand-magic-sparkles fa-beat-fade" style="font-size: 2.2rem; color: var(--gold-hover, #c97f8f); margin-bottom: 14px; display: block;"></i>
                     <h3 class="stylist-question-heading">Curating Your Personal Sorèva Look...</h3>
                     <p class="stylist-question-hint" style="margin-bottom: 0;">Hand-picking matching pieces from our live atelier collection.</p>
                 </div>
@@ -14892,9 +14892,9 @@ document.addEventListener('keydown', function(e) {
                     </div>
                     <div class="stylist-nav-footer">
                         <div>
-                            ${state.step > 0 ? `<button type="button" class="stylist-btn-ghost" onclick="sorevaStylistBack()"><i class="fa-solid fa-arrow-left"></i> Back</button>` : `<span style="font-size: 0.8rem; color: rgba(255,246,240,0.6);"><i class="fa-solid fa-sparkles" style="color: #f3d299; margin-right: 5px;"></i>4 quick steps • Instant personal picks</span>`}
+                            ${state.step > 0 ? `<button type="button" class="stylist-btn-ghost" onclick="sorevaStylistBack()"><i class="fa-solid fa-arrow-left"></i> Back</button>` : `<span style="font-size: 0.82rem; color: var(--text-muted, #5a5a5f);"><i class="fa-solid fa-sparkles" style="color: var(--gold-hover, #c97f8f); margin-right: 5px;"></i>4 quick steps • Instant personal picks</span>`}
                         </div>
-                        <a href="${_buildWhatsAppUrl([])}" target="_blank" rel="noopener" class="stylist-btn-ghost" style="border-color: rgba(37, 211, 102, 0.45); color: #86efac;">
+                        <a href="${_buildWhatsAppUrl([])}" target="_blank" rel="noopener" class="stylist-btn-ghost stylist-btn-wa-outline">
                             <i class="fa-brands fa-whatsapp"></i> Or Ask a Stylist on WhatsApp
                         </a>
                     </div>
@@ -14943,7 +14943,7 @@ document.addEventListener('keydown', function(e) {
                                 <span class="stylist-summary-pill">${_esc(_optionLabel('budget', state.answers.budget))}</span>
                             </div>
                             <p class="stylist-summary-note">${_esc(res.stylistNote || 'Curated pieces selected from our live atelier inventory to match your look.')}</p>
-                            ${res.relaxedBudget ? `<p style="margin: 6px 0 0; font-size: 0.78rem; color: #f3d299;">Showing our closest curated matches alongside your preferred budget range.</p>` : ''}
+                            ${res.relaxedBudget ? `<p style="margin: 6px 0 0; font-size: 0.78rem; color: var(--gold-hover, #c97f8f); font-weight: 600;">Showing our closest curated matches alongside your preferred budget range.</p>` : ''}
                         </div>
                         <div style="display: flex; gap: 10px; flex-wrap: wrap;">
                             <button type="button" class="stylist-btn-ghost" onclick="sorevaStylistReset()"><i class="fa-solid fa-rotate-left"></i> Refine Look</button>
@@ -14955,11 +14955,11 @@ document.addEventListener('keydown', function(e) {
 
                     <div class="stylist-whatsapp-banner">
                         <div>
-                            <div style="font-size: 0.74rem; font-weight: 700; letter-spacing: 0.1em; text-transform: uppercase; color: #86efac; margin-bottom: 4px;">
+                            <div style="font-size: 0.72rem; font-weight: 700; letter-spacing: 0.12em; text-transform: uppercase; color: #f4cdd5; margin-bottom: 4px;">
                                 <i class="fa-brands fa-whatsapp"></i> Personal Styling Concierge
                             </div>
-                            <div style="font-size: 0.98rem; font-weight: 600; color: #fff;">Want live real-light videos or custom matching for your exact outfit?</div>
-                            <div style="font-size: 0.82rem; color: rgba(255,246,240,0.75); margin-top: 2px;">Share your look preferences on WhatsApp — our stylists will send curated video previews &amp; pairing ideas.</div>
+                            <div style="font-size: 0.98rem; font-weight: 600; color: #ffffff;">Want live real-light videos or custom matching for your exact outfit?</div>
+                            <div style="font-size: 0.82rem; color: #d4d4d8; margin-top: 2px;">Share your look preferences on WhatsApp — our stylists will send curated video previews &amp; pairing ideas.</div>
                         </div>
                         <a href="${waUrl}" target="_blank" rel="noopener" class="stylist-btn-whatsapp">
                             <i class="fa-brands fa-whatsapp" style="font-size: 1.05rem;"></i> Chat With a Sorèva Stylist
