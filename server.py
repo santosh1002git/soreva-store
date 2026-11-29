@@ -10782,13 +10782,29 @@ class SorevaHandler(SimpleHTTPRequestHandler):
                     if price_inr >= 3500:
                         score += 7.0
 
-                # 5. Merchandising quality signals (curated badges, hover photo, high rating)
-                if badge in ('bestseller', 'trending', 'new launch', 'sorèva exclusive'):
+                # 5. Merchandising quality signals & strong Latest Designs prioritization (2025-2026 drops first)
+                if badge in ('new launch',):
+                    score += 10.0
+                elif badge in ('bestseller', 'trending', 'sorèva exclusive'):
                     score += 6.0
                 if p.get('hoverImg') and p.get('hoverImg') != p.get('primaryImg'):
                     score += 3.0
                 if float(p.get('rating') or 0) >= 4.8:
                     score += 2.0
+
+                design_d = _extract_product_design_date(p) or _normalize_valid_design_date(p.get('dateAdded'))
+                if design_d >= '2026-06-01':
+                    score += 38.0
+                elif design_d >= '2026-01-01':
+                    score += 32.0
+                elif design_d >= '2025-07-01':
+                    score += 24.0
+                elif design_d >= '2025-01-01':
+                    score += 18.0
+                elif design_d >= '2024-01-01':
+                    score += 8.0
+                elif design_d:
+                    score -= 14.0
 
                 return score
 
@@ -10796,7 +10812,7 @@ class SorevaHandler(SimpleHTTPRequestHandler):
             for p in slim_products:
                 sc = _score_piece(p, strict_budget=True)
                 if sc >= 0:
-                    scored.append((sc, p))
+                    scored.append((sc, _product_latest_sort_key(p), p))
 
             used_relaxed_budget = False
             if len(scored) < 8 and budget not in ('', 'any', 'all'):
@@ -10807,16 +10823,16 @@ class SorevaHandler(SimpleHTTPRequestHandler):
                     if sc >= 0:
                         if _in_budget(p.get('priceINR'), budget):
                             sc += 25.0
-                        scored.append((sc, p))
+                        scored.append((sc, _product_latest_sort_key(p), p))
 
-            scored.sort(key=lambda x: x[0], reverse=True)
+            scored.sort(key=lambda x: (round(x[0], 1), x[1]), reverse=True)
 
-            # Pick 8 diverse unique-design recommendations (balanced across categories)
+            # Pick 8 diverse unique-design recommendations (balanced across categories, freshest drops first)
             picks = []
             seen_groups = set()
             cat_counts = {}
             max_per_cat = 3
-            for sc, p in scored:
+            for sc, lkey, p in scored:
                 gk = _dg_stylist(p)
                 if gk in seen_groups:
                     continue
@@ -10831,7 +10847,7 @@ class SorevaHandler(SimpleHTTPRequestHandler):
 
             # Fill remaining slots up to 8 if category cap left fewer than 8
             if len(picks) < 8:
-                for sc, p in scored:
+                for sc, lkey, p in scored:
                     gk = _dg_stylist(p)
                     if gk in seen_groups:
                         continue
