@@ -1359,9 +1359,9 @@
                     <div class="returns-step-item">
                         <span class="returns-step-badge">STEP 01</span>
                         <div class="returns-step-icon"><i class="fa-solid fa-receipt"></i></div>
-                        <h4 class="returns-step-title">Submit Your Request (Within 7 Days)</h4>
+                        <h4 class="returns-step-title">Message Our Concierge (Within 7 Days)</h4>
                         <p class="returns-step-desc">
-                            Use the simple form below, open <strong>My Orders</strong>, or message us on WhatsApp at <strong>+91 97411 18940</strong> with your Order Number within <strong>7 days of delivery</strong>.
+                            Simply message us on WhatsApp at <strong>+91 97411 18940</strong> or email <strong>support@soreva.in</strong> with your Order Number within <strong>7 days of delivery</strong> — no long forms required.
                         </p>
                     </div>
 
@@ -1379,97 +1379,27 @@
                         <div class="returns-step-icon"><i class="fa-solid fa-building-columns"></i></div>
                         <h4 class="returns-step-title">Receive Your Exchange or Refund</h4>
                         <p class="returns-step-desc">
-                            As soon as your parcel reaches our atelier and clears a quick quality check, we immediately dispatch your <strong>exchange / free replacement</strong> or credit your <strong>full refund</strong> in 5–7 business days.
+                            As soon as your parcel reaches our atelier and clears a quick quality check, we immediately dispatch your <strong>exchange / free replacement</strong> or credit your <strong>full refund automatically via Razorpay</strong> back to your original payment method in 5–7 business days.
                         </p>
                     </div>
                 </div>
 
-                <!-- ONLINE RETURN & EXCHANGE PORTAL CARD -->
-                <div style="margin-top: 28px; background: linear-gradient(145deg, #18181b, #111111); border: 1px solid rgba(229, 174, 184, 0.45); border-radius: 16px; padding: 28px 30px; color: #f5f5f7; box-shadow: 0 18px 40px rgba(0,0,0,0.22);">
-                    <div style="display: flex; justify-content: space-between; align-items: flex-start; flex-wrap: wrap; gap: 14px; margin-bottom: 18px; padding-bottom: 16px; border-bottom: 1px solid rgba(229, 174, 184,0.2);">
-                        <div>
-                            <span style="display: inline-flex; align-items: center; gap: 6px; font-size: 0.72rem; text-transform: uppercase; letter-spacing: 1.2px; color: #f4cdd5; background: rgba(229, 174, 184,0.16); border: 1px solid rgba(229, 174, 184,0.35); padding: 4px 10px; border-radius: 20px; font-weight: 700; margin-bottom: 8px;">
-                                <i class="fa-solid fa-shield-heart"></i> Sorèva Online Exchange &amp; Care Desk
-                            </span>
-                            <h3 style="margin: 0; font-family: var(--font-heading); font-size: 1.5rem; color: #fff;">Start an Exchange, Replacement, or Refund</h3>
-                            <p style="margin: 6px 0 0; font-size: 0.88rem; color: rgba(255, 255, 255,0.78);">
-                                Enter your order number and tell us how we can help. Photos help us speed things up, and unboxing videos are completely optional.
-                            </p>
+                <!-- SIMPLE CONCIERGE ACTION STRIP (NO BULKY FORMS) -->
+                <div style="margin-top: 24px; background: #fdf4f6; border: 1px solid #e5aeb8; border-radius: 14px; padding: 20px 24px; display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 16px;">
+                    <div>
+                        <div style="font-size: 0.72rem; text-transform: uppercase; letter-spacing: 0.14em; color: #c97f8f; font-weight: 700; margin-bottom: 4px;">
+                            <i class="fa-solid fa-shield-heart"></i> Hassle-Free Care Desk
                         </div>
-                        <button type="button" onclick="if(typeof openCustomerOrdersModal === 'function'){ openCustomerOrdersModal(); } else { window.location.href='index.html'; }" style="padding: 10px 18px; border-radius: 8px; background: rgba(229, 174, 184,0.16); border: 1px solid rgba(229, 174, 184,0.5); color: #f4cdd5; font-weight: 700; font-size: 0.84rem; cursor: pointer; display: inline-flex; align-items: center; gap: 8px;">
-                            <i class="fa-solid fa-receipt"></i> Open My Order Details
-                        </button>
+                        <div style="font-family: var(--font-heading); font-size: 1.22rem; font-weight: 600; color: #111111;">Need an Exchange, Replacement, or Refund?</div>
+                        <div style="font-size: 0.85rem; color: #5a5a5f; margin-top: 3px;">Just share your Order Number with our Concierge — approved refunds are credited straight back to your original Razorpay payment method automatically.</div>
                     </div>
-
-                    <div id="policyReturnFormArea">
-                        <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 14px; margin-bottom: 14px;">
-                            <div>
-                                <label style="display: block; font-size: 0.78rem; color: #f4cdd5; font-weight: 600; margin-bottom: 5px;">Order Number *</label>
-                                <input type="text" id="polRetOrderNum" placeholder="e.g. SRV-2026-1081" style="width: 100%; box-sizing: border-box; padding: 10px 14px; border-radius: 8px; background: rgba(255,255,255,0.06); border: 1px solid rgba(229, 174, 184,0.35); color: #fff; font-size: 0.88rem; font-family: monospace;">
-                            </div>
-                            <div>
-                                <label style="display: block; font-size: 0.78rem; color: #f4cdd5; font-weight: 600; margin-bottom: 5px;">Registered Email or Mobile *</label>
-                                <input type="text" id="polRetEmail" placeholder="client@example.com or 98XXXXXXXX" style="width: 100%; box-sizing: border-box; padding: 10px 14px; border-radius: 8px; background: rgba(255,255,255,0.06); border: 1px solid rgba(229, 174, 184,0.35); color: #fff; font-size: 0.88rem;">
-                            </div>
-                            <div>
-                                <label style="display: block; font-size: 0.78rem; color: #f4cdd5; font-weight: 600; margin-bottom: 5px;">How Can We Help? *</label>
-                                <select id="polRetReason" style="width: 100%; padding: 10px 14px; border-radius: 8px; background: #121214; border: 1px solid rgba(229, 174, 184,0.35); color: #fff; font-size: 0.88rem;">
-                                    <option value="7-Day Exchange (Unused Product)">7-Day Exchange (Eligible Unused Product)</option>
-                                    <option value="Damaged During Transit">Damaged During Transit (Free Replacement / Refund)</option>
-                                    <option value="Manufacturing Defect / Stone Loose">Defective Product / Loose Stone (Free Replacement / Refund)</option>
-                                    <option value="Incorrect Item / Variant Received">Incorrect Item / Variant Received (Free Replacement / Refund)</option>
-                                    <option value="Missing Item in Parcel">Missing Item in Parcel</option>
-                                </select>
-                            </div>
-                            <div>
-                                <label style="display: block; font-size: 0.78rem; color: #f4cdd5; font-weight: 600; margin-bottom: 5px;">Preferred Resolution *</label>
-                                <select id="polRetResolution" style="width: 100%; padding: 10px 14px; border-radius: 8px; background: #121214; border: 1px solid rgba(229, 174, 184,0.35); color: #fff; font-size: 0.88rem;">
-                                    <option value="7-Day Exchange / Store Credit">Exchange for Another Style / Store Credit</option>
-                                    <option value="Free Replacement Piece">Free Replacement Piece</option>
-                                    <option value="Full Finance Refund (Original Source / UPI)">Full Refund (Original Payment Source / UPI)</option>
-                                </select>
-                            </div>
-                        </div>
-
-                        <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 14px; margin-bottom: 14px;">
-                            <div>
-                                <label style="display: block; font-size: 0.78rem; color: #f4cdd5; font-weight: 600; margin-bottom: 5px;">UPI ID / Bank Account (Only if requesting a COD / direct refund)</label>
-                                <input type="text" id="polRetUpi" placeholder="e.g. yourname@okaxis or Bank A/C & IFSC" style="width: 100%; box-sizing: border-box; padding: 10px 14px; border-radius: 8px; background: rgba(255,255,255,0.06); border: 1px solid rgba(229, 174, 184,0.35); color: #fff; font-size: 0.88rem;">
-                            </div>
-                            <div>
-                                <label style="display: block; font-size: 0.78rem; color: #f4cdd5; font-weight: 600; margin-bottom: 5px;">Details / Notes *</label>
-                                <input type="text" id="polRetDesc" placeholder="Share the piece you'd like to exchange for, or describe the issue..." style="width: 100%; box-sizing: border-box; padding: 10px 14px; border-radius: 8px; background: rgba(255,255,255,0.06); border: 1px solid rgba(229, 174, 184,0.35); color: #fff; font-size: 0.88rem;">
-                            </div>
-                        </div>
-
-                        <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 14px; margin-bottom: 16px;">
-                            <div style="padding: 14px; border-radius: 10px; background: rgba(255,255,255,0.03); border: 1px dashed rgba(229, 174, 184,0.45);">
-                                <label style="display: block; font-size: 0.8rem; color: #f4cdd5; font-weight: 700; margin-bottom: 6px;">
-                                    <i class="fa-solid fa-camera"></i> Share Photos (Recommended for Fast Review)
-                                </label>
-                                <input type="file" accept="image/*" multiple onchange="uploadReturnClaimFiles(this, 'policyPage', 'image')" style="font-size: 0.8rem; color: #ddd; width: 100%;">
-                                <div id="retImagesPreview_policyPage" data-urls="[]" style="display: flex; gap: 8px; flex-wrap: wrap; margin-top: 8px;"></div>
-                            </div>
-                            <div style="padding: 14px; border-radius: 10px; background: rgba(255,255,255,0.03); border: 1px dashed rgba(229, 174, 184,0.35);">
-                                <label style="display: block; font-size: 0.8rem; color: #d8c8cc; font-weight: 600; margin-bottom: 6px;">
-                                    <i class="fa-solid fa-video"></i> Unboxing Video (Optional — Never Mandatory)
-                                </label>
-                                <input type="file" accept="video/*" onchange="uploadReturnClaimFiles(this, 'policyPage', 'video')" style="font-size: 0.8rem; color: #ddd; width: 100%;">
-                                <div id="retVideosPreview_policyPage" data-urls="[]" style="display: flex; gap: 8px; flex-wrap: wrap; margin-top: 8px; font-size: 0.8rem; color: #81c784;"></div>
-                            </div>
-                        </div>
-
-                        <div id="retUploadStatus_policyPage" style="font-size: 0.84rem; margin-bottom: 12px; color: #f4cdd5;"></div>
-
-                        <div style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 12px;">
-                            <button type="button" onclick="trackPolicyPageClaim()" style="padding: 10px 18px; border-radius: 8px; background: rgba(255,255,255,0.06); border: 1px solid rgba(229, 174, 184,0.4); color: #f5f5f7; font-weight: 600; font-size: 0.85rem; cursor: pointer; display: inline-flex; align-items: center; gap: 8px;">
-                                <i class="fa-solid fa-magnifying-glass"></i> Track Existing Request Status
-                            </button>
-                            <button type="button" onclick="submitPolicyPageReturnClaim(this)" style="padding: 11px 24px; border-radius: 8px; background: linear-gradient(135deg, #e5aeb8, #b5697a); border: none; color: #0f0f11; font-weight: 700; font-size: 0.9rem; cursor: pointer; display: inline-flex; align-items: center; gap: 8px;">
-                                <i class="fa-solid fa-paper-plane"></i> Submit Request
-                            </button>
-                        </div>
-                        <div id="policyClaimResultBox" style="display: none; margin-top: 16px;"></div>
+                    <div style="display: flex; gap: 10px; flex-wrap: wrap;">
+                        <a href="https://wa.me/919741118940?text=Hi%20Sor%C3%A8va%20Concierge%2C%20I%20would%20like%20assistance%20with%20an%20exchange%20or%20refund%20for%20my%20order." target="_blank" rel="noopener" style="padding: 10px 18px; border-radius: 999px; background: #111111; color: #ffffff; font-weight: 700; font-size: 0.84rem; text-decoration: none; display: inline-flex; align-items: center; gap: 8px;">
+                            <i class="fa-brands fa-whatsapp" style="color: #e5aeb8;"></i> Message on WhatsApp
+                        </a>
+                        <a href="mailto:support@soreva.in?subject=Sor%C3%A8va%20Exchange%20%2F%20Refund%20Request" style="padding: 10px 18px; border-radius: 999px; background: #ffffff; border: 1px solid #d4d4d8; color: #111111; font-weight: 600; font-size: 0.84rem; text-decoration: none; display: inline-flex; align-items: center; gap: 8px;">
+                            <i class="fa-solid fa-envelope" style="color: #c97f8f;"></i> Email support@soreva.in
+                        </a>
                     </div>
                 </div>
             </section>

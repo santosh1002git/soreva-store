@@ -7187,15 +7187,100 @@ function renderModalReturnClaimDesk(o) {
     const container = document.getElementById('inspectReturnClaimContainer');
     if (!container) return;
 
-    const c = o.returnClaim;
-    if (!c) {
-        container.innerHTML = `
-            <div style="background: rgba(255,255,255,0.03); border: 1px dashed rgba(197,160,89,0.3); border-radius: 10px; padding: 12px 16px; display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 10px;">
-                <div style="font-size: 0.83rem; color: var(--admin-muted);">
-                    <i class="fa-solid fa-shield-halved" style="color: var(--gold);"></i> No return or damage claim has been raised by the customer for this order.
+    const payId = String(o.paymentId || '').trim();
+    const isRzpPaid = payId.startsWith('pay_');
+    const orderTotal = Number(o.totalAmount || 0);
+    const alreadyRefunded = Number(o.refundAmount || 0);
+    const remaining = Math.max(0, Number((orderTotal - alreadyRefunded).toFixed(2)));
+    const refundIds = String(o.refundId || o.refundReference || '').trim();
+    const refundedAt = String(o.refundedAt || '').trim();
+    const isFullyRefunded = (remaining <= 0.01 && alreadyRefunded > 0) || o.refundStatus === 'Refunded' || o.status === 'Refunded';
+    const isPartiallyRefunded = alreadyRefunded > 0 && remaining > 0.01;
+
+    const rzpRefundPanelHtml = `
+        <div style="background: rgba(229, 174, 184, 0.08); border: 1px solid rgba(229, 174, 184, 0.42); border-radius: 12px; padding: 16px 18px; margin-bottom: 16px;">
+            <div style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 10px; padding-bottom: 10px; border-bottom: 1px solid rgba(255,255,255,0.08); margin-bottom: 12px;">
+                <div>
+                    <div style="font-size: 0.72rem; text-transform: uppercase; letter-spacing: 1px; color: #f4cdd5; font-weight: 700;">
+                        <i class="fa-solid fa-rotate-left"></i> Razorpay Direct Refund API
+                    </div>
+                    <div style="font-size: 0.82rem; color: var(--admin-muted); margin-top: 2px;">
+                        Refunds return automatically to the customer&rsquo;s original UPI, Card, or NetBanking source.
+                    </div>
+                </div>
+                <div style="display: flex; align-items: center; gap: 8px; flex-wrap: wrap;">
+                    ${isFullyRefunded ? `<span style="padding: 4px 10px; border-radius: 999px; font-size: 0.74rem; font-weight: 700; background: rgba(74,222,128,0.18); color: #4ade80; border: 1px solid rgba(74,222,128,0.4);"><i class="fa-solid fa-check-double"></i> Fully Refunded</span>` : ''}
+                    ${isPartiallyRefunded ? `<span style="padding: 4px 10px; border-radius: 999px; font-size: 0.74rem; font-weight: 700; background: rgba(251,191,36,0.18); color: #fbbf24; border: 1px solid rgba(251,191,36,0.4);">Partially Refunded</span>` : ''}
+                    ${isRzpPaid ? `<button type="button" class="btn-admin-outline btn-sm" id="btnCheckRzpRefunds" onclick="checkAdminRazorpayRefundStatus('${payId}')" style="font-size: 0.75rem; padding: 5px 10px; color: #f4cdd5; border-color: rgba(229,174,184,0.45);"><i class="fa-solid fa-arrows-rotate"></i> Check Live Status</button>` : ''}
                 </div>
             </div>
-        `;
+
+            <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 10px; margin-bottom: 12px; font-size: 0.82rem;">
+                <div>
+                    <span style="color: var(--admin-muted); display: block; font-size: 0.72rem; text-transform: uppercase;">Razorpay Payment ID</span>
+                    <strong style="font-family: monospace; color: ${isRzpPaid ? '#81c784' : '#fca5a5'};">${payId || 'None'}</strong>
+                </div>
+                <div>
+                    <span style="color: var(--admin-muted); display: block; font-size: 0.72rem; text-transform: uppercase;">Order Paid</span>
+                    <strong style="color: #fff;">₹${orderTotal.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</strong>
+                </div>
+                <div>
+                    <span style="color: var(--admin-muted); display: block; font-size: 0.72rem; text-transform: uppercase;">Already Refunded</span>
+                    <strong style="color: ${alreadyRefunded > 0 ? '#4ade80' : '#fff'};">₹${alreadyRefunded.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</strong>
+                </div>
+                <div>
+                    <span style="color: var(--admin-muted); display: block; font-size: 0.72rem; text-transform: uppercase;">Remaining Refundable</span>
+                    <strong style="color: #f4cdd5;">₹${remaining.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</strong>
+                </div>
+            </div>
+
+            ${refundIds ? `
+                <div style="background: rgba(16,185,129,0.1); border: 1px solid rgba(16,185,129,0.35); border-radius: 8px; padding: 9px 12px; margin-bottom: 12px; font-size: 0.8rem; color: #86efac;">
+                    <strong><i class="fa-solid fa-receipt"></i> Razorpay Refund ID(s):</strong> <code style="color: #fff; font-weight: 700;">${refundIds}</code>
+                    ${refundedAt ? ` &bull; <span style="color: var(--admin-muted);">Processed: ${refundedAt}</span>` : ''}
+                </div>
+            ` : ''}
+
+            <div id="adminRzpLiveRefundStatusBox" style="display: none; margin-bottom: 12px; font-size: 0.8rem; padding: 9px 12px; border-radius: 8px; background: rgba(0,0,0,0.28); border: 1px solid rgba(229,174,184,0.3);"></div>
+
+            ${!isRzpPaid ? `
+                <div style="font-size: 0.8rem; color: var(--admin-muted); padding: 8px 10px; background: rgba(0,0,0,0.22); border-radius: 8px;">
+                    <i class="fa-solid fa-circle-info" style="color: #f4cdd5;"></i> Direct Razorpay API refunds are available for Razorpay-paid orders (with a <code>pay_...</code> Transaction ID).
+                </div>
+            ` : (isFullyRefunded ? `
+                <div style="font-size: 0.8rem; color: #86efac; padding: 8px 10px; background: rgba(16,185,129,0.08); border-radius: 8px;">
+                    <i class="fa-solid fa-circle-check"></i> Full order amount has been refunded via Razorpay.
+                </div>
+            ` : `
+                <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 10px; margin-bottom: 10px;">
+                    <div>
+                        <label style="font-size: 0.74rem; color: var(--admin-muted); display: block; margin-bottom: 4px;">Refund Amount (INR) — Full or Partial</label>
+                        <input type="number" id="adminDirectRzpRefundAmt" class="admin-input" value="${remaining}" min="1" max="${remaining}" step="0.01" style="padding: 8px 10px; font-size: 0.88rem; font-weight: 700; color: #f4cdd5;">
+                    </div>
+                    <div>
+                        <label style="font-size: 0.74rem; color: var(--admin-muted); display: block; margin-bottom: 4px;">Refund Speed</label>
+                        <select id="adminDirectRzpRefundSpeed" class="admin-select" style="padding: 8px 10px; font-size: 0.84rem;">
+                            <option value="normal" selected>Normal (5–7 business days · Standard)</option>
+                            <option value="optimum">Optimum (Instant where enabled)</option>
+                        </select>
+                    </div>
+                </div>
+                <div style="margin-bottom: 12px;">
+                    <label style="font-size: 0.74rem; color: var(--admin-muted); display: block; margin-bottom: 4px;">Refund Reason / Customer Note</label>
+                    <input type="text" id="adminDirectRzpRefundReason" class="admin-input" value="${(o.refundNotes || '').replace(/"/g, '&quot;')}" placeholder="e.g. Approved return / defective piece / order cancelled by customer" style="padding: 8px 10px; font-size: 0.84rem;">
+                </div>
+                <div style="display: flex; justify-content: flex-end;">
+                    <button type="button" id="btnTriggerRzpRefund" class="btn-admin-primary" onclick="triggerAdminRazorpayRefund(this)" style="background: linear-gradient(135deg, #e5aeb8, #c97f8f); color: #111111; font-weight: 700; padding: 9px 18px; display: inline-flex; align-items: center; gap: 7px;">
+                        <i class="fa-solid fa-money-bill-transfer"></i> Issue Razorpay Refund
+                    </button>
+                </div>
+            `)}
+        </div>
+    `;
+
+    const c = o.returnClaim;
+    if (!c) {
+        container.innerHTML = rzpRefundPanelHtml;
         return;
     }
 
@@ -7217,7 +7302,7 @@ function renderModalReturnClaimDesk(o) {
         </div>
     `).join('');
 
-    container.innerHTML = `
+    container.innerHTML = rzpRefundPanelHtml + `
         <div style="background: linear-gradient(145deg, rgba(248,113,113,0.08), rgba(18,14,13,0.92)); border: 1px solid rgba(248,113,113,0.45); border-radius: 12px; padding: 18px 20px;">
             <div style="display: flex; justify-content: space-between; align-items: flex-start; flex-wrap: wrap; gap: 10px; padding-bottom: 12px; border-bottom: 1px solid rgba(255,255,255,0.1); margin-bottom: 14px;">
                 <div>
@@ -7311,6 +7396,122 @@ function renderModalReturnClaimDesk(o) {
         </div>
     `;
 }
+
+window.triggerAdminRazorpayRefund = async function(btnEl) {
+    if (!currentModalOrder) return;
+    const amtInput = document.getElementById('adminDirectRzpRefundAmt');
+    const speedSel = document.getElementById('adminDirectRzpRefundSpeed');
+    const reasonInput = document.getElementById('adminDirectRzpRefundReason');
+
+    const refundAmount = parseFloat(amtInput?.value || '0');
+    const speed = speedSel?.value || 'normal';
+    const reason = (reasonInput?.value || 'Sorèva Admin Approved Refund').trim();
+
+    if (!refundAmount || refundAmount <= 0) {
+        if (typeof showToast === 'function') showToast('Please enter a valid refund amount greater than ₹0.');
+        return;
+    }
+
+    const orderNum = currentModalOrder.orderNumber || currentModalOrder.id;
+    const ok = window.confirm(
+        `Confirm Live Razorpay Refund:\n\n` +
+        `• Order: ${orderNum}\n` +
+        `• Payment ID: ${currentModalOrder.paymentId}\n` +
+        `• Refund Amount: ₹${refundAmount.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}\n` +
+        `• Speed: ${speed}\n\n` +
+        `This immediately calls the Razorpay Refunds API to credit the customer's original payment method. Proceed?`
+    );
+    if (!ok) return;
+
+    const origHtml = btnEl ? btnEl.innerHTML : '';
+    if (btnEl) {
+        btnEl.disabled = true;
+        btnEl.innerHTML = '<i class="fa-solid fa-spinner fa-spin"></i> Processing via Razorpay...';
+    }
+
+    try {
+        const resp = await fetch('/api/admin/orders/razorpay-refund', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+                orderId: currentModalOrder.id,
+                orderNumber: currentModalOrder.orderNumber,
+                refundAmount: refundAmount,
+                speed: speed,
+                reason: reason,
+                employeeName: (typeof currentEmployeeName !== 'undefined' && currentEmployeeName) ? currentEmployeeName : 'Admin'
+            })
+        });
+        const data = await resp.json();
+        if (!resp.ok || !data.success) {
+            throw new Error(data.error || 'Razorpay refund failed');
+        }
+        currentModalOrder.refundId = data.allRefundIds || data.refundId;
+        currentModalOrder.refundAmount = data.totalRefunded;
+        currentModalOrder.refundStatus = data.refundStatus;
+        currentModalOrder.refundedAt = data.refundedAt;
+        currentModalOrder.refundNotes = reason;
+        currentModalOrder.status = data.orderStatus;
+
+        const statusSel = document.getElementById('inspectStatusSelect');
+        if (statusSel) statusSel.value = data.orderStatus;
+
+        renderModalReturnClaimDesk(currentModalOrder);
+        if (typeof renderOrders === 'function') renderOrders();
+        if (typeof showToast === 'function') showToast(data.message || `Razorpay refund ${data.refundId} initiated!`);
+    } catch (err) {
+        if (typeof showToast === 'function') showToast('Refund Error: ' + err.message);
+        else alert('Refund Error: ' + err.message);
+    } finally {
+        if (btnEl) {
+            btnEl.disabled = false;
+            btnEl.innerHTML = origHtml;
+        }
+    }
+};
+
+window.checkAdminRazorpayRefundStatus = async function(paymentId) {
+    const box = document.getElementById('adminRzpLiveRefundStatusBox');
+    const btn = document.getElementById('btnCheckRzpRefunds');
+    if (btn) {
+        btn.disabled = true;
+        btn.innerHTML = '<i class="fa-solid fa-spinner fa-spin"></i> Checking...';
+    }
+    try {
+        const resp = await fetch(`/api/admin/orders/razorpay-refunds?paymentId=${encodeURIComponent(paymentId)}`);
+        const data = await resp.json();
+        if (box) {
+            box.style.display = 'block';
+            if (resp.ok && data.success) {
+                const list = data.refunds || [];
+                if (!list.length) {
+                    box.innerHTML = `<span style="color: var(--admin-muted);"><i class="fa-solid fa-circle-info"></i> Razorpay reports 0 refunds on payment <code>${paymentId}</code> so far.</span>`;
+                } else {
+                    box.innerHTML = `<strong style="color: #f4cdd5; display: block; margin-bottom: 6px;">Live Razorpay Refund Records (${list.length}):</strong>` + list.map(r => `
+                        <div style="display: flex; justify-content: space-between; gap: 8px; padding: 4px 0; border-top: 1px solid rgba(255,255,255,0.06);">
+                            <code style="color: #fff;">${r.id}</code>
+                            <span style="color: #4ade80; font-weight: 700;">₹${Number(r.amountINR || 0).toLocaleString('en-IN', { minimumFractionDigits: 2 })}</span>
+                            <span style="text-transform: uppercase; font-size: 0.72rem; color: #f4cdd5;">${r.status || 'pending'} (${r.speedProcessed || 'normal'})</span>
+                            <span style="color: var(--admin-muted); font-size: 0.72rem;">${r.createdAt || ''}</span>
+                        </div>
+                    `).join('');
+                }
+            } else {
+                box.innerHTML = `<span style="color: #fca5a5;"><i class="fa-solid fa-triangle-exclamation"></i> ${data.message || data.error || 'Could not query Razorpay.'}</span>`;
+            }
+        }
+    } catch (err) {
+        if (box) {
+            box.style.display = 'block';
+            box.innerHTML = `<span style="color: #fca5a5;">Error querying Razorpay: ${err.message}</span>`;
+        }
+    } finally {
+        if (btn) {
+            btn.disabled = false;
+            btn.innerHTML = '<i class="fa-solid fa-arrows-rotate"></i> Check Live Status';
+        }
+    }
+};
 
 window.updateAdminReturnClaimStatus = async function(newStatus, productReceived = null) {
     if (!currentModalOrder || !currentModalOrder.returnClaim) return;

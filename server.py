@@ -7822,42 +7822,111 @@ def attach_return_claim_to_order(order_dict, claims_list=None):
     return order_dict
 
 
-def process_razorpay_refund(payment_id, amount_inr, notes=None):
+def process_razorpay_refund(payment_id, amount_inr, notes=None, speed="normal", receipt=None, strict_live=False):
     """Execute a live or sandbox refund via Razorpay Refunds API (POST /v1/payments/{id}/refund)."""
     cfg = get_razorpay_config()
     key_id = (cfg.get("keyId") or "").strip()
     key_secret = (cfg.get("keySecret") or "").strip()
     clean_pay_id = str(payment_id or "").strip()
     amount_paise = int(round(float(amount_inr) * 100))
+    speed_val = "optimum" if str(speed or "").strip().lower() == "optimum" else "normal"
 
-    if clean_pay_id.startswith("pay_") and key_id and key_secret and not key_id.startswith("rzp_test_soreva_demo"):
+    if amount_paise <= 0:
+        return False, "", "Refund amount must be greater than ₹0."
+
+    if not clean_pay_id.startswith("pay_"):
+        if strict_live:
+            return False, "", "This order does not have a valid Razorpay Payment ID (pay_...)."
+        sim_ref = f"rfnd_srv_{int(time.time())}"
+        return True, sim_ref, "Finance Refund Recorded"
+
+    if not key_id or not key_secret or key_id.startswith("rzp_test_soreva_demo"):
+        if strict_live:
+            return False, "", "Live Razorpay API credentials (Key ID & Key Secret) are not configured in Admin → Payments."
+        sim_ref = f"rfnd_srv_{int(time.time())}"
+        return True, sim_ref, "Finance Refund Recorded (Razorpay keys not configured)"
+
+    try:
+        url = f"https://api.razorpay.com/v1/payments/{urllib.parse.quote(clean_pay_id)}/refund"
+        req_body = {
+            "amount": amount_paise,
+            "speed": speed_val,
+            "notes": notes or {"reason": "Sorèva Admin Refund"}
+        }
+        if receipt:
+            req_body["receipt"] = str(receipt)[:40]
+        payload_bytes = json.dumps(req_body).encode('utf-8')
+        auth_str = base64.b64encode(f"{key_id}:{key_secret}".encode('utf-8')).decode('utf-8')
+        req = urllib.request.Request(url, data=payload_bytes, headers={
+            "Content-Type": "application/json",
+            "Authorization": f"Basic {auth_str}",
+            "User-Agent": "Soreva-Store/1.0"
+        }, method="POST")
+        ctx = ssl.create_default_context()
+        with urllib.request.urlopen(req, context=ctx, timeout=15) as resp:
+            res_data = json.loads(resp.read().decode('utf-8'))
+            rfnd_id = res_data.get("id", f"rfnd_{int(time.time())}")
+            rfnd_status = res_data.get("status", "processed")
+            speed_proc = res_data.get("speed_processed") or speed_val
+            return True, rfnd_id, f"Razorpay Refund {rfnd_status} ({speed_proc} speed)"
+    except urllib.error.HTTPError as he:
+        err_body = he.read().decode('utf-8', errors='ignore')
+        print(f"[Razorpay Refund HTTPError] {he.code}: {err_body}")
+        err_desc = f"Razorpay API Error ({he.code})"
         try:
-            url = f"https://api.razorpay.com/v1/payments/{clean_pay_id}/refund"
-            payload_bytes = json.dumps({
-                "amount": amount_paise,
-                "speed": "normal",
-                "notes": notes or {"reason": "Sorèva Approved Return Claim Refund"}
-            }).encode('utf-8')
-            auth_str = base64.b64encode(f"{key_id}:{key_secret}".encode('utf-8')).decode('utf-8')
-            req = urllib.request.Request(url, data=payload_bytes, headers={
-                "Content-Type": "application/json",
-                "Authorization": f"Basic {auth_str}",
-                "User-Agent": "Soreva-Store/1.0"
-            }, method="POST")
-            ctx = ssl.create_default_context()
-            with urllib.request.urlopen(req, context=ctx, timeout=12) as resp:
-                res_data = json.loads(resp.read().decode('utf-8'))
-                return True, res_data.get("id", f"rfnd_{int(time.time())}"), "Razorpay API Refund Initiated"
-        except urllib.error.HTTPError as he:
-            err_body = he.read().decode('utf-8', errors='ignore')
-            print(f"[Razorpay Refund HTTPError] {he.code}: {err_body}")
-            return False, f"RFND-MANUAL-{int(time.time())}", f"Razorpay API notice ({he.code}): recorded for manual settlement"
-        except Exception as e:
-            print(f"[Razorpay Refund Error] {e}")
-            return False, f"RFND-MANUAL-{int(time.time())}", str(e)
+            err_json = json.loads(err_body)
+            desc = (err_json.get("error") or {}).get("description")
+            if desc:
+                err_desc = f"Razorpay ({he.code}): {desc}"
+        except Exception:
+            pass
+        return False, ("" if strict_live else f"RFND-MANUAL-{int(time.time())}"), err_desc
+    except Exception as e:
+        print(f"[Razorpay Refund Error] {e}")
+        return False, ("" if strict_live else f"RFND-MANUAL-{int(time.time())}"), str(e)
 
-    sim_ref = f"rfnd_srv_{int(time.time())}"
-    return True, sim_ref, "Finance Refund Recorded"
+
+def fetch_razorpay_payment_refunds(payment_id):
+    """Fetch live refund records for a payment via Razorpay API (GET /v1/payments/{id}/refunds)."""
+    cfg = get_razorpay_config()
+    key_id = (cfg.get("keyId") or "").strip()
+    key_secret = (cfg.get("keySecret") or "").strip()
+    clean_pay_id = str(payment_id or "").strip()
+    if not clean_pay_id.startswith("pay_"):
+        return False, [], "Invalid Razorpay Payment ID."
+    if not key_id or not key_secret or key_id.startswith("rzp_test_soreva_demo"):
+        return False, [], "Razorpay API credentials are not configured."
+    try:
+        url = f"https://api.razorpay.com/v1/payments/{urllib.parse.quote(clean_pay_id)}/refunds"
+        auth_str = base64.b64encode(f"{key_id}:{key_secret}".encode('utf-8')).decode('utf-8')
+        req = urllib.request.Request(url, headers={
+            "Authorization": f"Basic {auth_str}",
+            "User-Agent": "Soreva-Store/1.0"
+        }, method="GET")
+        ctx = ssl.create_default_context()
+        with urllib.request.urlopen(req, context=ctx, timeout=12) as resp:
+            res_data = json.loads(resp.read().decode('utf-8'))
+            items = res_data.get("items") or []
+            cleaned = [{
+                "id": it.get("id"),
+                "amountINR": round(float(it.get("amount", 0)) / 100.0, 2),
+                "status": it.get("status"),
+                "speedProcessed": it.get("speed_processed") or it.get("speed_requested"),
+                "createdAt": datetime.fromtimestamp(int(it.get("created_at") or 0)).strftime("%d %b %Y, %I:%M %p") if it.get("created_at") else ""
+            } for it in items]
+            return True, cleaned, f"Found {len(cleaned)} Razorpay refund(s)."
+    except urllib.error.HTTPError as he:
+        err_body = he.read().decode('utf-8', errors='ignore')
+        err_desc = f"Razorpay API Error ({he.code})"
+        try:
+            desc = (json.loads(err_body).get("error") or {}).get("description")
+            if desc:
+                err_desc = f"Razorpay ({he.code}): {desc}"
+        except Exception:
+            pass
+        return False, [], err_desc
+    except Exception as e:
+        return False, [], str(e)
 
 
 def send_return_claim_email(claim, event_type="submitted"):
@@ -11695,6 +11764,17 @@ class SorevaHandler(SimpleHTTPRequestHandler):
                 self._send_json({"error": str(e)}, 500)
             finally:
                 conn.close()
+            return
+
+        # API: Admin Live Razorpay Refund Lookup for an Order Payment
+        if parsed.path == '/api/admin/orders/razorpay-refunds':
+            if not verify_admin_request(self):
+                self._send_json({"error": "Admin authentication required"}, 401)
+                return
+            qs = parse_qs(parsed.query)
+            pay_id = (qs.get('paymentId', [''])[0] or '').strip()
+            ok, refunds, msg = fetch_razorpay_payment_refunds(pay_id)
+            self._send_json({"success": ok, "refunds": refunds, "message": msg}, 200 if ok else 400)
             return
 
         # API: Get Return Claims & Finance Refunds (Admin & Customer Lookup)
@@ -16052,6 +16132,170 @@ class SorevaHandler(SimpleHTTPRequestHandler):
                 "claim": target_claim,
                 "message": f"Return claim {target_claim.get('claimId')} updated to '{target_claim.get('status')}'."
             })
+            return
+
+        # ----------------------------------------------------
+        # ----------------------------------------------------
+        # API: Admin Direct Razorpay Refund (Full or Partial via Razorpay Refunds API)
+        # ----------------------------------------------------
+        if parsed.path == '/api/admin/orders/razorpay-refund':
+            if not verify_admin_request(self):
+                self._send_json({"error": "Admin authentication required"}, 401)
+                return
+            order_id = str(payload.get('orderId') or payload.get('id') or '').strip()
+            order_num = str(payload.get('orderNumber') or '').strip().upper()
+            req_amount = float(payload.get('refundAmount') or 0)
+            refund_speed = str(payload.get('speed') or 'normal').strip().lower()
+            refund_reason = str(payload.get('reason') or payload.get('adminNotes') or 'Sorèva Admin Approved Refund').strip()
+            employee_name = str(payload.get('employeeName') or 'Admin').strip()
+
+            conn = get_db()
+            if not conn:
+                self._send_json({"error": "Database unavailable"}, 500)
+                return
+            try:
+                c = conn.cursor()
+                # Ensure refund tracking columns exist on orders table
+                existing_o_cols = {r[1] for r in c.execute("PRAGMA table_info(orders)").fetchall()}
+                for col_name, col_def in [
+                    ("refundId", "TEXT"),
+                    ("refundAmount", "REAL DEFAULT 0"),
+                    ("refundStatus", "TEXT"),
+                    ("refundedAt", "TEXT"),
+                    ("refundNotes", "TEXT"),
+                ]:
+                    if col_name not in existing_o_cols:
+                        try:
+                            c.execute(f"ALTER TABLE orders ADD COLUMN {col_name} {col_def}")
+                        except Exception:
+                            pass
+
+                row = None
+                if order_id:
+                    row = c.execute("SELECT * FROM orders WHERE id = ?", (order_id,)).fetchone()
+                elif order_num:
+                    row = c.execute("SELECT * FROM orders WHERE UPPER(orderNumber) = ?", (order_num,)).fetchone()
+
+                if not row:
+                    self._send_json({"error": "Order not found."}, 404)
+                    return
+
+                od = dict(row)
+                oid = od['id']
+                onum = od.get('orderNumber') or oid
+                pay_id = str(od.get('paymentId') or '').strip()
+                order_total = float(od.get('totalAmount') or 0)
+                already_refunded = float(od.get('refundAmount') or 0)
+                remaining = round(max(0.0, order_total - already_refunded), 2)
+
+                if not pay_id.startswith("pay_"):
+                    self._send_json({"error": "This order does not have a valid Razorpay Payment ID (pay_...) to refund via API."}, 400)
+                    return
+
+                if remaining <= 0:
+                    self._send_json({"error": f"Order {onum} has already been fully refunded (₹{already_refunded:,.2f})."}, 400)
+                    return
+
+                refund_amt = round(req_amount if req_amount > 0 else remaining, 2)
+                if refund_amt <= 0 or refund_amt > remaining + 0.01:
+                    self._send_json({"error": f"Refund amount must be between ₹1 and ₹{remaining:,.2f}."}, 400)
+                    return
+
+                ok_rzp, rfnd_id, rzp_msg = process_razorpay_refund(
+                    pay_id,
+                    refund_amt,
+                    notes={"orderNumber": onum, "reason": refund_reason[:200], "initiatedBy": employee_name},
+                    speed=refund_speed,
+                    receipt=onum,
+                    strict_live=True
+                )
+                if not ok_rzp:
+                    self._send_json({"success": False, "error": rzp_msg}, 400)
+                    return
+
+                now_str = datetime.now().strftime("%d %b %Y, %I:%M %p")
+                new_total_refunded = round(already_refunded + refund_amt, 2)
+                is_full = new_total_refunded >= (order_total - 0.01)
+                new_refund_status = "Refunded" if is_full else "Partially Refunded"
+                new_order_status = "Refunded" if is_full else "Partially Refunded"
+                prev_rfnd_ids = [x.strip() for x in str(od.get('refundId') or '').split(',') if x.strip()]
+                if rfnd_id and rfnd_id not in prev_rfnd_ids:
+                    prev_rfnd_ids.append(rfnd_id)
+                combined_rfnd_ids = ", ".join(prev_rfnd_ids)
+
+                c.execute("""
+                    UPDATE orders
+                    SET status = ?, refundId = ?, refundAmount = ?, refundStatus = ?, refundedAt = ?, refundNotes = ?
+                    WHERE id = ?
+                """, (new_order_status, combined_rfnd_ids, new_total_refunded, new_refund_status, now_str, refund_reason, oid))
+
+                c.execute("""
+                    INSERT INTO audit_log (id, employeeName, action, targetType, targetId, details)
+                    VALUES (?, ?, 'Razorpay Refund', 'Order', ?, ?)
+                """, (
+                    f"log_{gen_pb_id()}",
+                    employee_name,
+                    oid,
+                    f"Razorpay refund of ₹{refund_amt:,.2f} issued for {onum} (Payment: {pay_id} | Refund ID: {rfnd_id} | Reason: {refund_reason})"
+                ))
+                conn.commit()
+
+                # Sync any existing return claim record if present
+                try:
+                    claims = get_return_claims()
+                    claim_changed = False
+                    for cl in claims:
+                        if str(cl.get('orderId') or '') == oid or str(cl.get('orderNumber') or '').upper() == str(onum).upper():
+                            cl['status'] = 'Refund Processed'
+                            cl['refundStatus'] = 'Processed'
+                            cl['refundAmount'] = new_total_refunded
+                            cl['refundMethod'] = 'Original Payment Source (Razorpay)'
+                            cl['refundReference'] = combined_rfnd_ids
+                            cl['refundProcessedAt'] = now_str
+                            cl['adminNotes'] = refund_reason
+                            cl['updatedAt'] = now_str
+                            claim_changed = True
+                    if claim_changed:
+                        save_return_claims(claims)
+                except Exception:
+                    pass
+
+                # Notify customer & support@soreva.in via branded refund email
+                email_claim_payload = {
+                    "claimId": rfnd_id,
+                    "orderNumber": onum,
+                    "customerName": od.get('customerName') or "Valued Patron",
+                    "customerEmail": od.get('customerEmail') or "",
+                    "reason": refund_reason,
+                    "status": new_refund_status,
+                    "refundAmount": refund_amt,
+                    "orderTotal": order_total,
+                    "refundReference": rfnd_id,
+                    "refundMethod": "Original Payment Method (via Razorpay)",
+                    "adminNotes": refund_reason
+                }
+                threading.Thread(target=send_return_claim_email, args=(email_claim_payload, "refunded"), daemon=True).start()
+
+                self._send_json({
+                    "success": True,
+                    "orderId": oid,
+                    "orderNumber": onum,
+                    "paymentId": pay_id,
+                    "refundId": rfnd_id,
+                    "allRefundIds": combined_rfnd_ids,
+                    "refundAmount": refund_amt,
+                    "totalRefunded": new_total_refunded,
+                    "remainingRefundable": round(max(0.0, order_total - new_total_refunded), 2),
+                    "refundStatus": new_refund_status,
+                    "orderStatus": new_order_status,
+                    "refundedAt": now_str,
+                    "message": f"Razorpay refund of ₹{refund_amt:,.2f} initiated ({rzp_msg} • ID: {rfnd_id}). Funds return automatically to the customer's original payment method."
+                })
+            except Exception as ex:
+                print(f"[Admin Razorpay Refund Error] {ex}")
+                self._send_json({"error": str(ex)}, 500)
+            finally:
+                conn.close()
             return
 
         # ----------------------------------------------------
