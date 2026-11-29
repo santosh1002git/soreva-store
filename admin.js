@@ -772,6 +772,7 @@ function switchTab(tabName) {
         products: "Product Catalog Management",
         'ai-studio': "AI Model & Multi-Angle Photoshoot Studio",
         categories: "Category Cards Showcase",
+        occasions: "Shop by Occasion Curator",
         announcements: "Promotional Announcement Ticker",
         coupons: "Promo Coupons & Discount Codes",
         'welcome-popup': "Festive Offer Pop-Up & Client Email",
@@ -812,6 +813,7 @@ function switchTab(tabName) {
     if (tabName === 'welcome-popup') loadPopupOfferSettings();
     if (tabName === 'newsletter') loadNewsletterSettings();
     if (tabName === 'ai-studio' && typeof initAiStudioPanel === 'function') initAiStudioPanel();
+    if (tabName === 'occasions' && typeof renderOccasionsAdmin === 'function') renderOccasionsAdmin();
     
     // Close mobile sidebar if open
     const sidebar = document.getElementById('adminSidebar');
@@ -835,6 +837,7 @@ function renderAllPanels() {
     if (typeof updateProductSubCategoryOptions === 'function') updateProductSubCategoryOptions();
     renderProductsTable();
     renderCategoriesGrid();
+    if (typeof renderOccasionsAdmin === 'function') renderOccasionsAdmin();
     renderAnnouncementsList();
     renderCouponsGrid();
     renderCurrenciesTable();
@@ -868,6 +871,8 @@ function updateBadgeCounts() {
 
     setBadge('countBadgeHero', heroCount);
     setBadge('countBadgeProducts', prodCount);
+    const occCount = (typeof getAdminOccasions === 'function') ? getAdminOccasions().length : 4;
+    setBadge('countBadgeOccasions', occCount);
     setBadge('countBadgeCategories', catCount);
     setBadge('countBadgeCoupons', couponCount);
     setBadge('countBadgeReviews', reviewCount);
@@ -1562,6 +1567,15 @@ function renderProductsTable(filterText = '', filterCat = 'all', filterBadge = '
             items = items.filter(p => (p.badge || '').trim().toLowerCase() === filterBadge.toLowerCase());
         }
     }
+    const filterOccasion = document.getElementById('productOccasionFilter') ? document.getElementById('productOccasionFilter').value : 'all';
+    if (filterOccasion && filterOccasion !== 'all') {
+        items = items.filter(p => {
+            const pOccs = (typeof getProductOccasionsList === 'function') ? getProductOccasionsList(p) : [];
+            if (filterOccasion === '__any__') return pOccs.length > 0;
+            if (filterOccasion === '__none__') return pOccs.length === 0;
+            return pOccs.includes(filterOccasion);
+        });
+    }
     if (filterImages && filterImages !== 'all') {
         items = items.filter(p => {
             const imgs = normalizeProductImages(p);
@@ -1678,6 +1692,7 @@ function renderProductsTable(filterText = '', filterCat = 'all', filterBadge = '
                     <span style="color: var(--admin-text-muted); font-size: 0.78rem;">SKU: ${p.sku || p.id} • ${(p.subCategory || '').replace(/</g, '&lt;')}</span>
                     ${p.lastRefreshed ? `<span style="font-size: 0.74rem; color: #a1a1aa; background: rgba(255,255,255,0.04); padding: 1px 6px; border-radius: 4px; border: 1px solid rgba(255,255,255,0.08);" title="Last stock refresh timestamp"><i class="fa-regular fa-clock" style="color: var(--gold); margin-right: 3px;"></i>Refreshed: ${formatRefreshDate(p.lastRefreshed)}</span>` : ''}
                 </div>
+                ${typeof formatAdminOccasionPillsHtml === 'function' ? formatAdminOccasionPillsHtml(p) : ''}
             </td>
             <td>
                 <select class="admin-table-cat-select" data-id="${p.id}" onchange="changeProductCategory('${p.id}', this.value)" title="Change category for this piece">
@@ -2913,6 +2928,9 @@ function openProductModal(id = null) {
             document.getElementById('prodDescription').value = prod.description || '';
             document.getElementById('prodRating').value = prod.rating || 5.0;
             document.getElementById('prodReviews').value = prod.reviews || 25;
+            if (typeof setModalOccasionCheckboxes === 'function') {
+                setModalOccasionCheckboxes(getProductOccasionsList(prod));
+            }
 
             // Load & render product images manager
             modalEditingProductImages = normalizeProductImages(prod);
@@ -2938,6 +2956,9 @@ function openProductModal(id = null) {
         }
         modalEditingProductImages = [];
         renderProductImagesManagerGrid('modal');
+        if (typeof setModalOccasionCheckboxes === 'function') {
+            setModalOccasionCheckboxes([]);
+        }
     }
 
     backdrop.classList.add('active');
@@ -2988,6 +3009,7 @@ function handleSaveProduct(e) {
 
     const usdWholesaleVal = document.getElementById('prodUsdWholesale') ? parseFloat(document.getElementById('prodUsdWholesale').value) : null;
     const skuVal = document.getElementById('prodSku') ? document.getElementById('prodSku').value.trim() : '';
+    const selectedOccasions = (typeof getModalSelectedOccasions === 'function') ? getModalSelectedOccasions() : [];
 
     if (editId) {
         const p = storeData.products.find(item => item.id === parseInt(editId, 10) || String(item.id) === String(editId));
@@ -2995,7 +3017,7 @@ function handleSaveProduct(e) {
             Object.assign(p, {
                 name, category, subCategory, plating, priceINR, originalPriceINR,
                 badge, availableFinishes, primaryImg, hoverImg, description,
-                rating, reviews, gallery, images
+                rating, reviews, gallery, images, occasions: selectedOccasions
             });
             if (usdWholesaleVal !== null && !isNaN(usdWholesaleVal)) p.usdWholesale = usdWholesaleVal;
             if (skuVal) p.sku = skuVal;
@@ -3007,6 +3029,12 @@ function handleSaveProduct(e) {
                     inv.subCategory = subCategory;
                 }
             }
+            // Persist occasions cleanly to SQLite + store-data.json
+            fetch('/api/db/products/occasions', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ ids: [String(p.id)], occasions: selectedOccasions, mode: 'set', employeeName: 'Admin' })
+            }).catch(() => {});
         }
         showToast("Product updated!");
     } else {
@@ -3015,7 +3043,7 @@ function handleSaveProduct(e) {
             id: newId,
             name, category, subCategory, plating, priceINR, originalPriceINR,
             badge, availableFinishes, primaryImg, hoverImg, description,
-            rating, reviews, gallery, images, launchOffer: true
+            rating, reviews, gallery, images, occasions: selectedOccasions, launchOffer: true
         });
         showToast("New jewelry piece added!");
     }
@@ -3023,6 +3051,7 @@ function handleSaveProduct(e) {
     closeProductModal();
     saveAllStoreData();
     filterAdminProducts();
+    if (typeof renderOccasionsAdmin === 'function') renderOccasionsAdmin();
     if (typeof fetchInventory === 'function') fetchInventory();
 
     // Two-way sync with SQLite database
@@ -14260,3 +14289,596 @@ async function saveImageCropStudioCroppedCopy() {
     }
 }
 window.saveImageCropStudioCroppedCopy = saveImageCropStudioCroppedCopy;
+
+
+// ==========================================================================
+// SHOP BY OCCASION — ADMIN CURATOR, PRODUCT PICKER & CARD MANAGER
+// ==========================================================================
+const DEFAULT_ADMIN_OCCASIONS = [
+    {
+        id: 1,
+        slug: 'wedding-edit',
+        name: 'The Wedding Edit',
+        kicker: 'Bridal Couture',
+        subtitle: 'Bridal jewellery, chokers & statement sets',
+        description: 'Opulent bridal jewellery, royal chokers, and heirloom statement sets crafted for weddings, sangeets, and grand receptions.',
+        image: 'assets/uploads/hero_IMG_1011_1793295629.webp',
+        fallbackImage: 'assets/categories/necklaces.webp',
+        active: true
+    },
+    {
+        id: 2,
+        slug: 'festive-edit',
+        name: 'The Festive Edit',
+        kicker: 'Celebrations',
+        subtitle: 'Jewellery for celebrations & special occasions',
+        description: 'Radiant festive silhouettes crafted for Diwali, pujas, family gatherings, and joyous celebrations.',
+        image: 'assets/uploads/hero_892EBCFB-E4CE-4CD6-BDBE-47798CFE11CF_1793289393.webp',
+        fallbackImage: 'assets/categories/earrings.webp',
+        active: true
+    },
+    {
+        id: 3,
+        slug: 'everyday-elegance',
+        name: 'Everyday Elegance',
+        kicker: 'Daily Luxury',
+        subtitle: 'Minimal, sophisticated daily wear',
+        description: 'Effortless, minimal, and sophisticated daily wear designed to bring quiet luxury to every day.',
+        image: 'assets/uploads/category_34560A54-F191-486A-8F70-F0E62330BE19_1793297326.webp',
+        fallbackImage: 'assets/categories/pendants.webp',
+        active: true
+    },
+    {
+        id: 4,
+        slug: 'evening-edit',
+        name: 'The Evening Edit',
+        kicker: 'After Hours',
+        subtitle: 'Statement pieces for parties & evenings',
+        description: 'Captivating statement pieces and luminous silhouettes designed for cocktail parties, soirées, and glamorous evenings.',
+        image: 'assets/uploads/hero_51DDE93C-C31C-4457-B2D1-964786154BD7_1793298307.webp',
+        fallbackImage: 'assets/categories/wristwear.webp',
+        active: true
+    }
+];
+
+let activeAdminOccasionSlug = 'wedding-edit';
+let occasionPickerPage = 1;
+const occasionPickerPageSize = 18;
+let occasionPickerSelectedIds = new Set();
+
+function _escOccHtml(str) {
+    return String(str == null ? '' : str)
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;')
+        .replace(/'/g, '&#39;');
+}
+
+function getAdminOccasions() {
+    if (storeData && Array.isArray(storeData.occasions) && storeData.occasions.length > 0) {
+        return storeData.occasions;
+    }
+    if (storeData) {
+        storeData.occasions = DEFAULT_ADMIN_OCCASIONS.map(o => ({ ...o }));
+        return storeData.occasions;
+    }
+    return DEFAULT_ADMIN_OCCASIONS;
+}
+window.getAdminOccasions = getAdminOccasions;
+
+function getProductOccasionsList(p) {
+    if (!p || !p.occasions) return [];
+    if (Array.isArray(p.occasions)) {
+        return [...new Set(p.occasions.map(s => String(s || '').trim().toLowerCase()).filter(Boolean))];
+    }
+    if (typeof p.occasions === 'string') {
+        const s = p.occasions.trim();
+        if (!s) return [];
+        if (s.startsWith('[')) {
+            try {
+                const parsed = JSON.parse(s);
+                if (Array.isArray(parsed)) return [...new Set(parsed.map(x => String(x || '').trim().toLowerCase()).filter(Boolean))];
+            } catch (e) {}
+        }
+        return [...new Set(s.split(',').map(x => x.trim().toLowerCase()).filter(Boolean))];
+    }
+    return [];
+}
+window.getProductOccasionsList = getProductOccasionsList;
+
+function getOccasionDisplayName(slug) {
+    const occ = getAdminOccasions().find(o => o.slug === slug);
+    return occ ? occ.name : slug;
+}
+
+function formatAdminOccasionPillsHtml(p) {
+    const occs = getProductOccasionsList(p);
+    if (!occs.length) return '';
+    return `<div class="admin-table-occasion-pills">${occs.map(slug => {
+        const label = getOccasionDisplayName(slug);
+        return `<span class="admin-occasion-chip" title="Listed in ${_escOccHtml(label)}">
+            <i class="fa-solid fa-champagne-glasses" style="font-size:0.62rem;"></i>
+            ${_escOccHtml(label)}
+            <button type="button" onclick="event.stopPropagation(); removeProductFromOccasion('${_escOccHtml(p.id)}', '${_escOccHtml(slug)}')" title="Remove from ${_escOccHtml(label)}">&times;</button>
+        </span>`;
+    }).join('')}</div>`;
+}
+window.formatAdminOccasionPillsHtml = formatAdminOccasionPillsHtml;
+
+function setModalOccasionCheckboxes(occList) {
+    const wrap = document.getElementById('prodOccasionsCheckboxes');
+    if (!wrap) return;
+    const occasions = getAdminOccasions();
+    const icons = {
+        'wedding-edit': '💍',
+        'festive-edit': '🪔',
+        'everyday-elegance': '☀️',
+        'evening-edit': '🌙'
+    };
+    const activeSet = new Set((occList || []).map(s => String(s).toLowerCase()));
+    wrap.innerHTML = occasions.map(o => `
+        <label class="occasion-modal-pill">
+            <input type="checkbox" value="${_escOccHtml(o.slug)}" ${activeSet.has(o.slug) ? 'checked' : ''}>
+            <span>${icons[o.slug] || '✨'} ${_escOccHtml(o.name)}</span>
+        </label>
+    `).join('');
+}
+window.setModalOccasionCheckboxes = setModalOccasionCheckboxes;
+
+function getModalSelectedOccasions() {
+    const wrap = document.getElementById('prodOccasionsCheckboxes');
+    if (!wrap) return [];
+    return Array.from(wrap.querySelectorAll('input[type="checkbox"]:checked'))
+        .map(cb => String(cb.value || '').trim().toLowerCase())
+        .filter(Boolean);
+}
+window.getModalSelectedOccasions = getModalSelectedOccasions;
+
+function syncAdminOccasionFilterOptions() {
+    const occasions = getAdminOccasions();
+    const icons = {
+        'wedding-edit': '💍',
+        'festive-edit': '🪔',
+        'everyday-elegance': '☀️',
+        'evening-edit': '🌙'
+    };
+    const filterSel = document.getElementById('productOccasionFilter');
+    if (filterSel) {
+        const prev = filterSel.value || 'all';
+        filterSel.innerHTML = `
+            <option value="all">✨ All Occasions</option>
+            ${occasions.map(o => `<option value="${_escOccHtml(o.slug)}">${icons[o.slug] || '✨'} ${_escOccHtml(o.name)}</option>`).join('')}
+            <option value="__any__">★ Any Occasion Assigned</option>
+            <option value="__none__">— Not Assigned to Occasion</option>
+        `;
+        filterSel.value = prev;
+    }
+    const bulkSel = document.getElementById('bulkOccasionSelect');
+    if (bulkSel) {
+        const prevB = bulkSel.value || (occasions[0]?.slug || 'wedding-edit');
+        bulkSel.innerHTML = occasions.map(o => `<option value="${_escOccHtml(o.slug)}">${icons[o.slug] || '✨'} ${_escOccHtml(o.name)}</option>`).join('');
+        bulkSel.value = prevB;
+    }
+}
+
+function getOccasionProductCountsMap() {
+    const counts = {};
+    const prods = storeData?.products || [];
+    prods.forEach(p => {
+        getProductOccasionsList(p).forEach(slug => {
+            counts[slug] = (counts[slug] || 0) + 1;
+        });
+    });
+    return counts;
+}
+
+function renderOccasionsAdmin() {
+    const grid = document.getElementById('occasionsAdminGrid');
+    const occasions = getAdminOccasions();
+    syncAdminOccasionFilterOptions();
+    if (!occasions.some(o => o.slug === activeAdminOccasionSlug) && occasions.length) {
+        activeAdminOccasionSlug = occasions[0].slug;
+    }
+    const counts = getOccasionProductCountsMap();
+
+    if (grid) {
+        grid.innerHTML = occasions.map(o => {
+            const cnt = counts[o.slug] || 0;
+            const isActive = o.slug === activeAdminOccasionSlug;
+            const imgUrl = getOptimizedImgUrl(o.image || o.fallbackImage || 'assets/categories/necklaces.webp');
+            const fbUrl = o.fallbackImage || 'assets/categories/necklaces.webp';
+            return `
+                <div class="occasion-admin-card ${isActive ? 'is-active' : ''}" onclick="selectAdminOccasionCurator('${_escOccHtml(o.slug)}')">
+                    <div class="occasion-admin-card-media">
+                        <img src="${_escOccHtml(imgUrl)}" alt="${_escOccHtml(o.name)}" onerror="this.onerror=null; this.src='${_escOccHtml(fbUrl)}';">
+                        <div class="occasion-admin-card-overlay"></div>
+                        <span class="occasion-admin-kicker">${_escOccHtml(o.kicker || 'Curated Edit')}</span>
+                        <span class="occasion-admin-count-pill ${cnt === 0 ? 'is-empty' : ''}">${cnt} ${cnt === 1 ? 'Piece' : 'Pieces'}</span>
+                    </div>
+                    <div class="occasion-admin-card-body">
+                        <h4>${_escOccHtml(o.name)}</h4>
+                        <p>${_escOccHtml(o.subtitle || o.description || '')}</p>
+                        <div class="occasion-admin-card-actions">
+                            <button type="button" class="btn-admin-primary btn-sm" onclick="event.stopPropagation(); selectAdminOccasionCurator('${_escOccHtml(o.slug)}', true)">
+                                <i class="fa-solid fa-list-check"></i> Curate
+                            </button>
+                            <button type="button" class="btn-admin-outline btn-sm" onclick="event.stopPropagation(); openOccasionEditModal('${_escOccHtml(o.slug)}')">
+                                <i class="fa-regular fa-pen-to-square"></i> Edit Card
+                            </button>
+                        </div>
+                    </div>
+                </div>
+            `;
+        }).join('');
+    }
+
+    // Render switcher pills
+    const pillsEl = document.getElementById('occasionSwitcherPills');
+    if (pillsEl) {
+        pillsEl.innerHTML = occasions.map(o => {
+            const cnt = counts[o.slug] || 0;
+            const isActive = o.slug === activeAdminOccasionSlug;
+            return `
+                <button type="button" class="occasion-switch-pill ${isActive ? 'active' : ''}" onclick="selectAdminOccasionCurator('${_escOccHtml(o.slug)}')">
+                    <span>${_escOccHtml(o.name)}</span>
+                    <span class="pill-num">${cnt}</span>
+                </button>
+            `;
+        }).join('');
+    }
+
+    // Update active workspace header
+    const activeOcc = occasions.find(o => o.slug === activeAdminOccasionSlug) || occasions[0];
+    if (activeOcc) {
+        const titleEl = document.getElementById('activeOccasionCuratorTitle');
+        const subEl = document.getElementById('activeOccasionCuratorSubtitle');
+        const linkEl = document.getElementById('activeOccasionStorefrontLink');
+        if (titleEl) titleEl.textContent = activeOcc.name;
+        if (subEl) subEl.textContent = activeOcc.subtitle || activeOcc.description || '';
+        if (linkEl) linkEl.href = `catalog.html?occasion=${encodeURIComponent(activeOcc.slug)}`;
+    }
+
+    renderOccasionAssignedList();
+    renderOccasionPickerGrid();
+}
+window.renderOccasionsAdmin = renderOccasionsAdmin;
+
+function selectAdminOccasionCurator(slug, scrollToWorkspace = false) {
+    activeAdminOccasionSlug = slug;
+    occasionPickerSelectedIds.clear();
+    occasionPickerPage = 1;
+    renderOccasionsAdmin();
+    if (scrollToWorkspace) {
+        const ws = document.getElementById('occasionCuratorWorkspace');
+        if (ws) ws.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    }
+}
+window.selectAdminOccasionCurator = selectAdminOccasionCurator;
+
+function renderOccasionAssignedList() {
+    const listEl = document.getElementById('occasionAssignedList');
+    const countEl = document.getElementById('occasionAssignedCount');
+    if (!listEl) return;
+
+    const q = (document.getElementById('occasionAssignedSearch')?.value || '').trim().toLowerCase();
+    const allAssigned = (storeData?.products || []).filter(p => getProductOccasionsList(p).includes(activeAdminOccasionSlug));
+    if (countEl) countEl.textContent = allAssigned.length;
+
+    const filtered = q ? allAssigned.filter(p =>
+        (p.name && p.name.toLowerCase().includes(q)) ||
+        (p.sku && String(p.sku).toLowerCase().includes(q)) ||
+        (p.subCategory && p.subCategory.toLowerCase().includes(q))
+    ) : allAssigned;
+
+    if (!filtered.length) {
+        listEl.innerHTML = `
+            <div style="text-align: center; padding: 38px 16px; color: var(--admin-text-muted); font-size: 0.84rem;">
+                <i class="fa-solid fa-champagne-glasses" style="font-size: 1.8rem; color: rgba(197,160,89,0.45); display: block; margin-bottom: 10px;"></i>
+                ${allAssigned.length === 0
+                    ? `No products listed under <strong>${_escOccHtml(getOccasionDisplayName(activeAdminOccasionSlug))}</strong> yet.<br>Select pieces from the catalog picker on the right to add them.`
+                    : 'No listed pieces match your filter.'}
+            </div>
+        `;
+        return;
+    }
+
+    listEl.innerHTML = filtered.map(p => {
+        const thumb = getOptimizedImgUrl(p.primaryImg || '');
+        const price = Number(p.priceINR || 0).toLocaleString('en-IN');
+        return `
+            <div class="occasion-assigned-row">
+                <img src="${_escOccHtml(thumb)}" alt="${_escOccHtml(p.name)}" onerror="this.onerror=null; this.src='assets/placeholder-jewelry.svg';">
+                <div class="occasion-assigned-info">
+                    <div class="occasion-assigned-name" title="${_escOccHtml(p.name)}">${_escOccHtml(p.name)}</div>
+                    <div class="occasion-assigned-meta">SKU: ${_escOccHtml(p.sku || p.id)} • ${_escOccHtml(p.subCategory || p.category || '')} • <strong style="color: var(--gold-light);">₹${price}</strong></div>
+                </div>
+                <button type="button" class="btn-icon btn-delete" onclick="removeProductFromOccasion('${_escOccHtml(p.id)}', '${_escOccHtml(activeAdminOccasionSlug)}')" title="Remove from this occasion">
+                    <i class="fa-solid fa-xmark"></i>
+                </button>
+            </div>
+        `;
+    }).join('');
+}
+window.renderOccasionAssignedList = renderOccasionAssignedList;
+
+function onOccasionPickerCategoryChange() {
+    const cat = document.getElementById('occasionPickerCategory')?.value || 'all';
+    const subSel = document.getElementById('occasionPickerSubCategory');
+    if (subSel) {
+        if (cat === 'all') {
+            subSel.innerHTML = '<option value="all">All Sub-Categories</option>';
+        } else {
+            const subs = (typeof getDistinctSubCategories === 'function') ? getDistinctSubCategories(cat, 'products') : [];
+            subSel.innerHTML = '<option value="all">All Sub-Categories</option>' + subs.map(s => `<option value="${_escOccHtml(s)}">${_escOccHtml(s)}</option>`).join('');
+        }
+    }
+    onOccasionPickerFilterChange();
+}
+window.onOccasionPickerCategoryChange = onOccasionPickerCategoryChange;
+
+function onOccasionPickerFilterChange() {
+    occasionPickerPage = 1;
+    renderOccasionPickerGrid();
+}
+window.onOccasionPickerFilterChange = onOccasionPickerFilterChange;
+
+function updateOccasionPickerSelectedBtn() {
+    const btn = document.getElementById('btnAddSelectedToOccasion');
+    const span = document.getElementById('occasionPickerSelectedCount');
+    if (span) span.textContent = occasionPickerSelectedIds.size;
+    if (btn) btn.style.display = occasionPickerSelectedIds.size > 0 ? 'inline-flex' : 'none';
+}
+
+function toggleOccasionPickerSelect(prodId, checked) {
+    const idStr = String(prodId);
+    if (checked) occasionPickerSelectedIds.add(idStr);
+    else occasionPickerSelectedIds.delete(idStr);
+    updateOccasionPickerSelectedBtn();
+    const card = document.querySelector(`.occasion-picker-card[data-picker-id="${CSS.escape(idStr)}"]`);
+    if (card) card.classList.toggle('is-selected', checked);
+}
+window.toggleOccasionPickerSelect = toggleOccasionPickerSelect;
+
+function renderOccasionPickerGrid() {
+    const grid = document.getElementById('occasionPickerGrid');
+    const pagEl = document.getElementById('occasionPickerPagination');
+    if (!grid) return;
+
+    const q = (document.getElementById('occasionPickerSearch')?.value || '').trim().toLowerCase();
+    const cat = document.getElementById('occasionPickerCategory')?.value || 'all';
+    const sub = document.getElementById('occasionPickerSubCategory')?.value || 'all';
+    const stock = document.getElementById('occasionPickerStock')?.value || 'in_stock';
+
+    let items = [...(storeData?.products || [])];
+    if (stock === 'in_stock') {
+        items = items.filter(p => !(p.disabled == 1 || p.active === false || p.active === 0 || p.stockStatus === 'Out of Stock' || (p.stockQty !== undefined && p.stockQty <= 0)));
+    }
+    if (cat !== 'all') {
+        items = items.filter(p => (cat === 'wristwear' ? (p.category === 'wristwear' || p.category === 'bracelets') : p.category === cat));
+    }
+    if (sub !== 'all') {
+        items = items.filter(p => String(p.subCategory || p.sub_category || '').toLowerCase() === sub.toLowerCase());
+    }
+    if (q) {
+        const words = q.split(/\s+/).filter(Boolean);
+        items = items.filter(p => {
+            const hay = `${p.name || ''} ${p.sku || ''} ${p.id || ''} ${p.subCategory || ''} ${p.category || ''} ${p.stoneColor || ''}`.toLowerCase();
+            return words.every(w => hay.includes(w));
+        });
+    }
+
+    const total = items.length;
+    const totalPages = Math.max(1, Math.ceil(total / occasionPickerPageSize));
+    if (occasionPickerPage > totalPages) occasionPickerPage = totalPages;
+    const startIdx = (occasionPickerPage - 1) * occasionPickerPageSize;
+    const pageItems = items.slice(startIdx, startIdx + occasionPickerPageSize);
+
+    if (!pageItems.length) {
+        grid.innerHTML = `<div style="grid-column: 1 / -1; text-align: center; padding: 36px 12px; color: var(--admin-text-muted); font-size: 0.84rem;">No matching products found.</div>`;
+        if (pagEl) pagEl.innerHTML = '';
+        updateOccasionPickerSelectedBtn();
+        return;
+    }
+
+    grid.innerHTML = pageItems.map(p => {
+        const idStr = String(p.id);
+        const isAssigned = getProductOccasionsList(p).includes(activeAdminOccasionSlug);
+        const isSel = occasionPickerSelectedIds.has(idStr);
+        const thumb = getOptimizedImgUrl(p.primaryImg || '');
+        const price = Number(p.priceINR || 0).toLocaleString('en-IN');
+        return `
+            <div class="occasion-picker-card ${isAssigned ? 'is-assigned' : ''} ${isSel ? 'is-selected' : ''}" data-picker-id="${_escOccHtml(idStr)}">
+                <div class="occasion-picker-card-top">
+                    <input type="checkbox" ${isSel ? 'checked' : ''} ${isAssigned ? 'disabled' : ''} onchange="toggleOccasionPickerSelect('${_escOccHtml(idStr)}', this.checked)" style="margin-top: 3px; cursor: pointer;">
+                    <img src="${_escOccHtml(thumb)}" alt="${_escOccHtml(p.name)}" onerror="this.onerror=null; this.src='assets/placeholder-jewelry.svg';">
+                    <div style="min-width: 0; flex: 1;">
+                        <div class="occasion-picker-card-title" title="${_escOccHtml(p.name)}">${_escOccHtml(p.name)}</div>
+                        <div class="occasion-picker-card-sub">${_escOccHtml(p.subCategory || p.category || '')} • SKU ${_escOccHtml(p.sku || p.id)}</div>
+                    </div>
+                </div>
+                <div class="occasion-picker-card-foot">
+                    <strong style="color: var(--gold-light); font-size: 0.8rem;">₹${price}</strong>
+                    ${isAssigned
+                        ? `<button type="button" class="btn-admin-outline btn-sm" style="padding: 3px 9px; font-size: 0.72rem; border-color: rgba(74,222,128,0.45); color: #86efac;" onclick="removeProductFromOccasion('${_escOccHtml(idStr)}', '${_escOccHtml(activeAdminOccasionSlug)}')" title="Click to remove from this edit"><i class="fa-solid fa-check"></i> Added</button>`
+                        : `<button type="button" class="btn-admin-primary btn-sm" style="padding: 3px 9px; font-size: 0.72rem;" onclick="addProductToOccasion('${_escOccHtml(idStr)}', '${_escOccHtml(activeAdminOccasionSlug)}')"><i class="fa-solid fa-plus"></i> Add</button>`
+                    }
+                </div>
+            </div>
+        `;
+    }).join('');
+
+    if (pagEl) {
+        pagEl.innerHTML = `
+            <span>Showing ${startIdx + 1}–${Math.min(startIdx + pageItems.length, total)} of ${total.toLocaleString('en-IN')} pieces</span>
+            <div style="display: flex; gap: 6px; align-items: center;">
+                <button type="button" class="btn-admin-outline btn-sm" ${occasionPickerPage <= 1 ? 'disabled' : ''} onclick="occasionPickerPage = Math.max(1, occasionPickerPage - 1); renderOccasionPickerGrid();">Prev</button>
+                <span>Page ${occasionPickerPage} / ${totalPages}</span>
+                <button type="button" class="btn-admin-outline btn-sm" ${occasionPickerPage >= totalPages ? 'disabled' : ''} onclick="occasionPickerPage = Math.min(${totalPages}, occasionPickerPage + 1); renderOccasionPickerGrid();">Next</button>
+            </div>
+        `;
+    }
+    updateOccasionPickerSelectedBtn();
+}
+window.renderOccasionPickerGrid = renderOccasionPickerGrid;
+
+async function persistProductOccasionUpdate(ids, occasions, mode = 'add') {
+    const cleanIds = (ids || []).map(String).filter(Boolean);
+    if (!cleanIds.length) return false;
+    try {
+        const res = await fetch('/api/db/products/occasions', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ ids: cleanIds, occasions, mode, employeeName: 'Admin' })
+        });
+        const data = await res.json();
+        if (!data.success) {
+            showToast(data.error || 'Failed to update Shop by Occasion');
+            return false;
+        }
+        const updatedMap = data.updatedMap || {};
+        (storeData?.products || []).forEach(p => {
+            const k1 = String(p.id);
+            const k2 = p.dbId ? String(p.dbId) : '';
+            if (updatedMap[k1] !== undefined) p.occasions = updatedMap[k1];
+            else if (k2 && updatedMap[k2] !== undefined) p.occasions = updatedMap[k2];
+        });
+        renderOccasionsAdmin();
+        filterAdminProducts();
+        updateBadgeCounts();
+        showToast(data.message || 'Shop by Occasion updated!');
+        return true;
+    } catch (err) {
+        showToast('Error updating occasions: ' + (err.message || err));
+        return false;
+    }
+}
+
+async function addProductToOccasion(prodId, occSlug) {
+    occasionPickerSelectedIds.delete(String(prodId));
+    await persistProductOccasionUpdate([prodId], [occSlug], 'add');
+}
+window.addProductToOccasion = addProductToOccasion;
+
+async function removeProductFromOccasion(prodId, occSlug) {
+    await persistProductOccasionUpdate([prodId], [occSlug], 'remove');
+}
+window.removeProductFromOccasion = removeProductFromOccasion;
+
+async function addSelectedPickerProductsToOccasion() {
+    const ids = Array.from(occasionPickerSelectedIds);
+    if (!ids.length) return;
+    const ok = await persistProductOccasionUpdate(ids, [activeAdminOccasionSlug], 'add');
+    if (ok) {
+        occasionPickerSelectedIds.clear();
+        updateOccasionPickerSelectedBtn();
+    }
+}
+window.addSelectedPickerProductsToOccasion = addSelectedPickerProductsToOccasion;
+
+async function applyBulkOccasionChange(mode = 'add') {
+    const ids = Array.from(adminSelectedProductIds);
+    if (!ids.length) {
+        showToast('Please select at least one product first');
+        return;
+    }
+    const sel = document.getElementById('bulkOccasionSelect');
+    const occSlug = sel ? sel.value.trim() : '';
+    if (!occSlug) {
+        showToast('Please choose an occasion edit');
+        return;
+    }
+    const ok = await persistProductOccasionUpdate(ids, [occSlug], mode);
+    if (ok) {
+        deselectAllProducts();
+    }
+}
+window.applyBulkOccasionChange = applyBulkOccasionChange;
+
+function openOccasionEditModal(slug) {
+    const occ = getAdminOccasions().find(o => o.slug === slug);
+    if (!occ) return;
+    document.getElementById('editOccasionId').value = occ.id || '';
+    document.getElementById('editOccasionSlug').value = occ.slug || '';
+    document.getElementById('occEditName').value = occ.name || '';
+    document.getElementById('occEditKicker').value = occ.kicker || '';
+    document.getElementById('occEditSubtitle').value = occ.subtitle || '';
+    document.getElementById('occEditDescription').value = occ.description || '';
+    document.getElementById('occEditImage').value = occ.image || '';
+    const prev = document.getElementById('occEditImgPreview');
+    if (prev) prev.src = getOptimizedImgUrl(occ.image || occ.fallbackImage || 'assets/categories/necklaces.webp');
+    document.getElementById('occasionModalTitle').textContent = `Edit "${occ.name}" Card`;
+    document.getElementById('occasionModalBackdrop').classList.add('active');
+}
+window.openOccasionEditModal = openOccasionEditModal;
+
+function closeOccasionEditModal() {
+    const el = document.getElementById('occasionModalBackdrop');
+    if (el) el.classList.remove('active');
+}
+window.closeOccasionEditModal = closeOccasionEditModal;
+
+async function uploadOccasionCoverImage(input) {
+    const file = input?.files?.[0];
+    if (!file) return;
+    const reader = new FileReader();
+    reader.onload = async (ev) => {
+        try {
+            const resp = await fetch('/api/admin/upload-image', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({
+                    filename: file.name,
+                    data: ev.target.result,
+                    section: 'occasion'
+                })
+            });
+            const data = await resp.json();
+            if (data.url) {
+                document.getElementById('occEditImage').value = data.url;
+                const prev = document.getElementById('occEditImgPreview');
+                if (prev) prev.src = data.url;
+                showToast('Occasion cover photo uploaded!');
+            } else {
+                showToast(data.error || 'Upload failed');
+            }
+        } catch (err) {
+            showToast('Upload error: ' + err.message);
+        }
+    };
+    reader.readAsDataURL(file);
+}
+window.uploadOccasionCoverImage = uploadOccasionCoverImage;
+
+async function handleSaveOccasionCard(e) {
+    e.preventDefault();
+    const payload = {
+        id: document.getElementById('editOccasionId').value || undefined,
+        slug: document.getElementById('editOccasionSlug').value.trim(),
+        name: document.getElementById('occEditName').value.trim(),
+        kicker: document.getElementById('occEditKicker').value.trim(),
+        subtitle: document.getElementById('occEditSubtitle').value.trim(),
+        description: document.getElementById('occEditDescription').value.trim(),
+        image: document.getElementById('occEditImage').value.trim(),
+        active: true
+    };
+    try {
+        const resp = await fetch('/api/admin/occasions/save', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify(payload)
+        });
+        const data = await resp.json();
+        if (data.success && Array.isArray(data.occasions)) {
+            if (storeData) storeData.occasions = data.occasions;
+            closeOccasionEditModal();
+            renderOccasionsAdmin();
+            showToast(data.message || 'Occasion card saved!');
+        } else {
+            showToast(data.error || 'Failed to save occasion card');
+        }
+    } catch (err) {
+        showToast('Error saving occasion card: ' + err.message);
+    }
+}
+window.handleSaveOccasionCard = handleSaveOccasionCard;

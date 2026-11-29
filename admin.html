@@ -20,7 +20,7 @@
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css">
     
     <!-- Admin Stylesheet -->
-    <link rel="stylesheet" href="admin.css?v=v106_crop_studio">
+    <link rel="stylesheet" href="admin.css?v=v107_occasions">
 
     <!-- Polyfill window.crypto.subtle and pure JS SHA-256 for non-secure HTTP / raw IP access -->
     <script>
@@ -251,6 +251,11 @@
                     <i class="fa-solid fa-tags"></i>
                     <span>Categories</span>
                     <span class="badge-count" id="countBadgeCategories">5</span>
+                </button>
+                <button class="nav-item" data-tab="occasions" id="navItemOccasions">
+                    <i class="fa-solid fa-champagne-glasses"></i>
+                    <span>Shop by Occasion</span>
+                    <span class="badge-count" id="countBadgeOccasions" style="background: rgba(197,160,89,0.22); color: var(--gold-light); font-weight: 700;">4</span>
                 </button>
                 <button class="nav-item" data-tab="announcements">
                     <i class="fa-solid fa-bullhorn"></i>
@@ -1535,6 +1540,15 @@
                                 <option value="Bestseller">👑 Bestseller</option>
                                 <option value="none">No Badge (Unmarked)</option>
                             </select>
+                            <select id="productOccasionFilter" onchange="filterAdminProducts()" class="admin-select" style="min-width: 185px;">
+                                <option value="all">✨ All Occasions</option>
+                                <option value="wedding-edit">💍 The Wedding Edit</option>
+                                <option value="festive-edit">🪔 The Festive Edit</option>
+                                <option value="everyday-elegance">☀️ Everyday Elegance</option>
+                                <option value="evening-edit">🌙 The Evening Edit</option>
+                                <option value="__any__">★ Any Occasion Assigned</option>
+                                <option value="__none__">— Not Assigned to Occasion</option>
+                            </select>
                             <select id="productStockFilter" onchange="filterAdminProducts()" class="admin-select" style="min-width: 175px;">
                                 <option value="all">All Products</option>
                                 <option value="in_stock">🟢 In Stock (Available)</option>
@@ -1638,6 +1652,25 @@
                                 </select>
                                 <button type="button" class="btn-admin-primary" onclick="applyBulkBadgeChange()" style="padding: 5px 14px; font-size: 0.82rem; height: 32px; border-radius: 6px;">
                                     Apply Badge
+                                </button>
+                            </div>
+
+                            <span style="height: 20px; width: 1px; background: rgba(255,255,255,0.15); margin: 0 4px;"></span>
+
+                            <!-- Bulk Shop by Occasion Assignment -->
+                            <div style="display: flex; align-items: center; gap: 6px;">
+                                <span style="font-size: 0.82rem; color: var(--gold-light);"><i class="fa-solid fa-champagne-glasses" style="margin-right: 4px;"></i>Occasion:</span>
+                                <select id="bulkOccasionSelect" class="admin-select" style="width: auto; padding: 5px 10px; font-size: 0.82rem; height: 32px; border-radius: 6px;">
+                                    <option value="wedding-edit">💍 The Wedding Edit</option>
+                                    <option value="festive-edit">🪔 The Festive Edit</option>
+                                    <option value="everyday-elegance">☀️ Everyday Elegance</option>
+                                    <option value="evening-edit">🌙 The Evening Edit</option>
+                                </select>
+                                <button type="button" class="btn-admin-primary" onclick="applyBulkOccasionChange('add')" style="padding: 5px 12px; font-size: 0.82rem; height: 32px; border-radius: 6px;" title="Add selected products to this occasion edit">
+                                    + Add
+                                </button>
+                                <button type="button" class="btn-admin-outline" onclick="applyBulkOccasionChange('remove')" style="padding: 5px 10px; font-size: 0.82rem; height: 32px; border-radius: 6px;" title="Remove selected products from this occasion edit">
+                                    Remove
                                 </button>
                             </div>
 
@@ -1941,6 +1974,112 @@
                         </div>
                         <div id="subCategoriesVisibilityGrid" style="display: grid; grid-template-columns: repeat(auto-fill, minmax(290px, 1fr)); gap: 12px;">
                             <!-- Rendered by renderSubCategoriesVisibilityPanel() -->
+                        </div>
+                    </div>
+                </section>
+
+                <!-- TAB 4B: SHOP BY OCCASION CURATOR -->
+                <section class="tab-panel" id="panel-occasions">
+                    <div class="panel-header-row" style="align-items: flex-start; gap: 14px; flex-wrap: wrap;">
+                        <div>
+                            <h3>Shop by Occasion</h3>
+                            <p>Curate which pieces appear under <strong>The Wedding Edit</strong>, <strong>The Festive Edit</strong>, <strong>Everyday Elegance</strong>, and <strong>The Evening Edit</strong> — and customize each card's cover photography &amp; copy.</p>
+                        </div>
+                        <div style="display: flex; gap: 10px; align-items: center; flex-wrap: wrap;">
+                            <a href="/#shopByOccasionSection" target="_blank" class="btn-admin-outline" style="text-decoration: none; display: inline-flex; align-items: center; gap: 6px;">
+                                <i class="fa-solid fa-arrow-up-right-from-square"></i> Preview on Website
+                            </a>
+                            <button type="button" class="btn-admin-primary" onclick="switchTab('products')" title="You can also bulk-assign occasions directly from the full Product Catalog">
+                                <i class="fa-solid fa-gem"></i> Open Full Catalog
+                            </button>
+                        </div>
+                    </div>
+
+                    <!-- 4 OCCASION EDITORIAL CARDS -->
+                    <div class="occasions-admin-grid" id="occasionsAdminGrid">
+                        <!-- Rendered by renderOccasionsAdmin() -->
+                    </div>
+
+                    <!-- INTERACTIVE OCCASION PRODUCT CURATOR WORKSPACE -->
+                    <div class="admin-card occasion-curator-card" id="occasionCuratorWorkspace" style="margin-top: 26px; padding: 22px;">
+                        <div class="occasion-curator-header">
+                            <div>
+                                <h4 style="margin: 0 0 4px; font-size: 1.08rem; color: #fff; display: flex; align-items: center; gap: 8px;">
+                                    <i class="fa-solid fa-wand-sparkles" style="color: var(--gold);"></i>
+                                    <span>Curate Products for <strong id="activeOccasionCuratorTitle" style="color: var(--gold-light);">The Wedding Edit</strong></span>
+                                </h4>
+                                <p id="activeOccasionCuratorSubtitle" style="margin: 0; font-size: 0.82rem; color: var(--admin-text-muted);">
+                                    Bridal jewellery, chokers &amp; statement sets
+                                </p>
+                            </div>
+                            <a id="activeOccasionStorefrontLink" href="catalog.html?occasion=wedding-edit" target="_blank" class="btn-admin-outline btn-sm" style="text-decoration: none; display: inline-flex; align-items: center; gap: 6px;">
+                                <i class="fa-solid fa-eye"></i> View Live Edit Page
+                            </a>
+                        </div>
+
+                        <!-- Occasion Switcher Pills -->
+                        <div class="occasion-switcher-pills" id="occasionSwitcherPills">
+                            <!-- Rendered by JS -->
+                        </div>
+
+                        <div class="occasion-curator-split">
+                            <!-- LEFT: CURRENTLY LISTED PRODUCTS IN THIS OCCASION -->
+                            <div class="occasion-assigned-pane">
+                                <div class="occasion-pane-top">
+                                    <h5>
+                                        <i class="fa-solid fa-circle-check" style="color: #4ade80;"></i>
+                                        Listed in This Edit (<span id="occasionAssignedCount">0</span>)
+                                    </h5>
+                                    <div style="display: flex; align-items: center; gap: 8px;">
+                                        <input type="text" id="occasionAssignedSearch" class="admin-input" placeholder="Filter listed pieces..." oninput="renderOccasionAssignedList()" style="width: 175px; padding: 6px 10px; font-size: 0.8rem;">
+                                    </div>
+                                </div>
+                                <div class="occasion-assigned-list" id="occasionAssignedList">
+                                    <!-- Rendered by renderOccasionAssignedList() -->
+                                </div>
+                            </div>
+
+                            <!-- RIGHT: CATALOG PICKER TO ADD PRODUCTS -->
+                            <div class="occasion-picker-pane">
+                                <div class="occasion-pane-top" style="flex-wrap: wrap; gap: 10px;">
+                                    <h5>
+                                        <i class="fa-solid fa-plus-circle" style="color: var(--gold-light);"></i>
+                                        Select Products to Add
+                                    </h5>
+                                    <div style="display: flex; align-items: center; gap: 8px; flex-wrap: wrap;">
+                                        <button type="button" class="btn-admin-primary btn-sm" id="btnAddSelectedToOccasion" onclick="addSelectedPickerProductsToOccasion()" style="display: none;">
+                                            <i class="fa-solid fa-check-double"></i> Add Selected (<span id="occasionPickerSelectedCount">0</span>)
+                                        </button>
+                                    </div>
+                                </div>
+
+                                <div class="occasion-picker-filters">
+                                    <div class="search-input-box" style="flex: 1; min-width: 180px;">
+                                        <i class="fa-solid fa-magnifying-glass"></i>
+                                        <input type="text" id="occasionPickerSearch" placeholder="Search by name, SKU, subcategory..." oninput="onOccasionPickerFilterChange()">
+                                    </div>
+                                    <select id="occasionPickerCategory" class="admin-select" onchange="onOccasionPickerCategoryChange()" style="min-width: 135px;">
+                                        <option value="all">All Categories</option>
+                                        <option value="necklace">Necklaces</option>
+                                        <option value="earrings">Earrings</option>
+                                        <option value="wristwear">Wristwear</option>
+                                        <option value="rings">Finger Rings</option>
+                                        <option value="pendants">Pendants</option>
+                                    </select>
+                                    <select id="occasionPickerSubCategory" class="admin-select" onchange="onOccasionPickerFilterChange()" style="min-width: 150px;">
+                                        <option value="all">All Sub-Categories</option>
+                                    </select>
+                                    <select id="occasionPickerStock" class="admin-select" onchange="onOccasionPickerFilterChange()" style="min-width: 120px;">
+                                        <option value="in_stock" selected>🟢 In Stock</option>
+                                        <option value="all">All Pieces</option>
+                                    </select>
+                                </div>
+
+                                <div class="occasion-picker-grid" id="occasionPickerGrid">
+                                    <!-- Rendered by renderOccasionPickerGrid() -->
+                                </div>
+                                <div class="occasion-picker-pagination" id="occasionPickerPagination"></div>
+                            </div>
                         </div>
                     </div>
                 </section>
@@ -5114,6 +5253,20 @@
                     </div>
                 </div>
 
+                <!-- SHOP BY OCCASION ASSIGNMENT -->
+                <div class="form-group" style="background: rgba(197,160,89,0.06); border: 1px solid rgba(197,160,89,0.22); border-radius: 10px; padding: 12px 14px; margin-bottom: 14px;">
+                    <label style="color: var(--gold-light); margin-bottom: 8px; display: flex; align-items: center; gap: 7px;">
+                        <i class="fa-solid fa-champagne-glasses"></i> Shop by Occasion Edits
+                        <span style="font-weight: 400; font-size: 0.74rem; color: var(--admin-text-muted);">(Select one or more edits for this piece)</span>
+                    </label>
+                    <div id="prodOccasionsCheckboxes" class="prod-occasions-checkbox-grid">
+                        <label class="occasion-modal-pill"><input type="checkbox" value="wedding-edit"> <span>💍 The Wedding Edit</span></label>
+                        <label class="occasion-modal-pill"><input type="checkbox" value="festive-edit"> <span>🪔 The Festive Edit</span></label>
+                        <label class="occasion-modal-pill"><input type="checkbox" value="everyday-elegance"> <span>☀️ Everyday Elegance</span></label>
+                        <label class="occasion-modal-pill"><input type="checkbox" value="evening-edit"> <span>🌙 The Evening Edit</span></label>
+                    </div>
+                </div>
+
                 <!-- PRODUCT MEDIA & IMAGE GALLERY MANAGER -->
                 <div class="form-group product-media-manager-section">
                     <div style="display: flex; align-items: center; justify-content: space-between; margin-bottom: 8px; flex-wrap: wrap; gap: 8px;">
@@ -5409,6 +5562,55 @@
                 <div class="modal-footer">
                     <button type="button" class="btn-admin-outline" onclick="closeCouponModal()">Cancel</button>
                     <button type="submit" class="btn-admin-primary">Save Coupon</button>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <!-- OCCASION CARD EDIT MODAL -->
+    <div class="admin-modal-backdrop" id="occasionModalBackdrop">
+        <div class="admin-modal" style="max-width: 560px;">
+            <div class="modal-top">
+                <h3 id="occasionModalTitle">Edit Shop by Occasion Card</h3>
+                <button type="button" class="btn-icon" onclick="closeOccasionEditModal()"><i class="fa-solid fa-xmark"></i></button>
+            </div>
+            <form id="occasionEditForm" onsubmit="handleSaveOccasionCard(event)">
+                <input type="hidden" id="editOccasionId">
+                <input type="hidden" id="editOccasionSlug">
+                <div class="form-row-2">
+                    <div class="form-group">
+                        <label>Occasion Title *</label>
+                        <input type="text" id="occEditName" required class="admin-input" placeholder="e.g. The Wedding Edit">
+                    </div>
+                    <div class="form-group">
+                        <label>Editorial Kicker / Tag</label>
+                        <input type="text" id="occEditKicker" class="admin-input" placeholder="e.g. Bridal Couture">
+                    </div>
+                </div>
+                <div class="form-group">
+                    <label>Card Short Subtitle *</label>
+                    <input type="text" id="occEditSubtitle" required class="admin-input" placeholder="e.g. Bridal jewellery, chokers & statement sets">
+                </div>
+                <div class="form-group">
+                    <label>Catalog Page Description</label>
+                    <textarea id="occEditDescription" rows="2" class="admin-input" placeholder="Longer editorial description shown on the filtered catalog page..."></textarea>
+                </div>
+                <div class="form-group">
+                    <label>Cover Photography (Portrait / 4:5 recommended)</label>
+                    <div style="display: flex; gap: 12px; align-items: center;">
+                        <img id="occEditImgPreview" src="assets/categories/necklaces.webp" alt="Preview" style="width: 72px; height: 90px; object-fit: cover; border-radius: 8px; border: 1px solid rgba(197,160,89,0.35);">
+                        <div style="flex: 1; display: flex; flex-direction: column; gap: 8px;">
+                            <input type="text" id="occEditImage" class="admin-input" placeholder="assets/uploads/..." oninput="document.getElementById('occEditImgPreview').src = this.value || 'assets/categories/necklaces.webp'">
+                            <label class="btn-admin-outline btn-sm" style="cursor: pointer; width: fit-content; display: inline-flex; align-items: center; gap: 6px;">
+                                <i class="fa-solid fa-cloud-arrow-up"></i> Upload Custom Photo
+                                <input type="file" accept="image/*" style="display: none;" onchange="uploadOccasionCoverImage(this)">
+                            </label>
+                        </div>
+                    </div>
+                </div>
+                <div class="modal-footer">
+                    <button type="button" class="btn-admin-outline" onclick="closeOccasionEditModal()">Cancel</button>
+                    <button type="submit" class="btn-admin-primary">Save Occasion Card</button>
                 </div>
             </form>
         </div>
@@ -6608,7 +6810,7 @@
     <div class="toast-container" id="adminToastContainer"></div>
 
     <!-- Scripts -->
-    <script src="admin.js?v=audit_sec_v106"></script>
+    <script src="admin.js?v=v107_occasions"></script>
 
     </body>
 </html>

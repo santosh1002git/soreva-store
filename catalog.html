@@ -53,7 +53,7 @@
     <link rel="icon" href="data:image/svg+xml,<svg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 100 100%22><text y=%22.9em%22 font-size=%2290%22>💎</text></svg>">
 
     <!-- Custom Stylesheet with Cache-Buster -->
-    <link rel="stylesheet" href="styles.css?v=luxury_v109">
+    <link rel="stylesheet" href="styles.css?v=luxury_v110">
 
     <!-- Meta Pixel Code -->
     <script>
@@ -276,6 +276,17 @@
                             <a href="catalog.html?cat=wristwear&sub=Bracelets%20%26%20Rings%20Combo">Hathphool &amp; Ring Combos</a>
                         </div>
                     </li>
+
+                    <!-- 6. Shop by Occasion -->
+                    <li class="nav-dropdown-item">
+                        <a href="index.html#shopByOccasionSection" class="cat-nav-link" style="color: var(--gold-accent); font-weight: 600;">Shop by Occasion <i class="fa-solid fa-chevron-down" style="font-size: 0.6rem; margin-left: 4px;"></i></a>
+                        <div class="nav-dropdown-menu">
+                            <a href="catalog.html?occasion=wedding-edit">The Wedding Edit</a>
+                            <a href="catalog.html?occasion=festive-edit">The Festive Edit</a>
+                            <a href="catalog.html?occasion=everyday-elegance">Everyday Elegance</a>
+                            <a href="catalog.html?occasion=evening-edit">The Evening Edit</a>
+                        </div>
+                    </li>
                 </ul>
             </div>
         </nav>
@@ -363,6 +374,19 @@
                                 <div class="accordion-body">
                                     <div class="filter-options-list" id="categoryFilterList">
                                         <!-- Dynamic options with counts injected via JS -->
+                                    </div>
+                                </div>
+                            </div>
+
+                            <!-- 1.5 BY OCCASION -->
+                            <div class="filter-group-accordion open" data-filter-group="occasion">
+                                <button type="button" class="accordion-header" onclick="toggleFilterAccordion(this)">
+                                    <span class="group-title">Shop by Occasion</span>
+                                    <i class="fa-solid fa-chevron-down accordion-icon"></i>
+                                </button>
+                                <div class="accordion-body">
+                                    <div class="filter-options-list" id="occasionFilterList">
+                                        <!-- Dynamic occasion edit checkboxes with counts injected via JS -->
                                     </div>
                                 </div>
                             </div>
@@ -1194,7 +1218,7 @@
         </div>
     </div>
 
-    <script src="app.js?v=luxury_v109"></script>
+    <script src="app.js?v=luxury_v110"></script>
 
     </body>
 </html>

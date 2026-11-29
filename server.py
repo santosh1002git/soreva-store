@@ -460,6 +460,117 @@ def _rewrite_czm_img_url(u):
     return u
 
 
+DEFAULT_OCCASIONS = [
+    {
+        "id": 1,
+        "slug": "wedding-edit",
+        "name": "The Wedding Edit",
+        "kicker": "Bridal Couture",
+        "subtitle": "Bridal jewellery, chokers & statement sets",
+        "description": "Opulent bridal jewellery, royal chokers, and heirloom statement sets crafted for weddings, sangeets, and grand receptions.",
+        "image": "assets/uploads/hero_IMG_1011_1793295629.webp",
+        "fallbackImage": "assets/categories/necklaces.webp",
+        "active": True
+    },
+    {
+        "id": 2,
+        "slug": "festive-edit",
+        "name": "The Festive Edit",
+        "kicker": "Celebrations",
+        "subtitle": "Jewellery for celebrations & special occasions",
+        "description": "Radiant festive silhouettes crafted for Diwali, pujas, family gatherings, and joyous celebrations.",
+        "image": "assets/uploads/hero_892EBCFB-E4CE-4CD6-BDBE-47798CFE11CF_1793289393.webp",
+        "fallbackImage": "assets/categories/earrings.webp",
+        "active": True
+    },
+    {
+        "id": 3,
+        "slug": "everyday-elegance",
+        "name": "Everyday Elegance",
+        "kicker": "Daily Luxury",
+        "subtitle": "Minimal, sophisticated daily wear",
+        "description": "Effortless, minimal, and sophisticated daily wear designed to bring quiet luxury to every day.",
+        "image": "assets/uploads/category_34560A54-F191-486A-8F70-F0E62330BE19_1793297326.webp",
+        "fallbackImage": "assets/categories/pendants.webp",
+        "active": True
+    },
+    {
+        "id": 4,
+        "slug": "evening-edit",
+        "name": "The Evening Edit",
+        "kicker": "After Hours",
+        "subtitle": "Statement pieces for parties & evenings",
+        "description": "Captivating statement pieces and luminous silhouettes designed for cocktail parties, soirées, and glamorous evenings.",
+        "image": "assets/uploads/hero_51DDE93C-C31C-4457-B2D1-964786154BD7_1793298307.webp",
+        "fallbackImage": "assets/categories/wristwear.webp",
+        "active": True
+    }
+]
+
+
+def normalize_product_occasions(raw_val):
+    """Normalizes product occasions field (list, JSON string, or comma-separated) into unique lowercase slugs."""
+    if not raw_val:
+        return []
+    items = []
+    if isinstance(raw_val, list):
+        items = raw_val
+    elif isinstance(raw_val, str):
+        s = raw_val.strip()
+        if not s:
+            return []
+        if s.startswith('['):
+            try:
+                parsed = json.loads(s)
+                if isinstance(parsed, list):
+                    items = parsed
+            except Exception:
+                items = [x.strip() for x in s.split(',') if x.strip()]
+        else:
+            items = [x.strip() for x in s.split(',') if x.strip()]
+    out = []
+    seen = set()
+    for it in items:
+        slug = re.sub(r'[^a-z0-9\-]+', '-', str(it or '').strip().lower()).strip('-')
+        if slug and slug not in seen:
+            seen.add(slug)
+            out.append(slug)
+    return out
+
+
+def get_occasions_config(sd=None, products_for_counts=None):
+    """Returns canonical Shop by Occasion definitions with optional live product counts."""
+    raw = sd.get("occasions") if isinstance(sd, dict) else None
+    source = raw if (isinstance(raw, list) and len(raw) > 0) else DEFAULT_OCCASIONS
+    occasions = []
+    for idx, item in enumerate(source):
+        if not isinstance(item, dict):
+            continue
+        slug = re.sub(r'[^a-z0-9\-]+', '-', str(item.get("slug") or item.get("name") or f"occasion-{idx+1}").strip().lower()).strip('-')
+        occ = {
+            "id": item.get("id", idx + 1),
+            "slug": slug,
+            "name": str(item.get("name") or slug.replace('-', ' ').title()).strip(),
+            "kicker": str(item.get("kicker") or "Curated Edit").strip(),
+            "subtitle": str(item.get("subtitle") or "").strip(),
+            "description": str(item.get("description") or item.get("subtitle") or "").strip(),
+            "image": str(item.get("image") or "assets/categories/necklaces.webp").strip(),
+            "fallbackImage": str(item.get("fallbackImage") or "assets/categories/necklaces.webp").strip(),
+            "active": item.get("active", True) is not False,
+        }
+        occasions.append(occ)
+    if products_for_counts is not None:
+        counts = {}
+        for p in products_for_counts:
+            if not isinstance(p, dict):
+                continue
+            for oslug in normalize_product_occasions(p.get("occasions")):
+                counts[oslug] = counts.get(oslug, 0) + 1
+        for occ in occasions:
+            occ["productCount"] = counts.get(occ["slug"], 0)
+    return occasions
+
+
 def _build_slim_storefront_product(p):
     """Builds a compact storefront product dict (~75% smaller JSON) while preserving all UI, filter, swatch & sort fields."""
     p_img = _rewrite_czm_img_url(p.get('primaryImg'))
@@ -510,6 +621,9 @@ def _build_slim_storefront_product(p):
         slim["dateAdded"] = p["dateAdded"]
     if p.get("imageFrame") and isinstance(p.get("imageFrame"), dict):
         slim["imageFrame"] = p["imageFrame"]
+    occ_list = normalize_product_occasions(p.get("occasions"))
+    if occ_list:
+        slim["occasions"] = occ_list
     return slim
 
 
@@ -575,6 +689,7 @@ def get_slim_store_data_cached():
             "coupons": full_data.get("coupons", []),
             "heroSlides": slides if slides else full_data.get("heroSlides", []),
             "categories": full_data.get("categories", []),
+            "occasions": get_occasions_config(full_data, slim_products),
             "announcements": full_data.get("announcements", []),
             "spotlight": full_data.get("spotlight", {}),
             "testimonials": full_data.get("testimonials", []),
@@ -624,6 +739,7 @@ def get_home_store_data_cached():
                 "coupons": full_data.get("coupons", []),
                 "heroSlides": slides if slides else full_data.get("heroSlides", []),
                 "categories": full_data.get("categories", []),
+                "occasions": get_occasions_config(full_data, all_products),
                 "announcements": full_data.get("announcements", []),
                 "spotlight": full_data.get("spotlight", {}),
                 "testimonials": full_data.get("testimonials", []),
@@ -693,6 +809,7 @@ def get_home_store_data_cached():
             "coupons": meta_dict.get("coupons", []),
             "heroSlides": meta_dict.get("heroSlides", []),
             "categories": meta_dict.get("categories", []),
+            "occasions": meta_dict.get("occasions", get_occasions_config(None, all_products)),
             "announcements": meta_dict.get("announcements", []),
             "spotlight": meta_dict.get("spotlight", {}),
             "testimonials": meta_dict.get("testimonials", []),
@@ -1216,6 +1333,7 @@ def init_extended_tables():
             "ALTER TABLE products ADD COLUMN lastRefreshed TEXT",
             "ALTER TABLE products ADD COLUMN dateAdded TEXT",
             "ALTER TABLE products ADD COLUMN images TEXT",
+            "ALTER TABLE products ADD COLUMN occasions TEXT",
             "ALTER TABLE inventory ADD COLUMN lastRefreshed TEXT",
             "ALTER TABLE inventory ADD COLUMN dateAdded TEXT",
             "ALTER TABLE inventory ADD COLUMN subCategory TEXT",
@@ -10341,11 +10459,14 @@ class SorevaHandler(SimpleHTTPRequestHandler):
             slides = get_hero_slides()
             sd_fast = get_stored_data() or {}
             cats_fast = sd_fast.get('categories', [])
+            _, _, _, slim_prods_fast, meta_fast = get_slim_store_data_cached()
+            occ_fast = meta_fast.get('occasions') if isinstance(meta_fast, dict) and meta_fast.get('occasions') else get_occasions_config(sd_fast, slim_prods_fast)
             self._custom_cache_headers = True
             self._send_json({
                 "success": True,
                 "heroSlides": slides,
                 "categories": cats_fast,
+                "occasions": occ_fast,
                 "count": len(slides)
             })
             return
@@ -10392,6 +10513,8 @@ class SorevaHandler(SimpleHTTPRequestHandler):
             cat_q = (qs.get('cat', [''])[0] or qs.get('category', ['all'])[0] or 'all').strip().lower()
             sub_q = (qs.get('sub', [''])[0] or qs.get('subCategory', [''])[0]).strip().lower()
             badge_q = qs.get('badge', [''])[0].strip().lower()
+            occasion_q = qs.get('occasion', [''])[0].strip().lower()
+            occasion_terms = [o.strip() for o in occasion_q.split(',') if o.strip()] if occasion_q else []
             search_q = (qs.get('q', [''])[0] or qs.get('search', [''])[0]).strip().lower()
             price_q = qs.get('price', [''])[0].strip().lower()
             plating_q = qs.get('plating', [''])[0].strip().lower()
@@ -10457,6 +10580,10 @@ class SorevaHandler(SimpleHTTPRequestHandler):
                             continue
                     elif badge_q not in p_b:
                         continue
+                if occasion_terms:
+                    p_occs = normalize_product_occasions(p.get('occasions'))
+                    if not p_occs or not any(ot in p_occs for ot in occasion_terms):
+                        continue
                 if price_ranges and not _match_price_ranges(p.get('priceINR')):
                     continue
                 if platings_filter:
@@ -10505,6 +10632,7 @@ class SorevaHandler(SimpleHTTPRequestHandler):
                 "currencies": meta_dict.get("currencies", {}),
                 "coupons": meta_dict.get("coupons", []),
                 "categories": meta_dict.get("categories", []),
+                "occasions": meta_dict.get("occasions", []),
                 "announcements": meta_dict.get("announcements", []),
                 "products": slice_products,
             }
@@ -11264,7 +11392,7 @@ class SorevaHandler(SimpleHTTPRequestHandler):
                         p.designGroup, p.baseName, p.variantColor, p.variantHex, p.variantCount, p.isPrimaryVariant,
                         p.priceINR, p.originalPriceINR, p.badge, 
                         p.primaryImg, p.hoverImg, p.videoUrl, p.gallery, p.description, p.rating, p.reviews,
-                        p.images,
+                        p.images, p.occasions,
                         COALESCE(p.disabled, 0) as disabled,
                         COALESCE(p.active, 0) as active,
                         COALESCE(p.usdWholesale, 0.0) as usdWholesale,
@@ -11290,6 +11418,7 @@ class SorevaHandler(SimpleHTTPRequestHandler):
                             item['images'] = json.loads(item['images'])
                         except Exception:
                             item['images'] = []
+                    item['occasions'] = normalize_product_occasions(item.get('occasions'))
                     products.append(item)
                 self._send_json(products)
             except Exception as e:
@@ -11586,7 +11715,7 @@ class SorevaHandler(SimpleHTTPRequestHandler):
                     self._send_json({"error": "No media file found in multipart upload"}, 400)
                     return
 
-                if section not in ('returns', 'popup', 'general', 'hero'): section = 'returns' if parsed.path == '/api/returns/upload-media' else 'general'
+                if section not in ('returns', 'popup', 'general', 'hero', 'occasion', 'category'): section = 'returns' if parsed.path == '/api/returns/upload-media' else 'general'
                 clean_name = re.sub(r'[^a-zA-Z0-9_\-\.]', '_', os.path.basename(filename))
                 ext = os.path.splitext(clean_name)[1].lower() or '.jpg'
                 video_exts = ['.mp4', '.mov', '.webm', '.m4v', '.avi', '.mkv']
@@ -16581,6 +16710,100 @@ class SorevaHandler(SimpleHTTPRequestHandler):
             return
 
         # ----------------------------------------------------
+        # API: Update Product Shop-by-Occasion Assignments (Single or Bulk)
+        # ----------------------------------------------------
+        if parsed.path == '/api/db/products/occasions':
+            conn = get_db()
+            try:
+                employee_name = payload.get('employeeName', 'Admin')
+                mode = str(payload.get('mode', 'set') or 'set').strip().lower()
+                if mode not in ('set', 'add', 'remove'):
+                    mode = 'set'
+                target_occasions = normalize_product_occasions(payload.get('occasions'))
+                ids = payload.get('ids')
+                if not ids:
+                    single_id = payload.get('id')
+                    ids = [single_id] if single_id else []
+
+                if not ids:
+                    self._send_json({"error": "Product ID(s) required"}, 400)
+                    return
+
+                id_set = set(str(x) for x in ids)
+                updated_map = {}
+
+                # 1. Update store-data.json first so it stays canonical even if DB row matches by dbId/id
+                sd = get_stored_data() or {}
+                if 'occasions' not in sd or not isinstance(sd.get('occasions'), list) or len(sd.get('occasions')) == 0:
+                    sd['occasions'] = get_occasions_config(sd)
+                if 'products' in sd:
+                    for p in sd['products']:
+                        pid_str = str(p.get('id', ''))
+                        dbid_str = str(p.get('dbId', ''))
+                        if pid_str in id_set or (dbid_str and dbid_str in id_set):
+                            cur_occs = normalize_product_occasions(p.get('occasions'))
+                            if mode == 'add':
+                                next_occs = normalize_product_occasions(cur_occs + target_occasions)
+                            elif mode == 'remove':
+                                rem_set = set(target_occasions)
+                                next_occs = [o for o in cur_occs if o not in rem_set]
+                            else:
+                                next_occs = list(target_occasions)
+                            p['occasions'] = next_occs
+                            updated_map[pid_str] = next_occs
+                            if dbid_str:
+                                updated_map[dbid_str] = next_occs
+                    save_stored_data(sd)
+
+                # 2. Update SQLite products.occasions & audit_log
+                if conn:
+                    c = conn.cursor()
+                    try:
+                        c.execute("ALTER TABLE products ADD COLUMN occasions TEXT")
+                    except Exception:
+                        pass
+                    for pid in ids:
+                        pid_s = str(pid)
+                        if pid_s in updated_map:
+                            next_occs = updated_map[pid_s]
+                        else:
+                            row = c.execute("SELECT occasions FROM products WHERE id = ?", (pid_s,)).fetchone()
+                            cur_occs = normalize_product_occasions(row['occasions'] if row else [])
+                            if mode == 'add':
+                                next_occs = normalize_product_occasions(cur_occs + target_occasions)
+                            elif mode == 'remove':
+                                rem_set = set(target_occasions)
+                                next_occs = [o for o in cur_occs if o not in rem_set]
+                            else:
+                                next_occs = list(target_occasions)
+                            updated_map[pid_s] = next_occs
+                        c.execute("UPDATE products SET occasions = ? WHERE id = ?", (json.dumps(next_occs), pid_s))
+
+                    occ_label = ', '.join(target_occasions) if target_occasions else 'None'
+                    audit_summary = f"Occasions ({mode}: {occ_label}) updated for {len(ids)} piece(s)"
+                    c.execute("""
+                        INSERT INTO audit_log (id, employeeName, action, targetType, targetId, details)
+                        VALUES (?, ?, 'Update Occasions', 'Product', ?, ?)
+                    """, (f"log_{gen_pb_id()}", employee_name, str(ids[0]), audit_summary))
+                    conn.commit()
+
+                occ_summary = get_occasions_config(sd, sd.get('products', []))
+                self._send_json({
+                    "success": True,
+                    "message": f"Updated Shop by Occasion for {len(ids)} piece(s)",
+                    "mode": mode,
+                    "occasions": target_occasions,
+                    "updatedMap": updated_map,
+                    "occasionSummary": occ_summary
+                })
+            except Exception as e:
+                self._send_json({"error": str(e)}, 500)
+            finally:
+                if conn:
+                    conn.close()
+            return
+
+        # ----------------------------------------------------
         # API: Update Product Category & Sub-Category (Single or Bulk)
         # ----------------------------------------------------
         if parsed.path == '/api/db/products/category':
@@ -16897,6 +17120,14 @@ class SorevaHandler(SimpleHTTPRequestHandler):
                     act_val = int(payload.get('active', 1 if int(disabled_val) == 0 else 0))
                     c.execute("UPDATE products SET disabled = ?, active = ? WHERE id = ?", (int(disabled_val), act_val, prod_id))
 
+                occasions_payload = payload.get('occasions')
+                if occasions_payload is not None:
+                    norm_occs = normalize_product_occasions(occasions_payload)
+                    try:
+                        c.execute("UPDATE products SET occasions = ? WHERE id = ?", (json.dumps(norm_occs), prod_id))
+                    except Exception:
+                        pass
+
                 usd_val = payload.get('usdWholesale')
                 if usd_val is not None:
                     try:
@@ -16953,6 +17184,8 @@ class SorevaHandler(SimpleHTTPRequestHandler):
                         }
                         if images_payload is not None:
                             upd["images"] = images_payload
+                        if occasions_payload is not None:
+                            upd["occasions"] = normalize_product_occasions(occasions_payload)
                         p.update(upd)
                         break
 
@@ -17604,6 +17837,65 @@ class SorevaHandler(SimpleHTTPRequestHandler):
                 self._send_json({"success": True, "message": "Category removed successfully!"})
             else:
                 self._send_json({"error": "Category not found"}, 404)
+            return
+
+        # ----------------------------------------------------
+        # API: Save / Update Shop by Occasion Metadata (Card Title, Subtitle, Cover Image)
+        # ----------------------------------------------------
+        if parsed.path == '/api/admin/occasions/save':
+            occ_id = payload.get('id')
+            occ_name = str(payload.get('name', '')).strip()
+            occ_slug = re.sub(r'[^a-z0-9\-]+', '-', str(payload.get('slug', '') or occ_name).strip().lower()).strip('-')
+            occ_kicker = str(payload.get('kicker', '')).strip()
+            occ_subtitle = str(payload.get('subtitle', '')).strip()
+            occ_desc = str(payload.get('description', '')).strip() or occ_subtitle
+            occ_image = str(payload.get('image', '')).strip()
+            occ_active = payload.get('active', True) is not False
+
+            if not occ_name or not occ_slug:
+                self._send_json({"error": "Occasion name is required"}, 400)
+                return
+
+            sd = get_stored_data() or {}
+            occasions = get_occasions_config(sd)
+            matched = False
+            for occ in occasions:
+                if (occ_id is not None and str(occ.get('id')) == str(occ_id)) or occ.get('slug') == occ_slug:
+                    occ['name'] = occ_name
+                    occ['slug'] = occ_slug
+                    if occ_kicker:
+                        occ['kicker'] = occ_kicker
+                    occ['subtitle'] = occ_subtitle
+                    occ['description'] = occ_desc
+                    if occ_image:
+                        occ['image'] = occ_image
+                    occ['active'] = occ_active
+                    matched = True
+                    break
+
+            if not matched:
+                max_id = max([int(o.get('id', 0) or 0) for o in occasions], default=0)
+                occasions.append({
+                    "id": max_id + 1,
+                    "slug": occ_slug,
+                    "name": occ_name,
+                    "kicker": occ_kicker or "Curated Edit",
+                    "subtitle": occ_subtitle,
+                    "description": occ_desc,
+                    "image": occ_image or "assets/categories/necklaces.webp",
+                    "fallbackImage": "assets/categories/necklaces.webp",
+                    "active": occ_active
+                })
+
+            # Strip derived productCount before persisting
+            clean_occasions = [{k: v for k, v in o.items() if k != 'productCount'} for o in occasions]
+            sd['occasions'] = clean_occasions
+            save_stored_data(sd)
+            self._send_json({
+                "success": True,
+                "occasions": get_occasions_config(sd, sd.get('products', [])),
+                "message": f"Occasion '{occ_name}' saved successfully!"
+            })
             return
 
         if parsed.path == '/api/admin/update-section-image':

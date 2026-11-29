@@ -827,12 +827,126 @@ let activePlating = 'all';
 
 // CZMakers-Style Multi-Filter Engine State
 let selectedCategory = 'all';
+let selectedOccasions = new Set();
 let selectedSubCategories = new Set();
 let selectedPlatings = new Set();
 let selectedSetContents = new Set();
 let selectedStoneColors = new Set();
 let selectedStoneSizes = new Set();
 let selectedPriceRanges = new Set();
+
+const DEFAULT_OCCASIONS_LIST = [
+    {
+        id: 1,
+        slug: 'wedding-edit',
+        name: 'The Wedding Edit',
+        kicker: 'Bridal Couture',
+        subtitle: 'Bridal jewellery, chokers & statement sets',
+        description: 'Opulent bridal jewellery, royal chokers, and heirloom statement sets crafted for weddings, sangeets, and grand receptions.',
+        image: 'assets/uploads/hero_IMG_1011_1793295629.webp',
+        fallbackImage: 'assets/categories/necklaces.webp',
+        active: true
+    },
+    {
+        id: 2,
+        slug: 'festive-edit',
+        name: 'The Festive Edit',
+        kicker: 'Celebrations',
+        subtitle: 'Jewellery for celebrations & special occasions',
+        description: 'Radiant festive silhouettes crafted for Diwali, pujas, family gatherings, and joyous celebrations.',
+        image: 'assets/uploads/hero_892EBCFB-E4CE-4CD6-BDBE-47798CFE11CF_1793289393.webp',
+        fallbackImage: 'assets/categories/earrings.webp',
+        active: true
+    },
+    {
+        id: 3,
+        slug: 'everyday-elegance',
+        name: 'Everyday Elegance',
+        kicker: 'Daily Luxury',
+        subtitle: 'Minimal, sophisticated daily wear',
+        description: 'Effortless, minimal, and sophisticated daily wear designed to bring quiet luxury to every day.',
+        image: 'assets/uploads/category_34560A54-F191-486A-8F70-F0E62330BE19_1793297326.webp',
+        fallbackImage: 'assets/categories/pendants.webp',
+        active: true
+    },
+    {
+        id: 4,
+        slug: 'evening-edit',
+        name: 'The Evening Edit',
+        kicker: 'After Hours',
+        subtitle: 'Statement pieces for parties & evenings',
+        description: 'Captivating statement pieces and luminous silhouettes designed for cocktail parties, soirées, and glamorous evenings.',
+        image: 'assets/uploads/hero_51DDE93C-C31C-4457-B2D1-964786154BD7_1793298307.webp',
+        fallbackImage: 'assets/categories/wristwear.webp',
+        active: true
+    }
+];
+let OCCASIONS = DEFAULT_OCCASIONS_LIST.map(o => ({ ...o }));
+
+function getStorefrontProductOccasions(p) {
+    if (!p || !p.occasions) return [];
+    if (Array.isArray(p.occasions)) {
+        return p.occasions.map(s => String(s || '').trim().toLowerCase()).filter(Boolean);
+    }
+    if (typeof p.occasions === 'string') {
+        const s = p.occasions.trim();
+        if (!s) return [];
+        if (s.startsWith('[')) {
+            try {
+                const parsed = JSON.parse(s);
+                if (Array.isArray(parsed)) return parsed.map(x => String(x || '').trim().toLowerCase()).filter(Boolean);
+            } catch (e) {}
+        }
+        return s.split(',').map(x => x.trim().toLowerCase()).filter(Boolean);
+    }
+    return [];
+}
+
+function renderOccasions(occasionsList) {
+    const grid = document.getElementById('occasionGrid');
+    const source = (Array.isArray(occasionsList) && occasionsList.length > 0) ? occasionsList : OCCASIONS;
+    OCCASIONS = source;
+    if (!grid) return;
+
+    // Also compute live counts from PRODUCTS if loaded
+    const liveCounts = {};
+    if (Array.isArray(PRODUCTS) && PRODUCTS.length > 0) {
+        for (let i = 0; i < PRODUCTS.length; i++) {
+            const p = PRODUCTS[i];
+            if (!p || p.disabled || p.active === false || p.active === 0 || p.stockStatus === 'Disabled') continue;
+            const oList = getStorefrontProductOccasions(p);
+            for (let j = 0; j < oList.length; j++) {
+                liveCounts[oList[j]] = (liveCounts[oList[j]] || 0) + 1;
+            }
+        }
+    }
+
+    const activeOccs = source.filter(o => o && o.active !== false);
+    if (!activeOccs.length) return;
+
+    grid.innerHTML = activeOccs.map(o => {
+        const slug = String(o.slug || '').trim().toLowerCase();
+        const cnt = Math.max(Number(o.productCount || 0), Number(liveCounts[slug] || 0));
+        const imgUrl = o.image || o.fallbackImage || 'assets/categories/necklaces.webp';
+        const fbUrl = o.fallbackImage || 'assets/categories/necklaces.webp';
+        return `
+            <a href="catalog.html?occasion=${encodeURIComponent(slug)}" class="occasion-editorial-card" data-occasion="${escapeHtml(slug)}">
+                <div class="occasion-card-media">
+                    <img src="${escapeHtml(imgUrl)}" alt="${escapeHtml(o.name)} — ${escapeHtml(o.subtitle || '')}" loading="lazy" decoding="async" onerror="this.onerror=null; this.src='${escapeHtml(fbUrl)}';">
+                    <div class="occasion-card-scrim"></div>
+                    <span class="occasion-card-kicker">${escapeHtml(o.kicker || 'Curated Edit')}</span>
+                    ${cnt > 0 ? `<span class="occasion-card-count">${cnt.toLocaleString('en-IN')} ${cnt === 1 ? 'Piece' : 'Pieces'}</span>` : ''}
+                </div>
+                <div class="occasion-card-body">
+                    <h3 class="occasion-card-title">${escapeHtml(o.name)}</h3>
+                    <p class="occasion-card-desc">${escapeHtml(o.subtitle || o.description || '')}</p>
+                    <span class="occasion-card-cta">Explore Edit <i class="fa-solid fa-arrow-right-long"></i></span>
+                </div>
+            </a>
+        `;
+    }).join('');
+}
+window.renderOccasions = renderOccasions;
 let catalogSort = 'featured';
 let catalogCurrentPage = 1;
 let catalogLayoutMode = (typeof localStorage !== 'undefined' && localStorage.getItem('soreva_catalog_layout') === 'grid') ? 'grid' : 'editorial';
@@ -2820,6 +2934,12 @@ function applyStoreData(data) {
         CATEGORIES = data.categories;
         renderCategories(data.categories);
     }
+    if (data.occasions && data.occasions.length) {
+        OCCASIONS = data.occasions;
+        renderOccasions(data.occasions);
+    } else if (document.getElementById('occasionGrid')) {
+        renderOccasions(OCCASIONS);
+    }
     if (data.coupons && data.coupons.length) {
         COUPONS = data.coupons;
     }
@@ -2838,7 +2958,7 @@ function applyStoreData(data) {
 }
 
 // IndexedDB Full Catalog Cache for instant page transitions without 5MB localStorage limits
-const CATALOG_IDB_NAME = 'SorevaCatalogDB_v19';
+const CATALOG_IDB_NAME = 'SorevaCatalogDB_v20';
 const CATALOG_IDB_STORE = 'storeData';
 
 function openCatalogIdb() {
@@ -2905,7 +3025,7 @@ async function loadStoreDataAndInit() {
     try {
         localStorage.removeItem('soreva_store_data');
         if (typeof window !== 'undefined' && window.indexedDB) {
-            ['SorevaCatalogDB', 'SorevaCatalogDB_v4', 'SorevaCatalogDB_v5', 'SorevaCatalogDB_v6', 'SorevaCatalogDB_v7', 'SorevaCatalogDB_v8', 'SorevaCatalogDB_v9', 'SorevaCatalogDB_v10', 'SorevaCatalogDB_v11', 'SorevaCatalogDB_v12', 'SorevaCatalogDB_v13', 'SorevaCatalogDB_v14', 'SorevaCatalogDB_v15', 'SorevaCatalogDB_v16', 'SorevaCatalogDB_v17', 'SorevaCatalogDB_v18'].forEach(dbName => {
+            ['SorevaCatalogDB', 'SorevaCatalogDB_v4', 'SorevaCatalogDB_v5', 'SorevaCatalogDB_v6', 'SorevaCatalogDB_v7', 'SorevaCatalogDB_v8', 'SorevaCatalogDB_v9', 'SorevaCatalogDB_v10', 'SorevaCatalogDB_v11', 'SorevaCatalogDB_v12', 'SorevaCatalogDB_v13', 'SorevaCatalogDB_v14', 'SorevaCatalogDB_v15', 'SorevaCatalogDB_v16', 'SorevaCatalogDB_v17', 'SorevaCatalogDB_v18', 'SorevaCatalogDB_v19'].forEach(dbName => {
                 try { window.indexedDB.deleteDatabase(dbName); } catch (e) {}
             });
         }
@@ -2930,6 +3050,13 @@ async function loadStoreDataAndInit() {
                     renderCategories(hJson.categories);
                     if (baseObj && typeof baseObj === 'object') {
                         baseObj.categories = hJson.categories;
+                    }
+                }
+                if (hJson && Array.isArray(hJson.occasions) && hJson.occasions.length > 0) {
+                    OCCASIONS = hJson.occasions;
+                    renderOccasions(hJson.occasions);
+                    if (baseObj && typeof baseObj === 'object') {
+                        baseObj.occasions = hJson.occasions;
                     }
                 }
                 if (baseObj && typeof baseObj === 'object') {
@@ -3690,6 +3817,7 @@ window.escapeJs = escapeJs;
 // Render Sidebar Options with Counts & Swatches (Single-Pass O(N) Engine)
 function renderFilterSidebar() {
     const catListEl = document.getElementById('categoryFilterList');
+    const occListEl = document.getElementById('occasionFilterList');
     const subListEl = document.getElementById('subCategoryFilterList');
     const priceListEl = document.getElementById('priceFilterList');
     const platingListEl = document.getElementById('platingFilterList');
@@ -3698,12 +3826,14 @@ function renderFilterSidebar() {
     const stoneSizeListEl = document.getElementById('stoneSizeFilterList');
 
     // Early exit if filter sidebar is not on the current page (e.g. homepage or PDP)
-    if (!catListEl && !subListEl && !priceListEl && !platingListEl && !setListEl && !stoneColListEl && !stoneSizeListEl) {
+    if (!catListEl && !occListEl && !subListEl && !priceListEl && !platingListEl && !setListEl && !stoneColListEl && !stoneSizeListEl) {
         return;
     }
 
     const catCounts = {};
     CATEGORY_OPTIONS.forEach(c => { catCounts[c.key] = 0; });
+    const occCounts = {};
+    OCCASIONS.forEach(o => { occCounts[o.slug] = 0; });
     const subCounts = new Map();
     const priceCounts = {};
     PRICE_RANGE_OPTIONS.forEach(pr => { priceCounts[pr.key] = 0; });
@@ -3722,6 +3852,10 @@ function renderFilterSidebar() {
             if (cKey !== 'all' && matchCategory(p, cKey)) {
                 catCounts[cKey] = (catCounts[cKey] || 0) + 1;
             }
+        }
+        const pOccList = getStorefrontProductOccasions(p);
+        for (let oIdx = 0; oIdx < pOccList.length; oIdx++) {
+            occCounts[pOccList[oIdx]] = (occCounts[pOccList[oIdx]] || 0) + 1;
         }
 
         if (matchCategory(p, selectedCategory)) {
@@ -3797,6 +3931,22 @@ function renderFilterSidebar() {
     }
 
     // 2.5 BY PRICE / BUDGET
+    if (occListEl) {
+        occListEl.innerHTML = OCCASIONS.filter(o => o && o.active !== false).map(occ => {
+            const count = occCounts[occ.slug] || 0;
+            const isSelected = selectedOccasions.has(occ.slug);
+            return `
+                <div class="filter-option-item ${isSelected ? 'selected' : ''}" onclick="toggleOccasionFilter('${escapeJs(occ.slug)}')">
+                    <div class="filter-option-main">
+                        <span class="custom-checkbox"></span>
+                        <span class="filter-option-label">${escapeHtml(occ.name)}</span>
+                    </div>
+                    <span class="filter-option-count">${count.toLocaleString()}</span>
+                </div>
+            `;
+        }).join('');
+    }
+
     if (priceListEl) {
         priceListEl.innerHTML = PRICE_RANGE_OPTIONS.map(pr => {
             const count = priceCounts[pr.key] || 0;
@@ -3969,6 +4119,16 @@ function renderActiveFilterChips() {
         });
     });
 
+    selectedOccasions.forEach(occSlug => {
+        const occObj = OCCASIONS.find(o => o.slug === occSlug);
+        chips.push({
+            group: 'occasion',
+            val: occSlug,
+            label: 'Occasion',
+            text: occObj ? occObj.name : occSlug
+        });
+    });
+
     if (chips.length === 0) {
         wrap.style.display = 'none';
         list.innerHTML = '';
@@ -3999,6 +4159,7 @@ function removeFilterChip(group, val) {
     if (group === 'stoneColor') selectedStoneColors.delete(val);
     if (group === 'stoneSize') selectedStoneSizes.delete(val);
     if (group === 'price') selectedPriceRanges.delete(val);
+    if (group === 'occasion') selectedOccasions.delete(val);
 
     catalogCurrentPage = 1;
     updateCatalogTitleDesc(
@@ -4014,6 +4175,7 @@ window.removeFilterChip = removeFilterChip;
 function clearAllFilters() {
     selectedCategory = 'all';
     activeFilter = 'all';
+    selectedOccasions.clear();
     selectedSubCategories.clear();
     selectedPlatings.clear();
     selectedSetContents.clear();
@@ -4097,6 +4259,22 @@ function togglePlatingFilter(plat) {
 }
 window.togglePlatingFilter = togglePlatingFilter;
 
+function toggleOccasionFilter(occSlug) {
+    const slug = String(occSlug || '').trim().toLowerCase();
+    if (!slug) return;
+    if (selectedOccasions.has(slug)) selectedOccasions.delete(slug);
+    else selectedOccasions.add(slug);
+    catalogCurrentPage = 1;
+    updateCatalogTitleDesc(
+        selectedCategory,
+        selectedSubCategories.size === 1 ? [...selectedSubCategories][0] : null,
+        activeBadgeFilter
+    );
+    renderProducts();
+    updateFilterUrl();
+}
+window.toggleOccasionFilter = toggleOccasionFilter;
+
 function toggleSetContentFilter(content) {
     if (selectedSetContents.has(content)) selectedSetContents.delete(content);
     else selectedSetContents.add(content);
@@ -4170,6 +4348,7 @@ function updateFilterUrl() {
         if (!window.history || !window.history.replaceState) return;
         const params = new URLSearchParams();
         if (selectedCategory && selectedCategory !== 'all') params.set('cat', selectedCategory);
+        if (selectedOccasions.size > 0) params.set('occasion', [...selectedOccasions].join(','));
         if (selectedSubCategories.size > 0) params.set('sub', [...selectedSubCategories].join(','));
         if (selectedPlatings.size > 0) params.set('plating', [...selectedPlatings].join(','));
         if (selectedSetContents.size > 0) params.set('setContents', [...selectedSetContents].join(','));
@@ -4190,7 +4369,31 @@ window.updateFilterUrl = updateFilterUrl;
 function updateCatalogTitleDesc(catKey, sub, badge) {
     const pageTitle = document.getElementById("catalogTitle");
     const pageDesc = document.getElementById("catalogDesc");
+    const bcCurrent = document.getElementById("breadcrumbCurrent");
     if (!pageTitle) return;
+
+    if (selectedOccasions.size === 1) {
+        const occSlug = [...selectedOccasions][0];
+        const occObj = OCCASIONS.find(o => o.slug === occSlug);
+        const occName = occObj ? occObj.name : occSlug.replace(/-/g, ' ').replace(/\b\w/g, c => c.toUpperCase());
+        const words = occName.trim().split(/\s+/);
+        const lastWord = words.length > 1 ? words.pop() : '';
+        pageTitle.innerHTML = lastWord ? `${escapeHtml(words.join(' '))} <em>${escapeHtml(lastWord)}</em>` : `<em>${escapeHtml(occName)}</em>`;
+        if (pageDesc) {
+            pageDesc.textContent = (occObj && (occObj.description || occObj.subtitle))
+                ? (occObj.description || occObj.subtitle)
+                : `Discover handcrafted Sorèva creations curated for ${occName}.`;
+        }
+        if (bcCurrent) bcCurrent.textContent = occName;
+        document.title = `${occName} | Sorèva Luxury Jewellery`;
+        return;
+    } else if (selectedOccasions.size > 1) {
+        pageTitle.innerHTML = `Shop by <em>Occasion</em>`;
+        if (pageDesc) pageDesc.textContent = 'Explore handcrafted Sorèva creations curated across your selected occasion edits.';
+        if (bcCurrent) bcCurrent.textContent = 'Shop by Occasion';
+        document.title = 'Shop by Occasion | Sorèva Luxury Jewellery';
+        return;
+    }
 
     if (badge) {
         const b = badge.toLowerCase();
@@ -4691,6 +4894,18 @@ function renderProducts(isLoadMore = false) {
         });
     }
 
+    // 8.6. Shop by Occasion Multi-Select Filter
+    if (selectedOccasions.size > 0) {
+        items = items.filter(p => {
+            const pOccs = getStorefrontProductOccasions(p);
+            if (!pOccs.length) return false;
+            for (const oSlug of selectedOccasions) {
+                if (pOccs.includes(oSlug)) return true;
+            }
+            return false;
+        });
+    }
+
     // 8a. Pre-sort Latest Designs First before clubbing so every design group's rank & representative reflects its newest design
     const sortVal = catalogSort || 'featured';
     if (sortVal === 'featured' || sortVal === 'newest') {
@@ -4944,12 +5159,14 @@ function renderProducts(isLoadMore = false) {
         grid.innerHTML = `
             <div style="grid-column: 1/-1; text-align: center; padding: 70px 20px; background: #fafafa; border: 1px dashed #e0dfe3; border-radius: 12px; margin: 20px 0;">
                 <i class="fa-solid fa-gem" style="font-size: 2.8rem; color: #e5aeb8; margin-bottom: 20px; opacity: 0.85;"></i>
-                <h3 style="font-family: var(--font-heading); font-size: 1.6rem; color: var(--text-dark); margin-bottom: 8px;">No Pieces Match Your Selection</h3>
-                <p style="color: var(--text-light); max-width: 440px; margin: 0 auto 20px auto; font-size: 0.95rem; line-height: 1.6;">
-                    Try unchecking some filters, choosing a different metal finish, or clearing all filters to explore our full atelier collections.
+                <h3 style="font-family: var(--font-heading); font-size: 1.6rem; color: var(--text-dark); margin-bottom: 8px;">${selectedOccasions.size === 1 ? 'Curating Pieces for This Edit' : 'No Pieces Match Your Selection'}</h3>
+                <p style="color: var(--text-light); max-width: 460px; margin: 0 auto 20px auto; font-size: 0.95rem; line-height: 1.6;">
+                    ${selectedOccasions.size === 1
+                        ? 'Our Atelier is adding hand-picked creations to this occasion edit. Explore our full Sorèva collection in the meantime.'
+                        : 'Try unchecking some filters, choosing a different metal finish, or clearing all filters to explore our full atelier collections.'}
                 </p>
                 <button type="button" class="btn-primary" onclick="clearAllFilters()" style="padding: 10px 24px; font-weight: 700; border-radius: 24px;">
-                    <i class="fa-solid fa-rotate-left" style="margin-right: 6px;"></i> Reset All Filters
+                    <i class="fa-solid fa-rotate-left" style="margin-right: 6px;"></i> ${selectedOccasions.size === 1 ? 'Explore All Collections' : 'Reset All Filters'}
                 </button>
             </div>
         `;
@@ -5032,6 +5249,7 @@ function renderProducts(isLoadMore = false) {
     // Update Mobile Filter Badge
     const filterBadgeNum = document.getElementById('filterBadgeNum');
     const totalActiveFilters = (selectedCategory !== 'all' ? 1 : 0) +
+        selectedOccasions.size +
         selectedSubCategories.size +
         selectedPlatings.size +
         selectedSetContents.size +
@@ -13249,6 +13467,7 @@ function parseUrlAndSetTitle() {
     }
 
     const cat = urlParams.get("cat") || urlParams.get("category");
+    const occasion = urlParams.get("occasion");
     const sub = urlParams.get("sub") || urlParams.get("subCategory");
     const plating = urlParams.get("plating");
     const setContents = urlParams.get("setContents");
@@ -13314,6 +13533,10 @@ function parseUrlAndSetTitle() {
     }
     if (badge) {
         activeBadgeFilter = badge.toLowerCase();
+    }
+    if (occasion) {
+        selectedOccasions.clear();
+        occasion.split(',').map(s => s.trim().toLowerCase()).filter(Boolean).forEach(s => selectedOccasions.add(s));
     }
 
     updateCatalogTitleDesc(selectedCategory, sub, badge);
