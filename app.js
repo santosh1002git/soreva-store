@@ -3380,6 +3380,7 @@ function initMobileNav() {
                 </button>
                 <a href="catalog.html" class="mobile-nav-direct-link" onclick="closeMobileNavDrawer()"><i class="fa-solid fa-gem"></i> All Products Catalog</a>
                 <a href="about-us.html" class="mobile-nav-direct-link" onclick="closeMobileNavDrawer()"><i class="fa-solid fa-landmark"></i> The Maison</a>
+                <a href="find-your-look.html" class="mobile-nav-direct-link" onclick="closeMobileNavDrawer()" style="color: var(--gold-accent); font-weight: 600;"><i class="fa-solid fa-wand-magic-sparkles"></i> Find Your Look</a>
                 <a href="contact-us.html" class="mobile-nav-direct-link" onclick="closeMobileNavDrawer()"><i class="fa-solid fa-headset"></i> Customer Concierge</a>
                 <a href="shipping-delivery-policy.html" class="mobile-nav-direct-link" onclick="closeMobileNavDrawer()"><i class="fa-solid fa-truck-fast"></i> Shipping &amp; Delivery</a>
                 <a href="return-exchange-policy.html" class="mobile-nav-direct-link" onclick="closeMobileNavDrawer()"><i class="fa-solid fa-rotate-left"></i> Returns &amp; Exchanges</a>
