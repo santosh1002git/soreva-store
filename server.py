@@ -1579,8 +1579,13 @@ def init_extended_tables():
             ]:
                 if v_col not in existing_p_cols:
                     c.execute(f"ALTER TABLE products ADD COLUMN {v_col} {v_type}")
+            if "occasions" not in existing_p_cols:
+                try:
+                    c.execute("ALTER TABLE products ADD COLUMN occasions TEXT")
+                except Exception:
+                    pass
 
-            all_prod_rows = c.execute("SELECT id, name, description, category, subCategory, plating, badge, stoneColor, designGroup, baseName, variantColor, variantHex, variantCount, isPrimaryVariant FROM products").fetchall()
+            all_prod_rows = c.execute("SELECT id, name, description, category, subCategory, plating, badge, stoneColor, designGroup, baseName, variantColor, variantHex, variantCount, isPrimaryVariant, occasions FROM products").fetchall()
             name_updates = []
             inv_name_updates = []
             db_prod_map = {}
@@ -1619,7 +1624,8 @@ def init_extended_tables():
                     'variantColor': pr['variantColor'],
                     'variantHex': pr['variantHex'],
                     'variantCount': pr['variantCount'],
-                    'isPrimaryVariant': bool(pr['isPrimaryVariant']) if pr['isPrimaryVariant'] is not None else False
+                    'isPrimaryVariant': bool(pr['isPrimaryVariant']) if pr['isPrimaryVariant'] is not None else False,
+                    'occasions': normalize_product_occasions(pr['occasions'])
                 }
             if name_updates:
                 c.executemany("UPDATE products SET name = ?, description = ? WHERE id = ?", name_updates)
@@ -1653,6 +1659,10 @@ def init_extended_tables():
                             db_sc = db_info.get('stoneColor') or db_info.get('variantColor')
                             if db_sc and (not sp.get('stoneColor') or sp.get('stoneColor') == 'Full White' or sp.get('stoneColor') != db_sc):
                                 sp['stoneColor'] = db_sc
+                                sd_changed = True
+                            db_occs = db_info.get('occasions') or []
+                            if db_occs and not normalize_product_occasions(sp.get('occasions')):
+                                sp['occasions'] = list(db_occs)
                                 sd_changed = True
                             target_sp_name = db_info['name'] or sp.get('name')
                         else:
@@ -2022,14 +2032,26 @@ def save_stored_data(data, allow_hero_overwrite=False):
             with open(STORE_DATA_PATH, 'r', encoding='utf-8') as sf:
                 existing_sd = json.load(sf)
             ex_map = {str(p.get('id')): p for p in existing_sd.get('products', []) if isinstance(p, dict)}
+            if not data.get('occasions') and existing_sd.get('occasions'):
+                data['occasions'] = existing_sd['occasions']
 
-            # Load authoritative SQLite costs & prices
+            # Load authoritative SQLite costs, prices & curated product occasions
             db_price_map = {}
+            db_occ_map = {}
             if os.path.exists(PB_DB_PATH):
                 try:
                     conn_p = sqlite3.connect(PB_DB_PATH)
-                    for pid_r, w_r, p_r, op_r in conn_p.execute("SELECT id, usdWholesale, priceINR, originalPriceINR FROM products").fetchall():
-                        db_price_map[str(pid_r)] = (float(w_r or 0.0), int(p_r or 0), int(op_r or 0))
+                    cols_p = [r[1] for r in conn_p.execute("PRAGMA table_info(products)").fetchall()]
+                    if "occasions" in cols_p:
+                        for pid_r, w_r, p_r, op_r, occ_r in conn_p.execute("SELECT id, usdWholesale, priceINR, originalPriceINR, occasions FROM products").fetchall():
+                            pid_k = str(pid_r)
+                            db_price_map[pid_k] = (float(w_r or 0.0), int(p_r or 0), int(op_r or 0))
+                            norm_o = normalize_product_occasions(occ_r)
+                            if norm_o:
+                                db_occ_map[pid_k] = norm_o
+                    else:
+                        for pid_r, w_r, p_r, op_r in conn_p.execute("SELECT id, usdWholesale, priceINR, originalPriceINR FROM products").fetchall():
+                            db_price_map[str(pid_r)] = (float(w_r or 0.0), int(p_r or 0), int(op_r or 0))
                     conn_p.close()
                 except Exception:
                     pass
@@ -2056,7 +2078,10 @@ def save_stored_data(data, allow_hero_overwrite=False):
                             break
             is_stale_bulk_catalog = (diff_price_count > 5)
 
-            if ex_map or db_price_map:
+            incoming_occ_count = sum(1 for p in data['products'] if isinstance(p, dict) and normalize_product_occasions(p.get('occasions')))
+            restore_all_db_occs = (incoming_occ_count == 0 and len(db_occ_map) > 0)
+
+            if ex_map or db_price_map or db_occ_map:
                 for inc_p in data['products']:
                     if not isinstance(inc_p, dict):
                         continue
@@ -2072,6 +2097,14 @@ def save_stored_data(data, allow_hero_overwrite=False):
                             inc_p['stoneColor'] = ex_sc
                         if not had_variant_meta and ex_p.get('name') and ' — ' in str(ex_p.get('name')) and ' — ' not in str(inc_p.get('name', '')):
                             inc_p['name'] = ex_p['name']
+                        if 'occasions' not in inc_p:
+                            ex_occs = normalize_product_occasions(ex_p.get('occasions'))
+                            if ex_occs:
+                                inc_p['occasions'] = ex_occs
+                    if ('occasions' not in inc_p) or (restore_all_db_occs and not normalize_product_occasions(inc_p.get('occasions'))):
+                        db_occs = db_occ_map.get(pid_str) or db_occ_map.get(f"czm_{pid_str}")
+                        if db_occs:
+                            inc_p['occasions'] = list(db_occs)
 
                     db_vals = db_price_map.get(pid_str)
                     auth_w = db_vals[0] if (db_vals and db_vals[0] > 0) else (float(ex_p.get('usdWholesale') or 0.0) if ex_p else 0.0)
