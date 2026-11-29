@@ -19,7 +19,7 @@
     <meta property="og:title" id="seoOgTitle" content="Find Your Sorèva Look • Personal Jewellery Styling Assistant">
     <meta property="og:description" id="seoOgDesc" content="Answer 4 quick styling questions and discover hand-picked Sorèva jewellery tailored to your occasion, outfit, style, and budget.">
     <meta property="og:url" id="seoOgUrl" content="https://soreva.in/find-your-look.html">
-    <meta property="og:image" id="seoOgImage" content="https://soreva.in/assets/uploads/hero_IMG_1011_1793295629.webp">
+    <meta property="og:image" id="seoOgImage" content="https://soreva.in/assets/stylist/stylist-hero.jpg">
 
     <!-- Google BreadcrumbList & CollectionPage JSON-LD -->
     <script type="application/ld+json" id="seoJsonLdStylist">
@@ -46,7 +46,8 @@
     <link rel="icon" href="data:image/svg+xml,<svg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 100 100%22><text y=%22.9em%22 font-size=%2290%22>💎</text></svg>">
 
     <!-- Custom Stylesheet with Cache-Buster -->
-    <link rel="stylesheet" href="styles.css?v=luxury_v114">
+    <link rel="stylesheet" href="styles.css?v=luxury_v118">
+    <link rel="preload" as="image" href="assets/stylist/stylist-hero.jpg" fetchpriority="high">
 
     <!-- Meta Pixel Code -->
     <script>
@@ -333,14 +334,54 @@
 
 
     <main class="page-content stylist-dedicated-main">
-        <section class="stylist-section stylist-dedicated-page" id="findYourLookSection" aria-labelledby="findYourLookTitle">
-            <div class="container">
-                <nav class="stylist-page-breadcrumbs" aria-label="Breadcrumb">
+        <!-- EDITORIAL HERO BANNER -->
+        <section class="stylist-page-hero" id="findYourLookHero" aria-labelledby="findYourLookPageTitle">
+            <div class="stylist-hero-media" aria-hidden="true">
+                <img src="assets/stylist/stylist-hero.jpg" alt="Sorèva Personal Jewellery Styling Studio" fetchpriority="high">
+                <div class="stylist-hero-scrim"></div>
+            </div>
+            <div class="container stylist-hero-container">
+                <nav class="stylist-page-breadcrumbs is-hero" aria-label="Breadcrumb">
                     <a href="index.html">Home</a>
                     <i class="fa-solid fa-chevron-right"></i>
                     <span>Find Your Sorèva Look</span>
                 </nav>
+                <div class="stylist-hero-copy">
+                    <span class="stylist-hero-kicker"><i class="fa-solid fa-wand-magic-sparkles"></i> Personal Jewellery Styling Atelier</span>
+                    <h1 class="stylist-hero-title" id="findYourLookPageTitle">Find Your <em>Sorèva Look</em></h1>
+                    <p class="stylist-hero-subtitle">Select your occasion, outfit silhouette, and jewellery mood — our stylist curates our freshest handcrafted creations tailored exclusively to you.</p>
+                    <div class="stylist-hero-highlights">
+                        <span><i class="fa-solid fa-layer-group"></i> 4 Visual Steps</span>
+                        <span><i class="fa-solid fa-gem"></i> Newest 2026 Drops First</span>
+                        <span><i class="fa-brands fa-whatsapp"></i> Live Stylist Concierge</span>
+                    </div>
+                </div>
+            </div>
+        </section>
+
+        <!-- INTERACTIVE VISUAL STYLING STUDIO -->
+        <section class="stylist-section stylist-dedicated-page" id="findYourLookSection" aria-label="Interactive Jewellery Styling Quiz">
+            <div class="container">
                 <div id="sorevaStylistInlineMount"></div>
+
+                <!-- EDITORIAL STYLING PROMISE STRIP -->
+                <div class="stylist-atelier-strip" aria-label="How Sorèva Personal Styling Works">
+                    <div class="stylist-atelier-step">
+                        <span class="stylist-atelier-num">01</span>
+                        <h4>Pick Your Moment &amp; Silhouette</h4>
+                        <p>From bridal lehengas and sheer organza sarees to sharp office blazers, we match proportions to your neckline.</p>
+                    </div>
+                    <div class="stylist-atelier-step">
+                        <span class="stylist-atelier-num">02</span>
+                        <h4>Curated From Newest Arrivals</h4>
+                        <p>Every recommendation pulls live in-stock designs prioritizing Sorèva&rsquo;s latest handcrafted collections.</p>
+                    </div>
+                    <div class="stylist-atelier-step">
+                        <span class="stylist-atelier-num">03</span>
+                        <h4>Complimentary WhatsApp Pairing</h4>
+                        <p>Want natural-light videos next to your exact outfit fabric? Share your picks with our stylists in one tap.</p>
+                    </div>
+                </div>
             </div>
         </section>
     </main>
@@ -992,7 +1033,7 @@
         </div>
     </div>
 
-    <script src="app.js?v=luxury_v119"></script>
+    <script src="app.js?v=luxury_v120"></script>
 
     </body>
 </html>

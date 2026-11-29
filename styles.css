@@ -16877,3 +16877,411 @@ img.has-custom-frame,
         padding: 14px 14px 16px;
     }
 }
+
+/* ==========================================================================
+   FIND YOUR SORÈVA LOOK — EDITORIAL HERO & BORDERLESS VISUAL CARDS (v118)
+   Strict Sorèva Palette: Blush Pink, Black, Gray & White
+   ========================================================================== */
+.stylist-page-hero {
+    position: relative;
+    overflow: hidden;
+    background: #0f0f11;
+    padding: 136px 0 64px;
+    min-height: 440px;
+    display: flex;
+    align-items: center;
+}
+
+.stylist-hero-media {
+    position: absolute;
+    inset: 0;
+    z-index: 0;
+}
+
+.stylist-hero-media img {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+    object-position: right 22%;
+    display: block;
+}
+
+.stylist-hero-scrim {
+    position: absolute;
+    inset: 0;
+    background:
+        linear-gradient(96deg, rgba(14, 14, 16, 0.94) 0%, rgba(14, 14, 16, 0.82) 42%, rgba(14, 14, 16, 0.36) 68%, rgba(14, 14, 16, 0.08) 100%),
+        linear-gradient(180deg, rgba(14, 14, 16, 0.42) 0%, rgba(14, 14, 16, 0) 32%, rgba(14, 14, 16, 0.45) 100%);
+}
+
+.stylist-hero-container {
+    position: relative;
+    z-index: 2;
+    max-width: 1160px;
+}
+
+.stylist-page-breadcrumbs.is-hero {
+    margin: 0 0 18px;
+    max-width: none;
+    color: rgba(255, 255, 255, 0.62);
+}
+
+.stylist-page-breadcrumbs.is-hero a {
+    color: rgba(255, 255, 255, 0.72);
+}
+
+.stylist-page-breadcrumbs.is-hero a:hover {
+    color: #f4cdd5;
+}
+
+.stylist-page-breadcrumbs.is-hero span {
+    color: #f4cdd5;
+}
+
+.stylist-hero-copy {
+    max-width: 580px;
+}
+
+.stylist-hero-kicker {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    font-size: 0.72rem;
+    font-weight: 700;
+    letter-spacing: 0.16em;
+    text-transform: uppercase;
+    color: #f4cdd5;
+    background: rgba(229, 174, 184, 0.14);
+    border: 1px solid rgba(229, 174, 184, 0.45);
+    padding: 6px 14px;
+    border-radius: 999px;
+    margin-bottom: 16px;
+}
+
+.stylist-hero-title {
+    margin: 0 0 12px;
+    font-family: var(--font-heading, 'Playfair Display', Georgia, serif);
+    font-size: clamp(2.2rem, 4.4vw, 3.35rem);
+    font-weight: 600;
+    color: #ffffff;
+    line-height: 1.1;
+    letter-spacing: -0.01em;
+}
+
+.stylist-hero-title em {
+    color: #e5aeb8;
+    font-style: italic;
+}
+
+.stylist-hero-subtitle {
+    margin: 0 0 22px;
+    font-size: 0.98rem;
+    color: #e4e4e7;
+    line-height: 1.6;
+    max-width: 520px;
+}
+
+.stylist-hero-highlights {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 10px;
+}
+
+.stylist-hero-highlights span {
+    display: inline-flex;
+    align-items: center;
+    gap: 7px;
+    font-size: 0.76rem;
+    font-weight: 600;
+    color: #ffffff;
+    background: rgba(255, 255, 255, 0.08);
+    border: 1px solid rgba(229, 174, 184, 0.32);
+    backdrop-filter: blur(8px);
+    -webkit-backdrop-filter: blur(8px);
+    padding: 7px 13px;
+    border-radius: 999px;
+}
+
+.stylist-hero-highlights span i {
+    color: #e5aeb8;
+}
+
+.stylist-dedicated-main .stylist-dedicated-page {
+    padding-top: 40px;
+    padding-bottom: 72px;
+    min-height: auto;
+}
+
+.stylist-header.is-compact {
+    align-items: center;
+    padding-bottom: 18px;
+    margin-bottom: 20px;
+}
+
+.stylist-step-title-row {
+    margin-bottom: 20px;
+}
+
+.stylist-step-eyebrow {
+    display: inline-block;
+    font-size: 0.72rem;
+    font-weight: 700;
+    letter-spacing: 0.14em;
+    text-transform: uppercase;
+    color: #c97f8f;
+    margin-bottom: 6px;
+}
+
+.stylist-step-title-row .stylist-question-hint {
+    margin-bottom: 0;
+}
+
+/* Borderless Editorial Visual Option Cards */
+.stylist-options-grid.is-visual-grid {
+    gap: 18px;
+}
+
+.stylist-option-card.is-visual {
+    border: none;
+    padding: 0;
+    border-radius: 16px;
+    overflow: hidden;
+    background: #111111;
+    box-shadow: 0 12px 28px rgba(17, 17, 17, 0.12);
+    position: relative;
+    display: block;
+    transition: transform 0.35s cubic-bezier(0.22, 1, 0.36, 1), box-shadow 0.35s ease;
+}
+
+.stylist-option-card.is-visual:hover {
+    transform: translateY(-5px);
+    background: #111111;
+    box-shadow: 0 20px 42px rgba(17, 17, 17, 0.2), 0 0 0 2px #e5aeb8;
+}
+
+.stylist-option-card.is-visual.is-selected {
+    background: #111111;
+    box-shadow: 0 0 0 3px #e5aeb8, 0 20px 40px rgba(17, 17, 17, 0.22);
+}
+
+.stylist-visual-media {
+    position: relative;
+    width: 100%;
+    aspect-ratio: 3 / 4;
+    overflow: hidden;
+    background: #18181b;
+}
+
+.stylist-options-grid.is-cols-3 .stylist-visual-media {
+    aspect-ratio: 4 / 5;
+}
+
+.stylist-visual-media img {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+    object-position: center 18%;
+    display: block;
+    transition: transform 0.65s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.stylist-option-card.is-visual:hover .stylist-visual-media img {
+    transform: scale(1.06);
+}
+
+.stylist-visual-scrim {
+    position: absolute;
+    inset: 0;
+    background: linear-gradient(180deg, rgba(17, 17, 17, 0.04) 36%, rgba(17, 17, 17, 0.56) 72%, rgba(17, 17, 17, 0.92) 100%);
+    pointer-events: none;
+    transition: opacity 0.3s ease;
+}
+
+.stylist-visual-check {
+    position: absolute;
+    top: 12px;
+    right: 12px;
+    width: 30px;
+    height: 30px;
+    border-radius: 50%;
+    background: rgba(17, 17, 17, 0.55);
+    border: 1px solid rgba(255, 255, 255, 0.45);
+    color: transparent;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 0.78rem;
+    backdrop-filter: blur(6px);
+    -webkit-backdrop-filter: blur(6px);
+    transition: all 0.25s ease;
+    z-index: 2;
+}
+
+.stylist-option-card.is-visual:hover .stylist-visual-check {
+    border-color: #f4cdd5;
+    background: rgba(17, 17, 17, 0.75);
+}
+
+.stylist-option-card.is-visual.is-selected .stylist-visual-check {
+    background: #e5aeb8;
+    border-color: #e5aeb8;
+    color: #111111;
+    transform: scale(1.06);
+}
+
+.stylist-visual-overlay {
+    position: absolute;
+    inset: auto 0 0 0;
+    padding: 18px 16px 16px;
+    display: flex;
+    flex-direction: column;
+    gap: 5px;
+    text-align: left;
+    z-index: 2;
+}
+
+.stylist-visual-title {
+    font-family: var(--font-heading, 'Playfair Display', Georgia, serif);
+    font-size: 1.32rem;
+    font-weight: 600;
+    color: #ffffff;
+    line-height: 1.15;
+    letter-spacing: 0.01em;
+}
+
+.stylist-visual-desc {
+    font-size: 0.78rem;
+    color: rgba(255, 255, 255, 0.84);
+    line-height: 1.4;
+}
+
+.stylist-visual-cta {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    margin-top: 4px;
+    font-size: 0.72rem;
+    font-weight: 700;
+    letter-spacing: 0.1em;
+    text-transform: uppercase;
+    color: #f4cdd5;
+}
+
+.stylist-visual-cta i {
+    font-size: 0.68rem;
+    transition: transform 0.25s ease;
+}
+
+.stylist-option-card.is-visual:hover .stylist-visual-cta i {
+    transform: translateX(4px);
+}
+
+/* Editorial Styling Promise Strip below Studio */
+.stylist-atelier-strip {
+    max-width: 1120px;
+    margin: 28px auto 0;
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 18px;
+}
+
+.stylist-atelier-step {
+    background: #ffffff;
+    border: 1px solid #e5e5e7;
+    border-radius: 16px;
+    padding: 22px 22px 20px;
+    transition: border-color 0.25s ease, transform 0.25s ease;
+}
+
+.stylist-atelier-step:hover {
+    border-color: #e5aeb8;
+    transform: translateY(-2px);
+}
+
+.stylist-atelier-num {
+    display: inline-block;
+    font-family: var(--font-heading, 'Playfair Display', Georgia, serif);
+    font-size: 1.15rem;
+    font-weight: 700;
+    color: #c97f8f;
+    margin-bottom: 8px;
+}
+
+.stylist-atelier-step h4 {
+    margin: 0 0 6px;
+    font-family: var(--font-heading, 'Playfair Display', Georgia, serif);
+    font-size: 1.06rem;
+    font-weight: 600;
+    color: #111111;
+}
+
+.stylist-atelier-step p {
+    margin: 0;
+    font-size: 0.83rem;
+    color: #5a5a5f;
+    line-height: 1.52;
+}
+
+@media (max-width: 980px) {
+    .stylist-page-hero {
+        padding: 120px 0 48px;
+        min-height: 380px;
+    }
+    .stylist-atelier-strip {
+        grid-template-columns: 1fr;
+        gap: 12px;
+    }
+}
+
+@media (max-width: 680px) {
+    .stylist-page-hero {
+        padding: 108px 0 42px;
+        min-height: 360px;
+    }
+    .stylist-hero-media img {
+        object-position: 74% 16%;
+    }
+    .stylist-hero-scrim {
+        background: linear-gradient(180deg, rgba(14, 14, 16, 0.56) 0%, rgba(14, 14, 16, 0.78) 52%, rgba(14, 14, 16, 0.94) 100%);
+    }
+    .stylist-hero-title {
+        font-size: 2rem;
+    }
+    .stylist-hero-subtitle {
+        font-size: 0.88rem;
+        margin-bottom: 16px;
+    }
+    .stylist-dedicated-main .stylist-dedicated-page {
+        padding-top: 24px;
+        padding-bottom: 52px;
+    }
+    .stylist-options-grid.is-visual-grid {
+        gap: 11px;
+    }
+    .stylist-option-card.is-visual {
+        padding: 0;
+        border-radius: 13px;
+    }
+    .stylist-options-grid.is-cols-3.is-visual-grid {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+    .stylist-options-grid.is-cols-3.is-visual-grid .stylist-option-card.is-visual:last-child {
+        grid-column: 1 / -1;
+    }
+    .stylist-options-grid.is-cols-3.is-visual-grid .stylist-option-card.is-visual:last-child .stylist-visual-media {
+        aspect-ratio: 16 / 10;
+    }
+    .stylist-visual-overlay {
+        padding: 12px 11px 11px;
+    }
+    .stylist-visual-title {
+        font-size: 1.08rem;
+    }
+    .stylist-visual-desc {
+        font-size: 0.72rem;
+        display: -webkit-box;
+        -webkit-line-clamp: 2;
+        -webkit-box-orient: vertical;
+        overflow: hidden;
+    }
+}

@@ -14774,11 +14774,12 @@ document.addEventListener('keydown', function(e) {
             question: 'What is your occasion?',
             hint: 'Tell us the moment you are dressing for so we can set the right mood.',
             cols: 4,
+            visual: true,
             options: [
-                { value: 'wedding', title: 'Wedding', desc: 'Bridal, sangeet, mehendi & grand receptions', icon: 'fa-solid fa-crown' },
-                { value: 'party', title: 'Party', desc: 'Cocktail evenings, soirées & celebrations', icon: 'fa-solid fa-champagne-glasses' },
-                { value: 'office', title: 'Office', desc: 'Polished workwear & desk-to-dinner grace', icon: 'fa-solid fa-briefcase' },
-                { value: 'everyday', title: 'Everyday', desc: 'Effortless daily luxury & casual elegance', icon: 'fa-solid fa-sun' }
+                { value: 'wedding', title: 'Wedding', desc: 'Bridal, sangeet, mehendi & grand receptions', icon: 'fa-solid fa-crown', image: 'assets/stylist/occ-wedding.jpg' },
+                { value: 'party', title: 'Party', desc: 'Cocktail evenings, soirées & celebrations', icon: 'fa-solid fa-champagne-glasses', image: 'assets/stylist/occ-party.jpg' },
+                { value: 'office', title: 'Office', desc: 'Polished workwear & desk-to-dinner grace', icon: 'fa-solid fa-briefcase', image: 'assets/stylist/occ-office.jpg' },
+                { value: 'everyday', title: 'Everyday', desc: 'Effortless daily luxury & casual elegance', icon: 'fa-solid fa-sun', image: 'assets/stylist/occ-everyday.jpg' }
             ]
         },
         {
@@ -14787,11 +14788,12 @@ document.addEventListener('keydown', function(e) {
             question: 'What are you wearing?',
             hint: 'Your silhouette helps us balance neckline proportion and sparkle.',
             cols: 4,
+            visual: true,
             options: [
-                { value: 'saree', title: 'Saree', desc: 'Silk, organza, chiffon or festive drapes', icon: 'fa-solid fa-feather-pointed' },
-                { value: 'lehenga', title: 'Lehenga', desc: 'Bridal, embroidered or festive lehengas', icon: 'fa-solid fa-gem' },
-                { value: 'western', title: 'Western', desc: 'Gowns, cocktail dresses, blazers & tops', icon: 'fa-solid fa-star' },
-                { value: 'ethnic', title: 'Ethnic', desc: 'Anarkalis, kurta sets & Indo-western suits', icon: 'fa-solid fa-spa' }
+                { value: 'saree', title: 'Saree', desc: 'Silk, organza, chiffon or festive drapes', icon: 'fa-solid fa-feather-pointed', image: 'assets/stylist/outfit-saree.jpg' },
+                { value: 'lehenga', title: 'Lehenga', desc: 'Bridal, embroidered or festive lehengas', icon: 'fa-solid fa-gem', image: 'assets/stylist/outfit-lehenga.jpg' },
+                { value: 'western', title: 'Western', desc: 'Gowns, cocktail dresses, blazers & tops', icon: 'fa-solid fa-star', image: 'assets/stylist/outfit-western.jpg' },
+                { value: 'ethnic', title: 'Ethnic', desc: 'Anarkalis, kurta sets & Indo-western suits', icon: 'fa-solid fa-spa', image: 'assets/stylist/outfit-ethnic.jpg' }
             ]
         },
         {
@@ -14800,10 +14802,11 @@ document.addEventListener('keydown', function(e) {
             question: 'Which jewellery style do you prefer?',
             hint: 'Choose how bold or understated you want your jewellery to feel.',
             cols: 3,
+            visual: true,
             options: [
-                { value: 'minimalistic', title: 'Minimalistic', desc: 'Delicate studs, solitaire pendants & refined rings', icon: 'fa-regular fa-gem' },
-                { value: 'elegant', title: 'Elegant', desc: 'Graceful classic necklaces, drops & timeless bangles', icon: 'fa-solid fa-wand-sparkles' },
-                { value: 'statement', title: 'Statement', desc: 'Royal chokers, bold jhumkas & showstopping sets', icon: 'fa-solid fa-fire-flame-curved' }
+                { value: 'minimalistic', title: 'Minimalistic', desc: 'Delicate studs, solitaire pendants & refined rings', icon: 'fa-regular fa-gem', image: 'assets/stylist/style-minimalistic.jpg' },
+                { value: 'elegant', title: 'Elegant', desc: 'Graceful classic necklaces, drops & timeless bangles', icon: 'fa-solid fa-wand-sparkles', image: 'assets/stylist/style-elegant.jpg' },
+                { value: 'statement', title: 'Statement', desc: 'Royal chokers, bold jhumkas & showstopping sets', icon: 'fa-solid fa-fire-flame-curved', image: 'assets/stylist/style-statement.jpg' }
             ]
         },
         {
@@ -14812,12 +14815,13 @@ document.addEventListener('keydown', function(e) {
             question: "What's your budget?",
             hint: 'We will curate 5–8 matching pieces straight from our live atelier inventory.',
             cols: 5,
+            visual: false,
             options: [
                 { value: 'under-1999', title: 'Under ₹2,000', desc: 'Everyday treats & gifting', icon: 'fa-solid fa-indian-rupee-sign' },
                 { value: '2000-4999', title: '₹2,000 – ₹4,999', desc: 'Signature demi-fine finds', icon: 'fa-solid fa-indian-rupee-sign' },
                 { value: '5000-9999', title: '₹5,000 – ₹9,999', desc: 'Statement festive luxury', icon: 'fa-solid fa-indian-rupee-sign' },
                 { value: '10000-plus', title: '₹10,000+', desc: 'Grand bridal & heirloom', icon: 'fa-solid fa-crown' },
-                { value: 'any', title: 'Any Budget', desc: 'Show the finest overall matches', icon: 'fa-solid fa-sparkles' }
+                { value: 'any', title: 'Any Budget', desc: 'Show the finest overall matches', icon: 'fa-solid fa-wand-magic-sparkles' }
             ]
         }
     ];
@@ -14899,23 +14903,48 @@ document.addEventListener('keydown', function(e) {
         } else if (!isResults) {
             const cur = STYLIST_STEPS[state.step];
             const colsCls = cur.cols === 3 ? 'is-cols-3' : (cur.cols === 5 ? 'is-cols-5' : '');
+            const gridVisualCls = cur.visual ? 'is-visual-grid' : '';
             const selectedVal = state.answers[cur.key];
             bodyHtml = `
                 <div>
-                    <h3 class="stylist-question-heading">${_esc(cur.question)}</h3>
-                    <p class="stylist-question-hint">${_esc(cur.hint)}</p>
-                    <div class="stylist-options-grid ${colsCls}">
-                        ${cur.options.map(opt => `
-                            <button type="button" class="stylist-option-card ${selectedVal === opt.value ? 'is-selected' : ''}" onclick="sorevaStylistSelect('${cur.key}', '${opt.value}')">
-                                <span class="stylist-option-icon"><i class="${opt.icon}"></i></span>
-                                <span class="stylist-option-title">${_esc(opt.title)}</span>
-                                <span class="stylist-option-desc">${_esc(opt.desc)}</span>
-                            </button>
-                        `).join('')}
+                    <div class="stylist-step-title-row">
+                        <div>
+                            <span class="stylist-step-eyebrow">Step ${state.step + 1} of ${STYLIST_STEPS.length} • ${_esc(cur.stepLabel)}</span>
+                            <h3 class="stylist-question-heading">${_esc(cur.question)}</h3>
+                            <p class="stylist-question-hint">${_esc(cur.hint)}</p>
+                        </div>
+                    </div>
+                    <div class="stylist-options-grid ${colsCls} ${gridVisualCls}">
+                        ${cur.options.map(opt => {
+                            const isSel = selectedVal === opt.value;
+                            if (opt.image) {
+                                return `
+                                    <button type="button" class="stylist-option-card is-visual ${isSel ? 'is-selected' : ''}" onclick="sorevaStylistSelect('${cur.key}', '${opt.value}')">
+                                        <div class="stylist-visual-media">
+                                            <img src="${_esc(opt.image)}" alt="${_esc(opt.title)} — ${_esc(opt.desc)}" loading="${state.step === 0 ? 'eager' : 'lazy'}" decoding="async">
+                                            <div class="stylist-visual-scrim"></div>
+                                            <span class="stylist-visual-check" aria-hidden="true"><i class="fa-solid fa-check"></i></span>
+                                            <div class="stylist-visual-overlay">
+                                                <span class="stylist-visual-title">${_esc(opt.title)}</span>
+                                                <span class="stylist-visual-desc">${_esc(opt.desc)}</span>
+                                                <span class="stylist-visual-cta">${isSel ? 'Selected' : 'Select'} <i class="fa-solid fa-arrow-right"></i></span>
+                                            </div>
+                                        </div>
+                                    </button>
+                                `;
+                            }
+                            return `
+                                <button type="button" class="stylist-option-card ${isSel ? 'is-selected' : ''}" onclick="sorevaStylistSelect('${cur.key}', '${opt.value}')">
+                                    <span class="stylist-option-icon"><i class="${opt.icon}"></i></span>
+                                    <span class="stylist-option-title">${_esc(opt.title)}</span>
+                                    <span class="stylist-option-desc">${_esc(opt.desc)}</span>
+                                </button>
+                            `;
+                        }).join('')}
                     </div>
                     <div class="stylist-nav-footer">
                         <div>
-                            ${state.step > 0 ? `<button type="button" class="stylist-btn-ghost" onclick="sorevaStylistBack()"><i class="fa-solid fa-arrow-left"></i> Back</button>` : `<span style="font-size: 0.82rem; color: var(--text-muted, #5a5a5f);"><i class="fa-solid fa-sparkles" style="color: var(--gold-hover, #c97f8f); margin-right: 5px;"></i>4 quick steps • Instant personal picks</span>`}
+                            ${state.step > 0 ? `<button type="button" class="stylist-btn-ghost" onclick="sorevaStylistBack()"><i class="fa-solid fa-arrow-left"></i> Back</button>` : `<span style="font-size: 0.82rem; color: var(--text-muted, #5a5a5f);"><i class="fa-solid fa-wand-magic-sparkles" style="color: var(--gold-hover, #c97f8f); margin-right: 5px;"></i>4 quick steps • Instant personal picks</span>`}
                         </div>
                         <a href="${_buildWhatsAppUrl([])}" target="_blank" rel="noopener" class="stylist-btn-ghost stylist-btn-wa-outline">
                             <i class="fa-brands fa-whatsapp"></i> Or Ask a Stylist on WhatsApp
@@ -14992,8 +15021,14 @@ document.addEventListener('keydown', function(e) {
             `;
         }
 
-        return `
-            <div class="stylist-shell">
+        const hasPageHero = Boolean(document.getElementById('findYourLookHero'));
+        const shellHeaderHtml = hasPageHero ? `
+                <div class="stylist-header is-compact">
+                    <div class="stylist-header-compact-label">
+                        <span class="stylist-kicker" style="margin-bottom: 0;"><i class="fa-solid fa-wand-magic-sparkles"></i> Interactive Style Studio</span>
+                    </div>
+                    <div class="stylist-step-indicator">${stepDotsHtml}</div>
+                </div>` : `
                 <div class="stylist-header">
                     <div>
                         <span class="stylist-kicker"><i class="fa-solid fa-wand-magic-sparkles"></i> Personal Jewellery Styling Assistant</span>
@@ -15001,7 +15036,11 @@ document.addEventListener('keydown', function(e) {
                         <p class="stylist-subtitle">Answer 4 quick styling questions and discover hand-picked Sorèva creations tailored to your occasion, outfit, style, and budget.</p>
                     </div>
                     <div class="stylist-step-indicator">${stepDotsHtml}</div>
-                </div>
+                </div>`;
+
+        return `
+            <div class="stylist-shell">
+                ${shellHeaderHtml}
                 <div class="stylist-progress-track">
                     <div class="stylist-progress-fill" style="width: ${pct}%;"></div>
                 </div>
@@ -15165,10 +15204,30 @@ document.addEventListener('keydown', function(e) {
         }
     };
 
+    function _preloadStylistVisuals() {
+        if (!document.getElementById('sorevaStylistInlineMount')) return;
+        const urls = [];
+        STYLIST_STEPS.forEach((st, idx) => {
+            if (idx > 0 && Array.isArray(st.options)) {
+                st.options.forEach(o => { if (o.image) urls.push(o.image); });
+            }
+        });
+        const run = () => urls.forEach(src => { const img = new Image(); img.src = src; });
+        if (typeof window.requestIdleCallback === 'function') {
+            window.requestIdleCallback(run, { timeout: 1500 });
+        } else {
+            setTimeout(run, 400);
+        }
+    }
+
     if (document.readyState === 'loading') {
-        document.addEventListener('DOMContentLoaded', _renderIntoContainers);
+        document.addEventListener('DOMContentLoaded', () => {
+            _renderIntoContainers();
+            _preloadStylistVisuals();
+        });
     } else {
         _renderIntoContainers();
+        _preloadStylistVisuals();
     }
 })();
 
