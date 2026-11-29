@@ -64,8 +64,8 @@
 
     <style>
         /* ==========================================================================
-           SORÈVA LUXURY THEME RETURN & EXCHANGE POLICY STYLING
-           Palette: Espresso (#111111), Soft Cream (#ffffff), Champagne Gold (#e5aeb8)
+           SORÈVA LUXURY THEME — STREAMLINED RETURN & EXCHANGE POLICY
+           Palette: Black (#111111), White (#ffffff), Gray (#5a5a5f), Blush (#e5aeb8)
            ========================================================================== */
 
         body {
@@ -74,11 +74,11 @@
             min-height: 100vh;
         }
 
-        /* HERO HEADER (Luxury Espresso & Ambient Champagne Glow) */
+        /* COMPACT EDITORIAL HERO */
         .returns-hero-section {
-            background: linear-gradient(180deg, #1c1c1f 0%, var(--theme-color) 55%, #232326 100%);
-            color: var(--text-color);
-            padding: 85px 0 75px;
+            background: linear-gradient(180deg, #161618 0%, #111111 100%);
+            color: #ffffff;
+            padding: 56px 0 48px;
             position: relative;
             overflow: hidden;
             text-align: center;
@@ -90,10 +90,10 @@
             top: 50%;
             left: 50%;
             transform: translate(-50%, -50%);
-            width: min(720px, 92vw);
-            height: min(380px, 65vw);
-            background: radial-gradient(ellipse at center, rgba(229, 174, 184, 0.22) 0%, rgba(244, 205, 213, 0.06) 50%, transparent 75%);
-            filter: blur(55px);
+            width: min(620px, 90vw);
+            height: 260px;
+            background: radial-gradient(ellipse at center, rgba(229, 174, 184, 0.18) 0%, transparent 72%);
+            filter: blur(48px);
             pointer-events: none;
         }
 
@@ -101,9 +101,9 @@
             display: inline-flex;
             align-items: center;
             gap: 8px;
-            font-size: 0.82rem;
-            color: rgba(255, 255, 255, 0.65);
-            margin-bottom: 18px;
+            font-size: 0.8rem;
+            color: rgba(255, 255, 255, 0.6);
+            margin-bottom: 16px;
             position: relative;
             z-index: 2;
         }
@@ -114,39 +114,21 @@
         }
 
         .returns-breadcrumbs a:hover {
-            color: var(--gold-accent);
+            color: #e5aeb8;
         }
 
-        .returns-breadcrumbs span.sep {
-            color: rgba(229, 174, 184, 0.6);
-            font-size: 0.75rem;
-        }
-
-        .returns-badge-pill {
-            display: inline-flex;
-            align-items: center;
-            gap: 8px;
-            background: rgba(229, 174, 184, 0.12);
-            border: 1px solid rgba(229, 174, 184, 0.35);
-            padding: 6px 22px;
-            border-radius: var(--radius-full);
-            font-size: 0.78rem;
-            font-weight: 700;
-            color: var(--gold-accent);
-            text-transform: uppercase;
-            letter-spacing: 2.5px;
-            margin-bottom: 22px;
-            position: relative;
-            z-index: 2;
+        .returns-breadcrumbs .sep {
+            color: rgba(229, 174, 184, 0.55);
+            font-size: 0.72rem;
         }
 
         .returns-hero-title {
             font-family: var(--font-heading);
-            font-size: clamp(2.4rem, 5vw, 3.8rem);
+            font-size: clamp(2.1rem, 4.4vw, 3.1rem);
             font-weight: 600;
             line-height: 1.15;
             color: #ffffff;
-            margin-bottom: 18px;
+            margin: 0 0 12px;
             position: relative;
             z-index: 2;
         }
@@ -154,845 +136,318 @@
         .returns-hero-title em {
             font-style: italic;
             font-weight: 400;
-            color: var(--gold-accent);
+            color: #e5aeb8;
         }
 
         .returns-hero-subtitle {
-            max-width: 680px;
+            max-width: 580px;
             margin: 0 auto;
-            color: rgba(255, 255, 255, 0.88);
-            font-size: 1.05rem;
-            line-height: 1.8;
+            color: rgba(255, 255, 255, 0.82);
+            font-size: 0.98rem;
+            line-height: 1.7;
             font-weight: 300;
             position: relative;
             z-index: 2;
         }
 
-        .returns-hero-meta {
-            margin-top: 20px;
-            font-size: 0.82rem;
-            color: rgba(229, 174, 184, 0.9);
-            letter-spacing: 0.8px;
-            position: relative;
-            z-index: 2;
-            display: inline-flex;
-            align-items: center;
-            gap: 12px;
-        }
-
-        /* TRUST HIGHLIGHTS BAR */
-        .returns-trust-strip {
-            background: #ffffff;
-            border-bottom: 1px solid var(--border-color);
-            padding: 16px 0;
-            box-shadow: 0 2px 8px rgba(17, 17, 17, 0.02);
-        }
-
-        .returns-trust-grid {
-            display: grid;
-            grid-template-columns: repeat(4, 1fr);
-            gap: 20px;
-        }
-
-        .returns-trust-item {
-            display: flex;
-            align-items: center;
-            justify-content: center;
-            gap: 12px;
-            text-align: left;
-        }
-
-        .returns-trust-icon {
-            width: 40px;
-            height: 40px;
-            border-radius: 50%;
-            background: var(--gold-light);
-            color: var(--gold-hover);
-            display: flex;
-            align-items: center;
-            justify-content: center;
-            font-size: 1.1rem;
-            flex-shrink: 0;
-        }
-
-        .returns-trust-info strong {
-            display: block;
-            font-size: 0.85rem;
-            color: var(--theme-color);
-            font-weight: 600;
-        }
-
-        .returns-trust-info span {
-            font-size: 0.75rem;
-            color: var(--text-muted);
-        }
-
-        /* STICKY QUICK NAVIGATION BAR */
-        .returns-nav-bar {
-            background: #ffffff;
-            border-bottom: 1px solid var(--border-color);
-            position: sticky;
-            top: 70px;
-            z-index: 90;
-            box-shadow: 0 4px 15px rgba(17, 17, 17, 0.03);
-            transition: all var(--transition-fast);
-        }
-
-        .returns-nav-container {
-            display: flex;
-            align-items: center;
-            justify-content: center;
-            gap: 10px;
-            padding: 12px 16px;
-            overflow-x: auto;
-            white-space: nowrap;
-            -webkit-overflow-scrolling: touch;
-        }
-
-        .returns-nav-container::-webkit-scrollbar {
-            display: none;
-        }
-
-        .returns-nav-link {
-            display: inline-flex;
-            align-items: center;
-            gap: 6px;
-            padding: 8px 16px;
-            border-radius: var(--radius-full);
-            font-size: 0.82rem;
-            font-weight: 600;
-            color: var(--text-muted);
-            text-decoration: none;
-            background: var(--bg-cream);
-            border: 1px solid transparent;
-            transition: all var(--transition-fast);
-        }
-
-        .returns-nav-link:hover,
-        .returns-nav-link.active {
-            color: var(--theme-color);
-            background: var(--gold-light);
-            border-color: rgba(229, 174, 184, 0.4);
-        }
-
-        .returns-nav-link span.num {
-            color: var(--gold-accent);
-            font-weight: 700;
-            font-size: 0.75rem;
-        }
-
-        /* MAIN CONTENT SECTION */
+        /* MAIN CONTENT WRAPPER */
         .returns-main-wrapper {
-            padding: 60px 0 90px;
+            padding: 52px 0 76px;
         }
 
-        /* INTRO BOX */
-        .returns-intro-box {
-            background: #ffffff;
-            border: 1px solid var(--border-color);
-            border-radius: var(--radius-lg);
-            padding: 48px 50px;
-            margin-bottom: 45px;
-            text-align: center;
-            box-shadow: var(--shadow-subtle);
-            position: relative;
-        }
-
-        .returns-intro-box::before {
-            content: "✦";
-            position: absolute;
-            top: -12px;
-            left: 50%;
-            transform: translateX(-50%);
-            background: #ffffff;
-            padding: 0 14px;
-            color: var(--gold-accent);
-            font-size: 1rem;
-        }
-
-        .returns-intro-tag {
-            font-size: 0.8rem;
-            font-weight: 700;
-            letter-spacing: 3px;
-            text-transform: uppercase;
-            color: var(--gold-hover);
-            display: block;
-            margin-bottom: 8px;
-        }
-
-        .returns-intro-title {
-            font-family: var(--font-heading);
-            font-size: clamp(1.8rem, 3.2vw, 2.4rem);
-            color: var(--theme-color);
-            margin-bottom: 12px;
-            font-weight: 600;
-        }
-
-        .returns-intro-subtitle {
-            font-size: 1.12rem;
-            color: var(--gold-accent);
-            font-weight: 500;
-            margin-bottom: 16px;
-            letter-spacing: 0.3px;
-        }
-
-        .returns-intro-desc {
-            max-width: 760px;
+        .returns-content-shell {
+            max-width: 980px;
             margin: 0 auto;
-            color: var(--text-muted);
-            font-size: 1.02rem;
-            line-height: 1.85;
-        }
-
-        /* SECTION HEADERS */
-        .returns-section-header {
-            display: flex;
-            align-items: center;
-            gap: 18px;
-            margin-bottom: 26px;
-        }
-
-        .returns-section-index {
-            font-family: var(--font-heading);
-            font-size: 1.8rem;
-            font-weight: 700;
-            color: var(--gold-accent);
-            display: flex;
-            align-items: center;
-            gap: 10px;
-            line-height: 1;
-        }
-
-        .returns-section-index::after {
-            content: "";
-            display: inline-block;
-            width: 30px;
-            height: 2px;
-            background: var(--gold-accent);
-        }
-
-        .returns-section-titles h3 {
-            font-family: var(--font-heading);
-            font-size: 1.65rem;
-            color: var(--theme-color);
-            margin: 0 0 4px;
-            font-weight: 600;
-        }
-
-        .returns-section-titles p {
-            margin: 0;
-            color: var(--text-muted);
-            font-size: 0.92rem;
-        }
-
-        /* 3 PROMISE / ELIGIBILITY CARDS GRID */
-        .returns-cards-grid {
-            display: grid;
-            grid-template-columns: repeat(3, 1fr);
-            gap: 24px;
-            margin-bottom: 50px;
-        }
-
-        .returns-card-item {
-            background: #ffffff;
-            border: 1px solid var(--border-color);
-            border-radius: var(--radius-lg);
-            padding: 34px 28px;
-            position: relative;
-            transition: all var(--transition-smooth);
             display: flex;
             flex-direction: column;
-            justify-content: space-between;
-            box-shadow: var(--shadow-subtle);
+            gap: 36px;
         }
 
-        .returns-card-item:hover {
-            transform: translateY(-4px);
-            border-color: var(--gold-accent);
-            box-shadow: var(--shadow-hover);
-        }
-
-        .returns-card-icon-pill {
-            width: 48px;
-            height: 48px;
-            border-radius: 50%;
-            background: var(--gold-light);
-            border: 1px solid rgba(229, 174, 184, 0.3);
-            display: flex;
-            align-items: center;
-            justify-content: center;
-            color: var(--theme-color);
-            font-size: 1.25rem;
-            margin-bottom: 20px;
-            transition: transform var(--transition-fast);
-        }
-
-        .returns-card-item:hover .returns-card-icon-pill {
-            transform: scale(1.08) rotate(4deg);
-            color: var(--gold-hover);
-        }
-
-        .returns-card-title {
-            font-family: var(--font-heading);
-            font-size: 1.3rem;
-            font-weight: 600;
-            color: var(--theme-color);
-            margin-bottom: 12px;
-            line-height: 1.3;
-        }
-
-        .returns-card-body {
-            color: var(--text-muted);
-            font-size: 0.93rem;
-            line-height: 1.75;
+        .returns-block-heading {
             margin-bottom: 18px;
         }
 
-        .returns-card-body strong {
-            color: var(--theme-color);
-            font-weight: 600;
-        }
-
-        .returns-card-tags {
-            display: flex;
-            flex-wrap: wrap;
-            gap: 8px;
-            padding-top: 14px;
-            border-top: 1px dashed var(--border-color);
-        }
-
-        .returns-mini-tag {
+        .returns-block-eyebrow {
+            display: block;
             font-size: 0.74rem;
-            font-weight: 600;
-            color: var(--theme-color);
-            background: var(--bg-cream);
-            padding: 4px 10px;
-            border-radius: var(--radius-sm);
-            border: 1px solid var(--border-light);
-            display: inline-flex;
-            align-items: center;
-            gap: 5px;
-        }
-
-        /* 3-STEP CLAIMS PROCESS (Elevated Process Grid) */
-        .returns-steps-grid {
-            display: grid;
-            grid-template-columns: repeat(3, 1fr);
-            border: 1px solid var(--border-color);
-            border-radius: var(--radius-lg);
-            overflow: hidden;
-            background: #ffffff;
-            box-shadow: var(--shadow-subtle);
-            margin-bottom: 45px;
-        }
-
-        .returns-step-item {
-            padding: 40px 32px;
-            border-right: 1px solid var(--border-color);
-            transition: background var(--transition-smooth);
-            position: relative;
-        }
-
-        .returns-step-item:last-child {
-            border-right: none;
-        }
-
-        .returns-step-item:hover {
-            background: var(--bg-cream);
-        }
-
-        .returns-step-badge {
-            font-size: 0.75rem;
             font-weight: 700;
-            color: var(--gold-accent);
-            letter-spacing: 2.5px;
+            letter-spacing: 2.2px;
             text-transform: uppercase;
-            margin-bottom: 14px;
-            display: block;
-        }
-
-        .returns-step-icon {
-            font-size: 1.8rem;
-            color: var(--theme-color);
-            margin-bottom: 16px;
-            transition: transform var(--transition-fast);
-        }
-
-        .returns-step-item:hover .returns-step-icon {
-            transform: scale(1.1);
-            color: var(--gold-hover);
-        }
-
-        .returns-step-title {
-            font-family: var(--font-heading);
-            font-size: 1.3rem;
-            color: var(--theme-color);
-            margin-bottom: 12px;
-            font-weight: 600;
-        }
-
-        .returns-step-desc {
-            color: var(--text-muted);
-            font-size: 0.92rem;
-            line-height: 1.75;
-        }
-
-        .returns-step-desc strong {
-            color: var(--theme-color);
-            font-weight: 600;
-        }
-
-        /* 48 HOURS NOTICE BANNER */
-        .returns-notice-banner {
-            background: var(--theme-color);
-            color: var(--text-color);
-            border-radius: var(--radius-lg);
-            padding: 42px 46px;
-            margin-bottom: 50px;
-            position: relative;
-            overflow: hidden;
-            box-shadow: 0 12px 35px rgba(17, 17, 17, 0.15);
-            border: 1px solid rgba(229, 174, 184, 0.25);
-            display: flex;
-            align-items: center;
-            gap: 28px;
-        }
-
-        .returns-notice-banner::before {
-            content: "";
-            position: absolute;
-            inset: 0;
-            background: radial-gradient(circle at top right, rgba(229, 174, 184, 0.18) 0%, transparent 60%);
-            pointer-events: none;
-        }
-
-        .returns-notice-banner::after {
-            content: "48H";
-            position: absolute;
-            font-family: var(--font-heading);
-            font-size: 160px;
-            color: rgba(255, 255, 255, 0.03);
-            right: 20px;
-            top: -30px;
-            line-height: 1;
-            font-weight: 700;
-            pointer-events: none;
-        }
-
-        .returns-notice-icon {
-            width: 58px;
-            height: 58px;
-            min-width: 58px;
-            border-radius: 50%;
-            background: rgba(229, 174, 184, 0.15);
-            border: 1px solid rgba(229, 174, 184, 0.45);
-            display: flex;
-            align-items: center;
-            justify-content: center;
-            font-size: 1.6rem;
-            color: var(--gold-accent);
-            position: relative;
-            z-index: 2;
-        }
-
-        .returns-notice-content {
-            position: relative;
-            z-index: 2;
-        }
-
-        .returns-notice-content small {
-            display: block;
-            color: var(--gold-accent);
-            font-size: 0.78rem;
-            letter-spacing: 3px;
-            text-transform: uppercase;
-            font-weight: 700;
+            color: #c97f8f;
             margin-bottom: 6px;
         }
 
-        .returns-notice-content h3 {
+        .returns-block-title {
             font-family: var(--font-heading);
-            font-size: 1.5rem;
-            color: #ffffff;
-            margin: 0 0 8px;
-            font-weight: 500;
-        }
-
-        .returns-notice-content p {
-            color: rgba(255, 255, 255, 0.88);
-            font-size: 0.95rem;
-            line-height: 1.75;
+            font-size: clamp(1.45rem, 2.6vw, 1.8rem);
+            font-weight: 600;
+            color: #111111;
             margin: 0;
-            max-width: 820px;
         }
 
-        .returns-notice-content p strong {
-            color: var(--gold-badge);
-            font-weight: 600;
-        }
-
-        /* REFUND TIMELINE CARD (Full-Width Split) */
-        .returns-refund-card {
-            background: linear-gradient(135deg, #ffffff 0%, var(--bg-ivory) 100%);
-            border: 1px solid rgba(229, 174, 184, 0.35);
-            border-radius: var(--radius-lg);
-            overflow: hidden;
+        /* TWO-COLUMN CORE POLICY CARDS */
+        .policy-core-grid {
             display: grid;
-            grid-template-columns: 1.35fr 1fr;
-            box-shadow: 0 8px 28px rgba(17, 17, 17, 0.06);
-            margin-bottom: 50px;
-            transition: all var(--transition-smooth);
+            grid-template-columns: repeat(2, 1fr);
+            gap: 22px;
         }
 
-        .returns-refund-card:hover {
-            transform: translateY(-3px);
-            border-color: var(--gold-accent);
-            box-shadow: var(--shadow-hover);
-        }
-
-        .returns-refund-text {
-            padding: 45px;
-            display: flex;
-            flex-direction: column;
-            justify-content: center;
-        }
-
-        .returns-refund-tag {
-            color: var(--gold-hover);
-            font-size: 0.78rem;
-            font-weight: 700;
-            letter-spacing: 2.5px;
-            text-transform: uppercase;
-            display: block;
-            margin-bottom: 8px;
-        }
-
-        .returns-refund-title {
-            font-family: var(--font-heading);
-            font-size: 1.6rem;
-            font-weight: 600;
-            color: var(--theme-color);
-            margin-bottom: 14px;
-        }
-
-        .returns-refund-desc {
-            color: var(--text-muted);
-            font-size: 0.96rem;
-            line-height: 1.8;
-            margin-bottom: 14px;
-        }
-
-        .returns-refund-visual {
-            background: linear-gradient(135deg, #1c1c1f 0%, var(--theme-color) 100%);
-            color: #ffffff;
-            padding: 45px;
-            display: flex;
-            flex-direction: column;
-            align-items: center;
-            justify-content: center;
-            text-align: center;
-            position: relative;
-            border-left: 1px solid rgba(229, 174, 184, 0.25);
-        }
-
-        .returns-refund-visual i {
-            font-size: 3rem;
-            color: var(--gold-accent);
-            margin-bottom: 14px;
-        }
-
-        .returns-refund-visual span.badge-lbl {
-            font-size: 0.78rem;
-            letter-spacing: 2.5px;
-            text-transform: uppercase;
-            color: #dadade;
-            font-weight: 600;
-        }
-
-        .returns-refund-visual strong {
-            display: block;
-            font-family: var(--font-heading);
-            font-size: clamp(2rem, 3.5vw, 2.7rem);
-            color: #ffffff;
-            margin-top: 6px;
-            font-weight: 600;
-            line-height: 1.1;
-        }
-
-        .returns-refund-badges {
-            margin-top: 18px;
-            font-size: 0.8rem;
-            color: #e6d6da;
-            display: flex;
-            gap: 12px;
-            align-items: center;
-            justify-content: center;
-            flex-wrap: wrap;
-        }
-
-        .returns-refund-badges span {
-            background: rgba(255, 255, 255, 0.08);
-            padding: 4px 12px;
-            border-radius: var(--radius-full);
-            border: 1px solid rgba(229, 174, 184, 0.3);
-        }
-
-        /* FAQ ACCORDION SECTION */
-        .returns-faq-section {
+        .policy-core-card {
             background: #ffffff;
-            border: 1px solid var(--border-color);
-            border-radius: var(--radius-lg);
-            padding: 48px;
-            margin-bottom: 50px;
-            box-shadow: var(--shadow-subtle);
+            border: 1px solid #e5e5e7;
+            border-radius: 16px;
+            padding: 30px 28px;
+            box-shadow: 0 4px 18px rgba(17, 17, 17, 0.03);
+            transition: border-color var(--transition-fast), box-shadow var(--transition-fast);
         }
 
-        .returns-faq-header {
-            text-align: center;
-            margin-bottom: 35px;
+        .policy-core-card:hover {
+            border-color: #e5aeb8;
+            box-shadow: 0 10px 26px rgba(17, 17, 17, 0.06);
         }
 
-        .returns-faq-tag {
-            color: var(--gold-hover);
-            font-size: 0.8rem;
-            letter-spacing: 3px;
-            text-transform: uppercase;
-            font-weight: 700;
-            display: block;
-            margin-bottom: 8px;
-        }
-
-        .returns-faq-title {
-            font-family: var(--font-heading);
-            font-size: clamp(1.8rem, 3vw, 2.3rem);
-            color: var(--theme-color);
-            font-weight: 600;
-        }
-
-        .returns-faq-list {
-            max-width: 820px;
-            margin: 0 auto;
-            display: flex;
-            flex-direction: column;
-            gap: 14px;
-        }
-
-        .returns-faq-item {
-            border: 1px solid var(--border-color);
-            border-radius: var(--radius-md);
-            overflow: hidden;
-            transition: all var(--transition-fast);
-        }
-
-        .returns-faq-item.active {
-            border-color: var(--gold-accent);
-            box-shadow: 0 4px 15px rgba(229, 174, 184, 0.1);
-        }
-
-        .returns-faq-question {
-            width: 100%;
-            padding: 18px 24px;
-            background: var(--bg-cream);
-            color: var(--theme-color);
-            font-size: 1rem;
-            font-weight: 600;
-            text-align: left;
+        .policy-card-head {
             display: flex;
             align-items: center;
-            justify-content: space-between;
-            gap: 16px;
-            cursor: pointer;
-            transition: background var(--transition-fast);
+            gap: 14px;
+            margin-bottom: 18px;
+            padding-bottom: 16px;
+            border-bottom: 1px solid #f0f0f2;
         }
 
-        .returns-faq-item.active .returns-faq-question {
-            background: var(--gold-light);
-            color: var(--theme-color);
-        }
-
-        .returns-faq-icon {
-            color: var(--gold-accent);
-            font-size: 0.85rem;
-            transition: transform var(--transition-fast);
+        .policy-card-icon {
+            width: 44px;
+            height: 44px;
+            border-radius: 50%;
+            background: #fdf4f6;
+            border: 1px solid #f4cdd5;
+            color: #c97f8f;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-size: 1.05rem;
             flex-shrink: 0;
         }
 
-        .returns-faq-item.active .returns-faq-icon {
-            transform: rotate(180deg);
-        }
-
-        .returns-faq-answer {
-            max-height: 0;
-            overflow: hidden;
-            background: #ffffff;
-            transition: max-height var(--transition-smooth), padding var(--transition-smooth);
-            padding: 0 24px;
-            color: var(--text-muted);
-            font-size: 0.94rem;
-            line-height: 1.8;
-        }
-
-        .returns-faq-item.active .returns-faq-answer {
-            max-height: 300px;
-            padding: 18px 24px 22px;
-        }
-
-        /* CONCIERGE & SUPPORT CALLOUT */
-        .returns-concierge-card {
-            background: #ffffff;
-            border: 1px solid var(--border-color);
-            border-radius: var(--radius-lg);
-            padding: 50px 45px;
-            text-align: center;
-            box-shadow: var(--shadow-subtle);
-            position: relative;
-        }
-
-        .returns-concierge-tag {
-            color: var(--gold-hover);
-            font-size: 0.8rem;
-            letter-spacing: 3px;
-            text-transform: uppercase;
-            font-weight: 700;
-            display: block;
-            margin-bottom: 8px;
-        }
-
-        .returns-concierge-title {
+        .policy-card-head h2 {
             font-family: var(--font-heading);
-            font-size: clamp(1.8rem, 3vw, 2.4rem);
-            color: var(--theme-color);
-            margin-bottom: 12px;
+            font-size: 1.28rem;
+            font-weight: 600;
+            color: #111111;
+            margin: 0;
+            line-height: 1.25;
+        }
+
+        .policy-bullet-list {
+            list-style: none;
+            margin: 0;
+            padding: 0;
+            display: flex;
+            flex-direction: column;
+            gap: 12px;
+        }
+
+        .policy-bullet-list li {
+            display: flex;
+            align-items: flex-start;
+            gap: 10px;
+            font-size: 0.93rem;
+            line-height: 1.65;
+            color: #5a5a5f;
+        }
+
+        .policy-bullet-list li i {
+            color: #c97f8f;
+            font-size: 0.82rem;
+            margin-top: 5px;
+            flex-shrink: 0;
+        }
+
+        .policy-bullet-list li strong {
+            color: #111111;
             font-weight: 600;
         }
 
-        .returns-concierge-title em {
-            font-style: italic;
-            font-weight: 400;
-            color: var(--gold-accent);
+        .policy-hygiene-note {
+            margin-top: 16px;
+            padding: 11px 14px;
+            background: #f8f8f9;
+            border-left: 3px solid #e5aeb8;
+            border-radius: 0 8px 8px 0;
+            font-size: 0.84rem;
+            line-height: 1.55;
+            color: #5a5a5f;
         }
 
-        .returns-concierge-desc {
-            max-width: 660px;
-            margin: 0 auto 30px;
-            color: var(--text-muted);
-            font-size: 0.98rem;
-            line-height: 1.8;
+        .policy-hygiene-note strong {
+            color: #111111;
         }
 
-        .returns-action-group {
+        /* COMPACT 3-STEP HOW IT WORKS ROW */
+        .policy-steps-grid {
+            display: grid;
+            grid-template-columns: repeat(3, 1fr);
+            background: #ffffff;
+            border: 1px solid #e5e5e7;
+            border-radius: 16px;
+            overflow: hidden;
+            box-shadow: 0 4px 18px rgba(17, 17, 17, 0.03);
+        }
+
+        .policy-step-item {
+            padding: 28px 24px;
+            border-right: 1px solid #ececef;
+        }
+
+        .policy-step-item:last-child {
+            border-right: none;
+        }
+
+        .policy-step-num {
+            display: inline-block;
+            font-size: 0.72rem;
+            font-weight: 700;
+            letter-spacing: 2px;
+            text-transform: uppercase;
+            color: #c97f8f;
+            margin-bottom: 10px;
+        }
+
+        .policy-step-item h3 {
+            font-family: var(--font-heading);
+            font-size: 1.15rem;
+            font-weight: 600;
+            color: #111111;
+            margin: 0 0 8px;
+        }
+
+        .policy-step-item p {
+            margin: 0;
+            font-size: 0.9rem;
+            line-height: 1.65;
+            color: #5a5a5f;
+        }
+
+        .policy-step-item strong {
+            color: #111111;
+            font-weight: 600;
+        }
+
+        /* SINGLE CARE DESK BAR */
+        .policy-care-desk {
+            background: #fdf4f6;
+            border: 1px solid #e5aeb8;
+            border-radius: 16px;
+            padding: 28px 30px;
             display: flex;
             align-items: center;
-            justify-content: center;
-            gap: 16px;
+            justify-content: space-between;
+            gap: 20px;
             flex-wrap: wrap;
         }
 
-        .btn-luxury-primary {
-            background-color: var(--gold-accent);
-            color: #111111;
-            font-size: 0.88rem;
+        .policy-care-copy small {
+            display: block;
+            font-size: 0.72rem;
             font-weight: 700;
-            letter-spacing: 0.8px;
-            border-radius: var(--radius-full);
-            padding: 13px 28px;
-            display: inline-flex;
-            align-items: center;
-            gap: 10px;
-            text-decoration: none;
-            transition: all var(--transition-fast);
-            box-shadow: 0 4px 16px rgba(229, 174, 184, 0.3);
-            border: none;
-            cursor: pointer;
+            letter-spacing: 2px;
+            text-transform: uppercase;
+            color: #c97f8f;
+            margin-bottom: 5px;
         }
 
-        .btn-luxury-primary:hover {
-            background-color: #eec0c9;
-            transform: translateY(-2px);
-            box-shadow: 0 6px 20px rgba(229, 174, 184, 0.4);
-            color: #111111;
-        }
-
-        .btn-luxury-secondary {
-            background-color: transparent;
-            color: var(--theme-color);
-            border: 1px solid var(--border-color);
-            font-size: 0.88rem;
+        .policy-care-copy h2 {
+            font-family: var(--font-heading);
+            font-size: 1.35rem;
             font-weight: 600;
-            letter-spacing: 0.5px;
-            border-radius: var(--radius-full);
-            padding: 13px 26px;
-            display: inline-flex;
+            color: #111111;
+            margin: 0 0 4px;
+        }
+
+        .policy-care-copy p {
+            margin: 0;
+            font-size: 0.88rem;
+            color: #5a5a5f;
+            line-height: 1.55;
+        }
+
+        .policy-care-actions {
+            display: flex;
             align-items: center;
             gap: 10px;
+            flex-wrap: wrap;
+        }
+
+        .policy-btn-primary {
+            padding: 11px 20px;
+            border-radius: 999px;
+            background: #111111;
+            color: #ffffff;
+            font-size: 0.85rem;
+            font-weight: 600;
             text-decoration: none;
-            transition: all var(--transition-fast);
-            cursor: pointer;
+            display: inline-flex;
+            align-items: center;
+            gap: 8px;
+            transition: background var(--transition-fast), transform var(--transition-fast);
         }
 
-        .btn-luxury-secondary:hover {
-            border-color: var(--gold-accent);
-            color: var(--gold-hover);
-            background: var(--gold-light);
-            transform: translateY(-2px);
+        .policy-btn-primary:hover {
+            background: #2b2b2f;
+            color: #ffffff;
+            transform: translateY(-1px);
         }
 
-        .btn-luxury-wa {
-            border-color: rgba(37, 211, 102, 0.4);
-            color: #128c7e;
+        .policy-btn-secondary {
+            padding: 11px 18px;
+            border-radius: 999px;
+            background: #ffffff;
+            border: 1px solid #d4d4d8;
+            color: #111111;
+            font-size: 0.85rem;
+            font-weight: 600;
+            text-decoration: none;
+            display: inline-flex;
+            align-items: center;
+            gap: 8px;
+            transition: border-color var(--transition-fast), background var(--transition-fast), transform var(--transition-fast);
         }
 
-        .btn-luxury-wa:hover {
-            background: rgba(37, 211, 102, 0.08);
-            border-color: #25d366;
-            color: #075e54;
+        .policy-btn-secondary:hover {
+            border-color: #c97f8f;
+            background: #ffffff;
+            color: #111111;
+            transform: translateY(-1px);
         }
 
-        /* RESPONSIVE BREAKPOINTS */
-        @media (max-width: 992px) {
-            .returns-trust-grid {
-                grid-template-columns: repeat(2, 1fr);
-            }
-            .returns-cards-grid,
-            .returns-steps-grid {
+        /* RESPONSIVE */
+        @media (max-width: 820px) {
+            .policy-core-grid,
+            .policy-steps-grid {
                 grid-template-columns: 1fr;
             }
-            .returns-step-item {
+
+            .policy-step-item {
                 border-right: none;
-                border-bottom: 1px solid var(--border-color);
+                border-bottom: 1px solid #ececef;
             }
-            .returns-step-item:last-child {
+
+            .policy-step-item:last-child {
                 border-bottom: none;
             }
-        }
 
-        @media (max-width: 900px) {
-            .returns-refund-card {
-                grid-template-columns: 1fr;
+            .returns-hero-section {
+                padding: 44px 0 38px;
             }
 
-            .returns-refund-visual {
-                border-left: none;
-                border-top: 1px solid rgba(229, 174, 184, 0.25);
-                padding: 35px 24px;
+            .returns-main-wrapper {
+                padding: 36px 0 56px;
             }
 
-            .returns-notice-banner {
-                flex-direction: column;
-                text-align: center;
-                padding: 36px 24px;
-            }
-
-            .returns-intro-box,
-            .returns-faq-section,
-            .returns-concierge-card {
-                padding: 36px 22px;
-            }
-        }
-
-        @media (max-width: 580px) {
-            .returns-trust-grid {
-                grid-template-columns: 1fr;
+            .policy-core-card,
+            .policy-step-item,
+            .policy-care-desk {
+                padding: 24px 20px;
             }
         }
     </style>
@@ -1190,333 +645,127 @@
         </nav>
     </header>
 
-    <!-- HERO HEADER -->
+    <!-- COMPACT HERO HEADER -->
     <section class="returns-hero-section">
         <div class="returns-hero-ambient"></div>
         <div class="container">
             <div class="returns-breadcrumbs">
                 <a href="index.html">Home</a>
                 <span class="sep">/</span>
-                <a href="index.html#customer-care">Customer Care</a>
-                <span class="sep">/</span>
-                <span style="color: var(--gold-accent); font-weight: 500;">Return &amp; Exchange Policy</span>
+                <span style="color: #e5aeb8; font-weight: 500;">Return &amp; Exchange Policy</span>
             </div>
-            <br>
-            <div class="returns-badge-pill">
-                <i class="fa-solid fa-shield-heart"></i> Sorèva Care &amp; Assurance
-            </div>
-            <h1 class="returns-hero-title">7-Day Easy Exchange &amp; <em>Care</em></h1>
+            <h1 class="returns-hero-title">Return &amp; <em>Exchange</em> Policy</h1>
             <p class="returns-hero-subtitle">
-                Shop with complete peace of mind. Enjoy a 7-day exchange on eligible unused pieces, free replacement or full refund for any defective or incorrect item, and simple, human-first support — with no mandatory unboxing video.
+                Simple, fair, and transparent — every order is backed by our 7-day exchange and quality guarantee.
             </p>
-            <div class="returns-hero-meta">
-                <span><i class="fa-regular fa-clock"></i> Last Updated: 2026 Season</span>
-                <span>•</span>
-                <span><i class="fa-solid fa-check"></i> Customer-First Atelier Guarantee</span>
-            </div>
         </div>
     </section>
-
-    <!-- TRUST HIGHLIGHTS STRIP -->
-    <section class="returns-trust-strip">
-        <div class="container">
-            <div class="returns-trust-grid">
-                <div class="returns-trust-item">
-                    <div class="returns-trust-icon"><i class="fa-solid fa-arrows-rotate"></i></div>
-                    <div class="returns-trust-info">
-                        <strong>7-Day Easy Exchange</strong>
-                        <span>On Eligible Unused Pieces</span>
-                    </div>
-                </div>
-                <div class="returns-trust-item">
-                    <div class="returns-trust-icon"><i class="fa-solid fa-shield-halved"></i></div>
-                    <div class="returns-trust-info">
-                        <strong>Free Replacement / Refund</strong>
-                        <span>For Defective or Wrong Items</span>
-                    </div>
-                </div>
-                <div class="returns-trust-item">
-                    <div class="returns-trust-icon"><i class="fa-solid fa-heart"></i></div>
-                    <div class="returns-trust-info">
-                        <strong>No Mandatory Video</strong>
-                        <span>Fair Review for Genuine Claims</span>
-                    </div>
-                </div>
-                <div class="returns-trust-item">
-                    <div class="returns-trust-icon"><i class="fa-solid fa-credit-card"></i></div>
-                    <div class="returns-trust-info">
-                        <strong>5–7 Business Days</strong>
-                        <span>Swift Refund or Dispatch</span>
-                    </div>
-                </div>
-            </div>
-        </div>
-    </section>
-
-    <!-- STICKY QUICK NAVIGATION -->
-    <nav class="returns-nav-bar" aria-label="Return Policy Index">
-        <div class="returns-nav-container">
-            <a href="#quality-promise" class="returns-nav-link"><span class="num">01</span> Policy Highlights</a>
-            <a href="#claims-process" class="returns-nav-link"><span class="num">02</span> How to Return / Exchange</a>
-            <a href="#notice-48h" class="returns-nav-link"><span class="num">03</span> Fair Verification</a>
-            <a href="#refund-timeline" class="returns-nav-link"><span class="num">04</span> Refund &amp; Exchange Timeline</a>
-            <a href="#returns-faq" class="returns-nav-link"><span class="num">05</span> Helpful FAQs</a>
-            <a href="#concierge-support" class="returns-nav-link"><i class="fa-solid fa-headset" style="font-size: 0.75rem; color: var(--gold-accent);"></i> Concierge Desk</a>
-        </div>
-    </nav>
 
     <!-- MAIN BODY -->
     <main class="returns-main-wrapper">
         <div class="container">
-            <!-- Intro Statement Box -->
-            <section class="returns-intro-box">
-                <span class="returns-intro-tag">CRAFTED WITH CARE. SHOP WITH CONFIDENCE.</span>
-                <h2 class="returns-intro-title">Love Every Piece — Or Exchange It Effortlessly.</h2>
-                <div class="returns-intro-subtitle">Simple, Fair &amp; Customer-Friendly Returns &amp; Exchanges</div>
-                <p class="returns-intro-desc">
-                    Every Sorèva creation is individually hand-checked before dispatch. Whether you'd like to exchange an eligible unused piece within 7 days or need a free replacement or full refund for a defective or wrong item, our concierge team makes the process clear, fair, and stress-free.
-                </p>
-            </section>
+            <div class="returns-content-shell">
 
-            <!-- 01: POLICY HIGHLIGHTS & ELIGIBILITY -->
-            <section id="quality-promise">
-                <div class="returns-section-header">
-                    <div class="returns-section-index">01</div>
-                    <div class="returns-section-titles">
-                        <h3>Our Customer-First Policy</h3>
-                        <p>Designed around your peace of mind, transparent craftsmanship, and jewellery hygiene.</p>
+                <!-- 1. CORE POLICY (TWO CLEAR CARDS) -->
+                <section aria-labelledby="policyAtGlanceTitle">
+                    <div class="returns-block-heading">
+                        <span class="returns-block-eyebrow">Policy at a Glance</span>
+                        <h2 class="returns-block-title" id="policyAtGlanceTitle">Exchanges &amp; Refunds</h2>
                     </div>
-                </div>
 
-                <div class="returns-cards-grid">
-                    <!-- 7-Day Exchange Card -->
-                    <article class="returns-card-item">
-                        <div>
-                            <div class="returns-card-icon-pill">
-                                <i class="fa-solid fa-arrows-rotate"></i>
+                    <div class="policy-core-grid">
+                        <!-- Card 1: 7-Day Easy Exchange -->
+                        <article class="policy-core-card">
+                            <div class="policy-card-head">
+                                <div class="policy-card-icon"><i class="fa-solid fa-arrows-rotate"></i></div>
+                                <h2>7-Day Easy Exchange</h2>
                             </div>
-                            <h4 class="returns-card-title">7-Day Easy Exchange</h4>
-                            <p class="returns-card-body">
-                                Eligible <strong>unused, unworn pieces</strong> in their original signature box with tags intact can be exchanged within <strong>7 days of delivery</strong> for another style, size, or store credit. For personal hygiene, worn pieces and pierced earrings (unless defective/wrong) are excluded.
-                            </p>
-                        </div>
-                        <div class="returns-card-tags">
-                            <span class="returns-mini-tag"><i class="fa-solid fa-calendar-days"></i> Within 7 Days</span>
-                            <span class="returns-mini-tag"><i class="fa-solid fa-box-open"></i> Unused &amp; Tags Intact</span>
-                            <span class="returns-mini-tag"><i class="fa-solid fa-shield-heart"></i> Hygiene Protected</span>
-                        </div>
-                    </article>
-
-                    <!-- Defective / Incorrect Card -->
-                    <article class="returns-card-item">
-                        <div>
-                            <div class="returns-card-icon-pill">
-                                <i class="fa-solid fa-circle-check"></i>
+                            <ul class="policy-bullet-list">
+                                <li>
+                                    <i class="fa-solid fa-check"></i>
+                                    <span>Exchange eligible pieces within <strong>7 days of delivery</strong> for another style, size, or store credit.</span>
+                                </li>
+                                <li>
+                                    <i class="fa-solid fa-check"></i>
+                                    <span>Items must be <strong>unused, unworn</strong>, and returned in their original <strong>Sorèva signature box</strong> with tags intact.</span>
+                                </li>
+                            </ul>
+                            <div class="policy-hygiene-note">
+                                <strong>Hygiene &amp; Exclusions:</strong> Worn pieces, pierced earrings, and customised orders cannot be exchanged unless defective or incorrect.
                             </div>
-                            <h4 class="returns-card-title">Free Replacement or Full Refund</h4>
-                            <p class="returns-card-body">
-                                If your order ever arrives <strong>damaged in transit</strong>, has a <strong>manufacturing defect</strong>, or an <strong>incorrect item/variant</strong> was sent, we provide a <strong>free replacement or 100% full refund</strong> at zero extra cost to you.
-                            </p>
-                        </div>
-                        <div class="returns-card-tags">
-                            <span class="returns-mini-tag"><i class="fa-solid fa-truck-fast"></i> Free Replacement</span>
-                            <span class="returns-mini-tag"><i class="fa-solid fa-indian-rupee-sign"></i> 100% Full Refund</span>
-                            <span class="returns-mini-tag"><i class="fa-solid fa-gem"></i> Zero Hassle</span>
-                        </div>
-                    </article>
+                        </article>
 
-                    <!-- Fair & Simple Verification Card -->
-                    <article class="returns-card-item">
-                        <div>
-                            <div class="returns-card-icon-pill">
-                                <i class="fa-solid fa-hand-holding-heart"></i>
+                        <!-- Card 2: Defective, Damaged, or Incorrect Items -->
+                        <article class="policy-core-card">
+                            <div class="policy-card-head">
+                                <div class="policy-card-icon"><i class="fa-solid fa-shield-halved"></i></div>
+                                <h2>Defective, Damaged, or Wrong Item</h2>
                             </div>
-                            <h4 class="returns-card-title">No Mandatory Unboxing Video</h4>
-                            <p class="returns-card-body">
-                                We trust our patrons. An unboxing video is <strong>never mandatory</strong> as the sole proof for a genuine issue — clear photos of the piece or a simple description are always welcome. Our team reviews every request fairly and personally.
-                            </p>
+                            <ul class="policy-bullet-list">
+                                <li>
+                                    <i class="fa-solid fa-check"></i>
+                                    <span>Covered for a <strong>free replacement</strong> or <strong>100% full refund</strong> at zero extra cost, including free return pickup.</span>
+                                </li>
+                                <li>
+                                    <i class="fa-solid fa-check"></i>
+                                    <span><strong>No mandatory unboxing video</strong> — a clear photo or brief description is enough for genuine claims.</span>
+                                </li>
+                                <li>
+                                    <i class="fa-solid fa-check"></i>
+                                    <span>Approved refunds are credited automatically via <strong>Razorpay</strong> to your original payment method in <strong>5–7 business days</strong>.</span>
+                                </li>
+                            </ul>
+                        </article>
+                    </div>
+                </section>
+
+                <!-- 2. HOW IT WORKS (3 SHORT STEPS) -->
+                <section aria-labelledby="howItWorksTitle">
+                    <div class="returns-block-heading">
+                        <span class="returns-block-eyebrow">3 Simple Steps</span>
+                        <h2 class="returns-block-title" id="howItWorksTitle">How to Request an Exchange or Refund</h2>
+                    </div>
+
+                    <div class="policy-steps-grid">
+                        <div class="policy-step-item">
+                            <span class="policy-step-num">Step 01</span>
+                            <h3>Message Us</h3>
+                            <p>Share your <strong>Order Number</strong> on WhatsApp (<strong>+91 97411 18940</strong>) or email <strong>support@soreva.in</strong> within 7 days of delivery.</p>
                         </div>
-                        <div class="returns-card-tags">
-                            <span class="returns-mini-tag"><i class="fa-solid fa-camera"></i> Photos Welcome</span>
-                            <span class="returns-mini-tag"><i class="fa-solid fa-check"></i> Video Optional</span>
-                            <span class="returns-mini-tag"><i class="fa-brands fa-whatsapp"></i> Live Stylist Help</span>
+                        <div class="policy-step-item">
+                            <span class="policy-step-num">Step 02</span>
+                            <h3>Pack &amp; Hand Over</h3>
+                            <p>Once approved (within 24 hours), place the piece in its <strong>Sorèva signature box</strong> and hand it over via our pickup or drop-off details.</p>
                         </div>
-                    </article>
-                </div>
-            </section>
-
-            <!-- 02: CLEAR, SIMPLE RETURN & EXCHANGE INSTRUCTIONS -->
-            <section id="claims-process">
-                <div class="returns-section-header">
-                    <div class="returns-section-index">02</div>
-                    <div class="returns-section-titles">
-                        <h3>Clear, Simple 3-Step Return &amp; Exchange Instructions</h3>
-                        <p>Initiate an exchange, free replacement, or refund in under a minute — online or via WhatsApp.</p>
-                    </div>
-                </div>
-
-                <div class="returns-steps-grid">
-                    <div class="returns-step-item">
-                        <span class="returns-step-badge">STEP 01</span>
-                        <div class="returns-step-icon"><i class="fa-solid fa-receipt"></i></div>
-                        <h4 class="returns-step-title">Message Our Concierge (Within 7 Days)</h4>
-                        <p class="returns-step-desc">
-                            Simply message us on WhatsApp at <strong>+91 97411 18940</strong> or email <strong>support@soreva.in</strong> with your Order Number within <strong>7 days of delivery</strong> — no long forms required.
-                        </p>
-                    </div>
-
-                    <div class="returns-step-item">
-                        <span class="returns-step-badge">STEP 02</span>
-                        <div class="returns-step-icon"><i class="fa-solid fa-box-open"></i></div>
-                        <h4 class="returns-step-title">Pack Safely &amp; Hand Over</h4>
-                        <p class="returns-step-desc">
-                            Once approved (usually within 24 hours), place the piece back in its <strong>Sorèva signature box with original tags</strong>. We'll share simple reverse-pickup or drop-off details — completely free for defective or incorrect items.
-                        </p>
-                    </div>
-
-                    <div class="returns-step-item">
-                        <span class="returns-step-badge">STEP 03</span>
-                        <div class="returns-step-icon"><i class="fa-solid fa-building-columns"></i></div>
-                        <h4 class="returns-step-title">Receive Your Exchange or Refund</h4>
-                        <p class="returns-step-desc">
-                            As soon as your parcel reaches our atelier and clears a quick quality check, we immediately dispatch your <strong>exchange / free replacement</strong> or credit your <strong>full refund automatically via Razorpay</strong> back to your original payment method in 5–7 business days.
-                        </p>
-                    </div>
-                </div>
-
-                <!-- SIMPLE CONCIERGE ACTION STRIP (NO BULKY FORMS) -->
-                <div style="margin-top: 24px; background: #fdf4f6; border: 1px solid #e5aeb8; border-radius: 14px; padding: 20px 24px; display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 16px;">
-                    <div>
-                        <div style="font-size: 0.72rem; text-transform: uppercase; letter-spacing: 0.14em; color: #c97f8f; font-weight: 700; margin-bottom: 4px;">
-                            <i class="fa-solid fa-shield-heart"></i> Hassle-Free Care Desk
+                        <div class="policy-step-item">
+                            <span class="policy-step-num">Step 03</span>
+                            <h3>Receive Resolution</h3>
+                            <p>After a quick quality check at our atelier, your exchange or replacement ships out or your <strong>Razorpay refund</strong> is triggered right away.</p>
                         </div>
-                        <div style="font-family: var(--font-heading); font-size: 1.22rem; font-weight: 600; color: #111111;">Need an Exchange, Replacement, or Refund?</div>
-                        <div style="font-size: 0.85rem; color: #5a5a5f; margin-top: 3px;">Just share your Order Number with our Concierge — approved refunds are credited straight back to your original Razorpay payment method automatically.</div>
                     </div>
-                    <div style="display: flex; gap: 10px; flex-wrap: wrap;">
-                        <a href="https://wa.me/919741118940?text=Hi%20Sor%C3%A8va%20Concierge%2C%20I%20would%20like%20assistance%20with%20an%20exchange%20or%20refund%20for%20my%20order." target="_blank" rel="noopener" style="padding: 10px 18px; border-radius: 999px; background: #111111; color: #ffffff; font-weight: 700; font-size: 0.84rem; text-decoration: none; display: inline-flex; align-items: center; gap: 8px;">
-                            <i class="fa-brands fa-whatsapp" style="color: #e5aeb8;"></i> Message on WhatsApp
+                </section>
+
+                <!-- 3. SINGLE CARE DESK CONTACT BAR -->
+                <section class="policy-care-desk" aria-label="Sorèva Care Desk">
+                    <div class="policy-care-copy">
+                        <small><i class="fa-solid fa-headset" style="margin-right: 5px;"></i> Sorèva Care Desk</small>
+                        <h2>Need help with an order?</h2>
+                        <p>Reach out directly with your Order Number — no long forms required.</p>
+                    </div>
+                    <div class="policy-care-actions">
+                        <a href="https://wa.me/919741118940?text=Hi%20Sor%C3%A8va%20Concierge%2C%20I%20would%20like%20assistance%20with%20an%20exchange%20or%20refund%20for%20my%20order." target="_blank" rel="noopener" class="policy-btn-primary">
+                            <i class="fa-brands fa-whatsapp" style="color: #e5aeb8;"></i> WhatsApp Us
                         </a>
-                        <a href="mailto:support@soreva.in?subject=Sor%C3%A8va%20Exchange%20%2F%20Refund%20Request" style="padding: 10px 18px; border-radius: 999px; background: #ffffff; border: 1px solid #d4d4d8; color: #111111; font-weight: 600; font-size: 0.84rem; text-decoration: none; display: inline-flex; align-items: center; gap: 8px;">
-                            <i class="fa-solid fa-envelope" style="color: #c97f8f;"></i> Email support@soreva.in
+                        <a href="mailto:support@soreva.in?subject=Sor%C3%A8va%20Exchange%20%2F%20Refund%20Request" class="policy-btn-secondary">
+                            <i class="fa-solid fa-envelope" style="color: #c97f8f;"></i> support@soreva.in
+                        </a>
+                        <a href="tel:+919741118940" class="policy-btn-secondary">
+                            <i class="fa-solid fa-phone" style="color: #c97f8f;"></i> +91 97411 18940
                         </a>
                     </div>
-                </div>
-            </section>
+                </section>
 
-            <!-- 03: FAIR VERIFICATION & HYGIENE PROMISE BANNER -->
-            <section class="returns-notice-banner" id="notice-48h">
-                <div class="returns-notice-icon">
-                    <i class="fa-solid fa-heart-circle-check"></i>
-                </div>
-                <div class="returns-notice-content">
-                    <small>FAIR, HUMAN-FIRST VERIFICATION</small>
-                    <h3>No Mandatory Unboxing Video Required</h3>
-                    <p>
-                        Genuine claims should never be turned away because a video wasn't recorded. While a photo or optional clip helps us resolve transit issues even faster, <strong>an unboxing video is never mandatory as the sole evidence</strong>. Simply keep your piece unused in its original signature box with tags intact for smooth exchanges and returns.
-                    </p>
-                </div>
-            </section>
-
-            <!-- 04: REFUND & EXCHANGE TIMELINE CARD -->
-            <section id="refund-timeline">
-                <div class="returns-section-header">
-                    <div class="returns-section-index">04</div>
-                    <div class="returns-section-titles">
-                        <h3>Exchange, Replacement &amp; Refund Timeline</h3>
-                        <p>Clear, dependable turnaround once your returned piece reaches our atelier.</p>
-                    </div>
-                </div>
-
-                <div class="returns-refund-card">
-                    <div class="returns-refund-text">
-                        <span class="returns-refund-tag">SWIFT &amp; TRANSPARENT SETTLEMENT</span>
-                        <h3 class="returns-refund-title">Free Replacement, Easy Exchange, or 100% Refund</h3>
-                        <p class="returns-refund-desc">
-                            For <strong>defective, damaged, or incorrect pieces</strong>, we dispatch a free replacement immediately or issue a <strong>100% refund</strong> to your original payment source (Card, Net Banking, or UPI) with zero deductions.
-                        </p>
-                        <p class="returns-refund-desc" style="margin-bottom: 0;">
-                            For <strong>7-day exchanges on eligible unused pieces</strong>, we dispatch your newly chosen style or issue instant store credit as soon as the unused piece passes our quick hygiene &amp; packaging check.
-                        </p>
-                    </div>
-                    <div class="returns-refund-visual">
-                        <i class="fa-solid fa-calendar-check"></i>
-                        <span class="badge-lbl">Processing Window</span>
-                        <strong>5–7 Business Days</strong>
-                        <div class="returns-refund-badges">
-                            <span><i class="fa-solid fa-arrows-rotate" style="color: var(--gold-accent);"></i> 7-Day Exchange</span>
-                            <span><i class="fa-solid fa-shield-halved" style="color: var(--gold-accent);"></i> Free Replacement</span>
-                            <span><i class="fa-solid fa-check" style="color: var(--gold-accent);"></i> Original Source Refund</span>
-                        </div>
-                    </div>
-                </div>
-            </section>
-
-            <!-- 05: FAQ ACCORDION -->
-            <section class="returns-faq-section" id="returns-faq">
-                <div class="returns-faq-header">
-                    <span class="returns-faq-tag">HELPFUL GUIDANCE</span>
-                    <h2 class="returns-faq-title">Frequently Asked Questions</h2>
-                </div>
-                <div class="returns-faq-list">
-                    <div class="returns-faq-item active">
-                        <button class="returns-faq-question" type="button">
-                            <span>Which products are eligible for the 7-day exchange?</span>
-                            <i class="fa-solid fa-chevron-down returns-faq-icon"></i>
-                        </button>
-                        <div class="returns-faq-answer">
-                            Most Sorèva jewellery pieces (such as necklaces, chokers, bracelets, bangles, pendants, and rings) are eligible for an easy exchange within <strong>7 days of delivery</strong> as long as the piece is completely unused, unworn, and returned in its original signature luxury box with tags intact. To uphold strict personal hygiene standards, pierced earrings and customized pieces cannot be exchanged unless they arrive defective or incorrect.
-                        </div>
-                    </div>
-                    <div class="returns-faq-item">
-                        <button class="returns-faq-question" type="button">
-                            <span>What if I receive a defective, damaged, or wrong item?</span>
-                            <i class="fa-solid fa-chevron-down returns-faq-icon"></i>
-                        </button>
-                        <div class="returns-faq-answer">
-                            You are 100% protected. Simply reach out via the form above or WhatsApp and we will arrange a <strong>free replacement or a full refund</strong> to your original payment method (or UPI/Bank for COD orders) — including complimentary return pickup at zero cost to you.
-                        </div>
-                    </div>
-                    <div class="returns-faq-item">
-                        <button class="returns-faq-question" type="button">
-                            <span>Do I have to record an unboxing video to raise a claim?</span>
-                            <i class="fa-solid fa-chevron-down returns-faq-icon"></i>
-                        </button>
-                        <div class="returns-faq-answer">
-                            <strong>No — an unboxing video is never mandatory.</strong> While sharing photos (or an optional clip if you happened to record one) helps our team verify transit issues quickly, we evaluate every genuine request fairly and never reject a valid claim solely for lacking an unboxing video.
-                        </div>
-                    </div>
-                    <div class="returns-faq-item">
-                        <button class="returns-faq-question" type="button">
-                            <span>How long does my exchange or refund take?</span>
-                            <i class="fa-solid fa-chevron-down returns-faq-icon"></i>
-                        </button>
-                        <div class="returns-faq-answer">
-                            Requests are reviewed within 24 hours. Once the returned parcel reaches our atelier and passes a quick check, your exchange or replacement is dispatched promptly and approved refunds reflect in your original payment source within <strong>5–7 business days</strong>.
-                        </div>
-                    </div>
-                </div>
-            </section>
-
-            <!-- 06: CONCIERGE SUPPORT CARD -->
-            <section class="returns-concierge-card" id="concierge-support">
-                <span class="returns-concierge-tag">THE SORÈVA STANDARD</span>
-                <h2 class="returns-concierge-title">Quality You Can Trust. Care You Can <em>Feel</em>.</h2>
-                <p class="returns-concierge-desc">
-                    Every Sorèva piece is checked with care before it begins its journey to you. Should you have any questions regarding your delivery or order, our team is always at your service.
-                </p>
-                <div class="returns-action-group">
-                    <a href="mailto:support@soreva.in" class="btn-luxury-primary">
-                        <i class="fa-solid fa-envelope"></i> Email: support@soreva.in
-                    </a>
-                    <a href="tel:+919741118940" class="btn-luxury-secondary">
-                        <i class="fa-solid fa-phone"></i> Call: +91 97411 18940
-                    </a>
-                    <a href="https://wa.me/919741118940" target="_blank" rel="noopener" class="btn-luxury-secondary btn-luxury-wa">
-                        <i class="fa-brands fa-whatsapp" style="font-size: 1rem;"></i> WhatsApp Support
-                    </a>
-                </div>
-            </section>
+            </div>
         </div>
     </main>
 
@@ -1768,48 +1017,6 @@
     </div>
 
     <script src="app.js?v=luxury_v124"></script>
-
-    <!-- Interactive Scripts for Return & Exchange Policy -->
-    <script>
-        document.addEventListener('DOMContentLoaded', () => {
-            // Scroll Spy for Quick Nav
-            const navLinks = document.querySelectorAll('.returns-nav-link');
-            const sections = document.querySelectorAll('#quality-promise, #claims-process, #notice-48h, #refund-timeline, #returns-faq, #concierge-support');
-
-            window.addEventListener('scroll', () => {
-                let current = '';
-                const scrollPos = window.scrollY + 140;
-
-                sections.forEach(sec => {
-                    const top = sec.offsetTop;
-                    const height = sec.offsetHeight;
-                    if (scrollPos >= top && scrollPos < top + height) {
-                        current = sec.getAttribute('id');
-                    }
-                });
-
-                navLinks.forEach(link => {
-                    link.classList.remove('active');
-                    if (link.getAttribute('href') === `#${current}`) {
-                        link.classList.add('active');
-                    }
-                });
-            });
-
-            // Accordion Functionality
-            const faqItems = document.querySelectorAll('.returns-faq-item');
-            faqItems.forEach(item => {
-                const btn = item.querySelector('.returns-faq-question');
-                btn.addEventListener('click', () => {
-                    const isActive = item.classList.contains('active');
-                    faqItems.forEach(other => other.classList.remove('active'));
-                    if (!isActive) {
-                        item.classList.add('active');
-                    }
-                });
-            });
-        });
-    </script>
 
     <!-- CHECKOUT MODAL BACKDROP -->
     <div class="modal-backdrop" id="checkoutModalBackdrop" style="display: none; align-items: center; justify-content: center; z-index: 10000; position: fixed; inset: 0; background: rgba(0,0,0,0.75); backdrop-filter: blur(8px);">
