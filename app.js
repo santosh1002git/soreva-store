@@ -14738,3 +14738,413 @@ document.addEventListener('keydown', function(e) {
         if (typeof closeCheckoutModal === 'function') closeCheckoutModal();
     }
 });
+
+
+// ==========================================================================
+// FIND YOUR SORÈVA LOOK — PERSONAL JEWELLERY STYLING ASSISTANT (v112)
+// ==========================================================================
+(function initFindYourSorevaLookModule() {
+    const STYLIST_STEPS = [
+        {
+            key: 'occasion',
+            stepLabel: 'Occasion',
+            question: 'What is your occasion?',
+            hint: 'Tell us the moment you are dressing for so we can set the right mood.',
+            cols: 4,
+            options: [
+                { value: 'wedding', title: 'Wedding', desc: 'Bridal, sangeet, mehendi & grand receptions', icon: 'fa-solid fa-crown' },
+                { value: 'party', title: 'Party', desc: 'Cocktail evenings, soirées & celebrations', icon: 'fa-solid fa-champagne-glasses' },
+                { value: 'office', title: 'Office', desc: 'Polished workwear & desk-to-dinner grace', icon: 'fa-solid fa-briefcase' },
+                { value: 'everyday', title: 'Everyday', desc: 'Effortless daily luxury & casual elegance', icon: 'fa-solid fa-sun' }
+            ]
+        },
+        {
+            key: 'outfit',
+            stepLabel: 'Outfit',
+            question: 'What are you wearing?',
+            hint: 'Your silhouette helps us balance neckline proportion and sparkle.',
+            cols: 4,
+            options: [
+                { value: 'saree', title: 'Saree', desc: 'Silk, organza, chiffon or festive drapes', icon: 'fa-solid fa-feather-pointed' },
+                { value: 'lehenga', title: 'Lehenga', desc: 'Bridal, embroidered or festive lehengas', icon: 'fa-solid fa-gem' },
+                { value: 'western', title: 'Western', desc: 'Gowns, cocktail dresses, blazers & tops', icon: 'fa-solid fa-star' },
+                { value: 'ethnic', title: 'Ethnic', desc: 'Anarkalis, kurta sets & Indo-western suits', icon: 'fa-solid fa-spa' }
+            ]
+        },
+        {
+            key: 'style',
+            stepLabel: 'Style',
+            question: 'Which jewellery style do you prefer?',
+            hint: 'Choose how bold or understated you want your jewellery to feel.',
+            cols: 3,
+            options: [
+                { value: 'minimalistic', title: 'Minimalistic', desc: 'Delicate studs, solitaire pendants & refined rings', icon: 'fa-regular fa-gem' },
+                { value: 'elegant', title: 'Elegant', desc: 'Graceful classic necklaces, drops & timeless bangles', icon: 'fa-solid fa-wand-sparkles' },
+                { value: 'statement', title: 'Statement', desc: 'Royal chokers, bold jhumkas & showstopping sets', icon: 'fa-solid fa-fire-flame-curved' }
+            ]
+        },
+        {
+            key: 'budget',
+            stepLabel: 'Budget',
+            question: "What's your budget?",
+            hint: 'We will curate 5–8 matching pieces straight from our live atelier inventory.',
+            cols: 5,
+            options: [
+                { value: 'under-1999', title: 'Under ₹2,000', desc: 'Everyday treats & gifting', icon: 'fa-solid fa-indian-rupee-sign' },
+                { value: '2000-4999', title: '₹2,000 – ₹4,999', desc: 'Signature demi-fine finds', icon: 'fa-solid fa-indian-rupee-sign' },
+                { value: '5000-9999', title: '₹5,000 – ₹9,999', desc: 'Statement festive luxury', icon: 'fa-solid fa-indian-rupee-sign' },
+                { value: '10000-plus', title: '₹10,000+', desc: 'Grand bridal & heirloom', icon: 'fa-solid fa-crown' },
+                { value: 'any', title: 'Any Budget', desc: 'Show the finest overall matches', icon: 'fa-solid fa-sparkles' }
+            ]
+        }
+    ];
+
+    const state = {
+        step: 0, // 0..3 = questions, 4 = results
+        answers: { occasion: '', outfit: '', style: '', budget: '' },
+        loading: false,
+        results: null,
+        error: ''
+    };
+
+    function _esc(v) {
+        return typeof escapeHtml === 'function'
+            ? escapeHtml(String(v == null ? '' : v))
+            : String(v == null ? '' : v).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+    }
+
+    function _optionLabel(stepKey, val) {
+        const st = STYLIST_STEPS.find(s => s.key === stepKey);
+        const opt = st && st.options.find(o => o.value === val);
+        return opt ? opt.title : (val || '');
+    }
+
+    function _buildWhatsAppUrl(products) {
+        const occ = _optionLabel('occasion', state.answers.occasion) || state.answers.occasion;
+        const out = _optionLabel('outfit', state.answers.outfit) || state.answers.outfit;
+        const sty = _optionLabel('style', state.answers.style) || state.answers.style;
+        const bud = _optionLabel('budget', state.answers.budget) || 'Flexible';
+        const topNames = (products || []).slice(0, 3).map(p => `${p.name} (SKU: ${p.sku || p.id})`).join(', ');
+        const lines = [
+            "Hi Sorèva Personal Stylist! I just used 'Find Your Sorèva Look' and would love your personal styling assistance:",
+            `• Occasion: ${occ}`,
+            `• Outfit: ${out}`,
+            `• Jewellery Style: ${sty}`,
+            `• Budget: ${bud}`
+        ];
+        if (topNames) {
+            lines.push(`• Pieces that caught my eye: ${topNames}`);
+        }
+        lines.push('Could you help me style the perfect look?');
+        return `https://wa.me/919741118940?text=${encodeURIComponent(lines.join('\n'))}`;
+    }
+
+    function _renderIntoContainers() {
+        const targets = [
+            document.getElementById('sorevaStylistInlineMount'),
+            document.getElementById('sorevaStylistModalMount')
+        ].filter(Boolean);
+        if (!targets.length) return;
+
+        const html = _buildShellHtml();
+        targets.forEach(el => {
+            el.innerHTML = html;
+        });
+    }
+
+    function _buildShellHtml() {
+        const isResults = state.step >= STYLIST_STEPS.length;
+        const pct = isResults ? 100 : Math.round(((state.step + 1) / STYLIST_STEPS.length) * 100);
+
+        const stepDotsHtml = STYLIST_STEPS.map((st, idx) => {
+            const done = Boolean(state.answers[st.key]) && (idx < state.step || isResults);
+            const active = idx === state.step;
+            const cls = active ? 'is-active' : (done ? 'is-done' : '');
+            const valPreview = done ? `: ${_esc(_optionLabel(st.key, state.answers[st.key]))}` : '';
+            return `<button type="button" class="stylist-step-dot ${cls}" onclick="sorevaStylistJumpTo(${idx})">${idx + 1}. ${_esc(st.stepLabel)}${valPreview}</button>`;
+        }).join('');
+
+        let bodyHtml = '';
+        if (state.loading) {
+            bodyHtml = `
+                <div style="text-align: center; padding: 54px 16px;">
+                    <i class="fa-solid fa-wand-magic-sparkles fa-beat-fade" style="font-size: 2.2rem; color: #f3d299; margin-bottom: 14px; display: block;"></i>
+                    <h3 class="stylist-question-heading">Curating Your Personal Sorèva Look...</h3>
+                    <p class="stylist-question-hint" style="margin-bottom: 0;">Hand-picking matching pieces from our live atelier collection.</p>
+                </div>
+            `;
+        } else if (!isResults) {
+            const cur = STYLIST_STEPS[state.step];
+            const colsCls = cur.cols === 3 ? 'is-cols-3' : (cur.cols === 5 ? 'is-cols-5' : '');
+            const selectedVal = state.answers[cur.key];
+            bodyHtml = `
+                <div>
+                    <h3 class="stylist-question-heading">${_esc(cur.question)}</h3>
+                    <p class="stylist-question-hint">${_esc(cur.hint)}</p>
+                    <div class="stylist-options-grid ${colsCls}">
+                        ${cur.options.map(opt => `
+                            <button type="button" class="stylist-option-card ${selectedVal === opt.value ? 'is-selected' : ''}" onclick="sorevaStylistSelect('${cur.key}', '${opt.value}')">
+                                <span class="stylist-option-icon"><i class="${opt.icon}"></i></span>
+                                <span class="stylist-option-title">${_esc(opt.title)}</span>
+                                <span class="stylist-option-desc">${_esc(opt.desc)}</span>
+                            </button>
+                        `).join('')}
+                    </div>
+                    <div class="stylist-nav-footer">
+                        <div>
+                            ${state.step > 0 ? `<button type="button" class="stylist-btn-ghost" onclick="sorevaStylistBack()"><i class="fa-solid fa-arrow-left"></i> Back</button>` : `<span style="font-size: 0.8rem; color: rgba(255,246,240,0.6);"><i class="fa-solid fa-sparkles" style="color: #f3d299; margin-right: 5px;"></i>4 quick steps • Instant personal picks</span>`}
+                        </div>
+                        <a href="${_buildWhatsAppUrl([])}" target="_blank" rel="noopener" class="stylist-btn-ghost" style="border-color: rgba(37, 211, 102, 0.45); color: #86efac;">
+                            <i class="fa-brands fa-whatsapp"></i> Or Ask a Stylist on WhatsApp
+                        </a>
+                    </div>
+                </div>
+            `;
+        } else {
+            const res = state.results || { products: [], stylistNote: '', catalogUrl: 'catalog.html' };
+            const prods = Array.isArray(res.products) ? res.products : [];
+            const waUrl = _buildWhatsAppUrl(prods);
+
+            const cardsHtml = prods.length ? prods.map(p => {
+                const pid = String(p.id);
+                const imgUrl = typeof getCardImgUrl === 'function' ? getCardImgUrl(p.primaryImg) : (p.primaryImg || 'assets/placeholder-jewelry.svg');
+                const priceTxt = typeof formatPrice === 'function' ? formatPrice(p.priceINR || 0) : `₹${Number(p.priceINR || 0).toLocaleString('en-IN')}`;
+                const subTag = p.subCategory || (p.category ? p.category.charAt(0).toUpperCase() + p.category.slice(1) : 'Sorèva');
+                return `
+                    <div class="stylist-prod-card">
+                        <div class="stylist-prod-media" onclick="sorevaStylistOpenProduct(event, '${_esc(pid)}')">
+                            <img src="${_esc(imgUrl)}" alt="${_esc(p.name)}" loading="lazy" onerror="this.onerror=null; this.src='assets/placeholder-jewelry.svg';">
+                            <span class="stylist-prod-tag">${_esc(subTag)}</span>
+                        </div>
+                        <div class="stylist-prod-body">
+                            <h4 class="stylist-prod-name" onclick="sorevaStylistOpenProduct(event, '${_esc(pid)}')" title="${_esc(p.name)}">${_esc(p.name)}</h4>
+                            <div class="stylist-prod-price">${priceTxt}</div>
+                            <div class="stylist-prod-actions">
+                                <button type="button" class="stylist-prod-btn-bag" onclick="sorevaStylistAddToBag('${_esc(pid)}')"><i class="fa-solid fa-bag-shopping"></i> Add</button>
+                                <button type="button" class="stylist-prod-btn-view" onclick="sorevaStylistQuickView(event, '${_esc(pid)}')">Quick View</button>
+                            </div>
+                        </div>
+                    </div>
+                `;
+            }).join('') : `
+                <div style="grid-column: 1 / -1; text-align: center; padding: 36px 16px; color: rgba(255,246,240,0.75);">
+                    No exact pieces found for that combination. Try broadening your budget or chat with our WhatsApp Stylist for bespoke recommendations!
+                </div>
+            `;
+
+            bodyHtml = `
+                <div>
+                    <div class="stylist-results-summary">
+                        <div>
+                            <div class="stylist-summary-pills">
+                                <span class="stylist-summary-pill">${_esc(_optionLabel('occasion', state.answers.occasion))}</span>
+                                <span class="stylist-summary-pill">${_esc(_optionLabel('outfit', state.answers.outfit))}</span>
+                                <span class="stylist-summary-pill">${_esc(_optionLabel('style', state.answers.style))}</span>
+                                <span class="stylist-summary-pill">${_esc(_optionLabel('budget', state.answers.budget))}</span>
+                            </div>
+                            <p class="stylist-summary-note">${_esc(res.stylistNote || 'Curated pieces selected from our live atelier inventory to match your look.')}</p>
+                            ${res.relaxedBudget ? `<p style="margin: 6px 0 0; font-size: 0.78rem; color: #f3d299;">Showing our closest curated matches alongside your preferred budget range.</p>` : ''}
+                        </div>
+                        <div style="display: flex; gap: 10px; flex-wrap: wrap;">
+                            <button type="button" class="stylist-btn-ghost" onclick="sorevaStylistReset()"><i class="fa-solid fa-rotate-left"></i> Refine Look</button>
+                            <a href="${_esc(res.catalogUrl || 'catalog.html')}" class="stylist-btn-primary">Explore All Matches <i class="fa-solid fa-arrow-right"></i></a>
+                        </div>
+                    </div>
+
+                    <div class="stylist-results-grid">${cardsHtml}</div>
+
+                    <div class="stylist-whatsapp-banner">
+                        <div>
+                            <div style="font-size: 0.74rem; font-weight: 700; letter-spacing: 0.1em; text-transform: uppercase; color: #86efac; margin-bottom: 4px;">
+                                <i class="fa-brands fa-whatsapp"></i> Personal Styling Concierge
+                            </div>
+                            <div style="font-size: 0.98rem; font-weight: 600; color: #fff;">Want live real-light videos or custom matching for your exact outfit?</div>
+                            <div style="font-size: 0.82rem; color: rgba(255,246,240,0.75); margin-top: 2px;">Share your look preferences on WhatsApp — our stylists will send curated video previews &amp; pairing ideas.</div>
+                        </div>
+                        <a href="${waUrl}" target="_blank" rel="noopener" class="stylist-btn-whatsapp">
+                            <i class="fa-brands fa-whatsapp" style="font-size: 1.05rem;"></i> Chat With a Sorèva Stylist
+                        </a>
+                    </div>
+                </div>
+            `;
+        }
+
+        return `
+            <div class="stylist-shell">
+                <div class="stylist-header">
+                    <div>
+                        <span class="stylist-kicker"><i class="fa-solid fa-wand-magic-sparkles"></i> Personal Jewellery Styling Assistant</span>
+                        <h2 class="stylist-title" id="findYourLookTitle">Find Your <em>Sorèva Look</em></h2>
+                        <p class="stylist-subtitle">Answer 4 quick styling questions and discover hand-picked Sorèva creations tailored to your occasion, outfit, style, and budget.</p>
+                    </div>
+                    <div class="stylist-step-indicator">${stepDotsHtml}</div>
+                </div>
+                <div class="stylist-progress-track">
+                    <div class="stylist-progress-fill" style="width: ${pct}%;"></div>
+                </div>
+                ${bodyHtml}
+            </div>
+        `;
+    }
+
+    function _ensureProductsCachedLocally(prods) {
+        if (!Array.isArray(prods) || !prods.length) return;
+        if (!Array.isArray(PRODUCTS)) return;
+        const existing = new Set(PRODUCTS.map(p => String(p.id)));
+        prods.forEach(p => {
+            if (p && !existing.has(String(p.id))) {
+                PRODUCTS.push(p);
+                existing.add(String(p.id));
+            }
+        });
+    }
+
+    async function _loadRecommendations() {
+        state.loading = true;
+        state.step = STYLIST_STEPS.length;
+        _renderIntoContainers();
+
+        const params = new URLSearchParams({
+            occasion: state.answers.occasion || 'wedding',
+            outfit: state.answers.outfit || 'saree',
+            style: state.answers.style || 'elegant',
+            budget: state.answers.budget || 'any'
+        });
+
+        try {
+            const resp = await fetch(`/api/stylist-recommend?${params.toString()}`);
+            if (!resp.ok) throw new Error('Stylist service temporarily unavailable');
+            const data = await resp.json();
+            if (data && data.success && Array.isArray(data.products)) {
+                _ensureProductsCachedLocally(data.products);
+                state.results = data;
+            } else {
+                throw new Error('Invalid stylist response');
+            }
+        } catch (err) {
+            // Clean client-side fallback from loaded PRODUCTS
+            const fallback = (Array.isArray(PRODUCTS) ? PRODUCTS : [])
+                .filter(p => p && !p.disabled && p.active !== false && p.primaryImg)
+                .slice(0, 8);
+            state.results = {
+                products: fallback,
+                stylistNote: 'Hand-picked highlights from the Sorèva Atelier matched to your preferences.',
+                catalogUrl: 'catalog.html'
+            };
+        } finally {
+            state.loading = false;
+            _renderIntoContainers();
+        }
+    }
+
+    window.sorevaStylistSelect = function(key, val) {
+        state.answers[key] = val;
+        if (state.step < STYLIST_STEPS.length - 1) {
+            state.step += 1;
+            _renderIntoContainers();
+        } else {
+            _loadRecommendations();
+        }
+    };
+
+    window.sorevaStylistBack = function() {
+        if (state.step > 0) {
+            state.step -= 1;
+            _renderIntoContainers();
+        }
+    };
+
+    window.sorevaStylistJumpTo = function(idx) {
+        if (idx >= 0 && idx < STYLIST_STEPS.length) {
+            state.step = idx;
+            _renderIntoContainers();
+        }
+    };
+
+    window.sorevaStylistReset = function() {
+        state.step = 0;
+        state.answers = { occasion: '', outfit: '', style: '', budget: '' };
+        state.results = null;
+        _renderIntoContainers();
+    };
+
+    window.sorevaStylistAddToBag = function(pid) {
+        if (typeof addToCart === 'function') {
+            addToCart(pid, 1);
+        } else if (typeof openQuickView === 'function') {
+            openQuickView(pid);
+        }
+    };
+
+    window.sorevaStylistQuickView = function(ev, pid) {
+        if (ev) ev.stopPropagation();
+        if (typeof closeSorevaStylistModal === 'function') closeSorevaStylistModal();
+        if (typeof openQuickView === 'function') {
+            openQuickView(pid, ev);
+        } else {
+            window.location.href = `product.html?id=${encodeURIComponent(pid)}`;
+        }
+    };
+
+    window.sorevaStylistOpenProduct = function(ev, pid) {
+        if (ev) ev.stopPropagation();
+        window.open(`product.html?id=${encodeURIComponent(pid)}`, '_blank', 'noopener');
+    };
+
+    window.scrollToFindYourLook = function(ev) {
+        const sec = document.getElementById('findYourLookSection');
+        if (sec) {
+            if (ev) ev.preventDefault();
+            sec.scrollIntoView({ behavior: 'smooth', block: 'start' });
+        } else {
+            openSorevaStylistModal(ev);
+        }
+    };
+
+    function _ensureStylistModalDom() {
+        if (document.getElementById('sorevaStylistModalBackdrop')) return;
+        const backdrop = document.createElement('div');
+        backdrop.id = 'sorevaStylistModalBackdrop';
+        backdrop.className = 'stylist-modal-backdrop';
+        backdrop.setAttribute('role', 'dialog');
+        backdrop.setAttribute('aria-modal', 'true');
+        backdrop.setAttribute('aria-label', 'Find Your Sorèva Look Styling Assistant');
+        backdrop.addEventListener('click', (e) => {
+            if (e.target === backdrop) closeSorevaStylistModal();
+        });
+        backdrop.innerHTML = `
+            <div class="stylist-modal-card">
+                <button type="button" class="stylist-modal-close" onclick="closeSorevaStylistModal()" aria-label="Close Styling Assistant">
+                    <i class="fa-solid fa-xmark"></i>
+                </button>
+                <div id="sorevaStylistModalMount"></div>
+            </div>
+        `;
+        document.body.appendChild(backdrop);
+    }
+
+    window.openSorevaStylistModal = function(ev) {
+        if (ev) ev.preventDefault();
+        _ensureStylistModalDom();
+        _renderIntoContainers();
+        const backdrop = document.getElementById('sorevaStylistModalBackdrop');
+        if (backdrop) {
+            backdrop.classList.add('active');
+            document.body.style.overflow = 'hidden';
+        }
+    };
+
+    window.closeSorevaStylistModal = function() {
+        const backdrop = document.getElementById('sorevaStylistModalBackdrop');
+        if (backdrop) {
+            backdrop.classList.remove('active');
+            document.body.style.overflow = '';
+        }
+    };
+
+    if (document.readyState === 'loading') {
+        document.addEventListener('DOMContentLoaded', _renderIntoContainers);
+    } else {
+        _renderIntoContainers();
+    }
+})();

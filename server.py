@@ -10655,6 +10655,244 @@ class SorevaHandler(SimpleHTTPRequestHandler):
                 self.wfile.write(raw_b)
             return
 
+        if parsed.path == '/api/stylist-recommend':
+            _, _, _, slim_products, meta_dict = get_slim_store_data_cached()
+            if not slim_products:
+                self._send_json({"error": "Catalog unavailable"}, 500)
+                return
+
+            qs = parse_qs(parsed.query)
+            occasion = (qs.get('occasion', ['wedding'])[0] or 'wedding').strip().lower()
+            outfit = (qs.get('outfit', ['saree'])[0] or 'saree').strip().lower()
+            style = (qs.get('style', ['elegant'])[0] or 'elegant').strip().lower()
+            budget = (qs.get('budget', ['any'])[0] or 'any').strip().lower()
+
+            occ_slug_map = {
+                'wedding': 'wedding-edit',
+                'party': 'evening-edit',
+                'office': 'everyday-elegance',
+                'everyday': 'everyday-elegance',
+                'festive': 'festive-edit',
+            }
+            target_occ_slug = occ_slug_map.get(occasion, '')
+
+            def _in_budget(price_val, b_key):
+                try:
+                    pr = float(price_val or 0)
+                except Exception:
+                    pr = 0.0
+                if b_key in ('', 'any', 'all'):
+                    return True
+                if b_key == 'under-1999':
+                    return pr < 2000
+                if b_key == '2000-4999':
+                    return 2000 <= pr <= 4999
+                if b_key == '5000-9999':
+                    return 5000 <= pr <= 9999
+                if b_key == '10000-plus':
+                    return pr >= 10000
+                return True
+
+            def _dg_stylist(p):
+                dg = p.get('designGroup')
+                if dg:
+                    return str(dg)
+                img_fn = str(p.get('primaryImg') or '').split('/')[-1].split('?')[0]
+                stem = os.path.splitext(img_fn)[0]
+                m = re.match(r'^([0-9]+[A-Za-z]{2}[0-9]{2}[A-Za-z]{2,3})([0-9]+)$', stem)
+                if m:
+                    return f"{p.get('category') or 'jewellery'}_{m.group(1).upper()}"
+                return f"{p.get('category') or 'jewellery'}_{p.get('id') or img_fn}"
+
+            def _score_piece(p, strict_budget=True):
+                if not p or p.get('disabled') or p.get('active') in (0, False):
+                    return -1
+                if str(p.get('stockStatus') or '').lower() == 'out of stock' or (p.get('stockQty') is not None and p.get('stockQty', 1) <= 0):
+                    return -1
+                if not p.get('primaryImg'):
+                    return -1
+                price_inr = float(p.get('priceINR') or 0)
+                if strict_budget and not _in_budget(price_inr, budget):
+                    return -1
+
+                cat = str(p.get('category') or '').lower()
+                sub = str(p.get('subCategory') or '').lower()
+                name = str(p.get('name') or '').lower()
+                badge = str(p.get('badge') or '').lower()
+                plating = str(p.get('plating') or '').lower()
+                occs = normalize_product_occasions(p.get('occasions'))
+
+                score = 10.0
+
+                # 1. Admin-curated Shop by Occasion direct match
+                if target_occ_slug and target_occ_slug in occs:
+                    score += 36.0
+                if occasion == 'wedding' and 'festive-edit' in occs:
+                    score += 10.0
+
+                # 2. Occasion semantic cues
+                if occasion == 'wedding':
+                    if any(k in sub or k in name for k in ('bridal', 'collar', 'choker', 'jhumka', 'bangle', 'hathphool')):
+                        score += 18.0
+                    if cat in ('necklace', 'earrings', 'wristwear'):
+                        score += 6.0
+                elif occasion == 'party':
+                    if any(k in sub or k in name for k in ('classic', 'big', 'chandelier', 'cocktail', 'bracelet', 'ring', 'collar')):
+                        score += 16.0
+                    if plating in ('silver', 'rosegold', 'rhodium'):
+                        score += 5.0
+                elif occasion in ('office', 'everyday'):
+                    if any(k in sub or k in name for k in ('stud', 'tops', 'small', 'pendant', 'medium chain', 'ring', 'bracelet', 'mangalsutra')):
+                        score += 20.0
+                    if any(k in sub or k in name for k in ('bridal', 'heavy', 'hathphool')):
+                        score -= 14.0
+                    if price_inr <= 4500:
+                        score += 6.0
+
+                # 3. Outfit cues
+                if outfit == 'saree':
+                    if any(k in sub or k in name for k in ('classic', 'collar', 'jhumka', 'bangle', 'pendant', 'traditional')):
+                        score += 14.0
+                elif outfit == 'lehenga':
+                    if any(k in sub or k in name for k in ('bridal', 'collar', 'choker', 'jhumka', 'big', 'bangle', 'hathphool')):
+                        score += 16.0
+                elif outfit == 'western':
+                    if any(k in sub or k in name for k in ('bracelet', 'ring', 'pendant', 'stud', 'small', 'medium', 'classic')):
+                        score += 15.0
+                    if any(k in sub or k in name for k in ('jhumka', 'mangalsutra', 'hathphool', 'bridal')):
+                        score -= 10.0
+                elif outfit == 'ethnic':
+                    if any(k in sub or k in name for k in ('jhumka', 'medium', 'bangle', 'classic', 'pendant', 'collar')):
+                        score += 14.0
+
+                # 4. Style preference cues
+                if style == 'minimalistic':
+                    if any(k in sub or k in name for k in ('stud', 'tops', 'small', 'pendant', 'ring', 'bracelet')):
+                        score += 22.0
+                    if any(k in sub or k in name for k in ('bridal', 'collar', 'big')):
+                        score -= 14.0
+                    if price_inr <= 3500:
+                        score += 7.0
+                elif style == 'elegant':
+                    if any(k in sub or k in name for k in ('classic', 'medium', 'pendant', 'bracelet', 'ring', 'bangle')):
+                        score += 18.0
+                elif style == 'statement':
+                    if any(k in sub or k in name for k in ('bridal', 'collar', 'choker', 'big', 'jhumka', 'hathphool', 'bangle')):
+                        score += 22.0
+                    if price_inr >= 3500:
+                        score += 7.0
+
+                # 5. Merchandising quality signals (curated badges, hover photo, high rating)
+                if badge in ('bestseller', 'trending', 'new launch', 'sorèva exclusive'):
+                    score += 6.0
+                if p.get('hoverImg') and p.get('hoverImg') != p.get('primaryImg'):
+                    score += 3.0
+                if float(p.get('rating') or 0) >= 4.8:
+                    score += 2.0
+
+                return score
+
+            scored = []
+            for p in slim_products:
+                sc = _score_piece(p, strict_budget=True)
+                if sc >= 0:
+                    scored.append((sc, p))
+
+            used_relaxed_budget = False
+            if len(scored) < 8 and budget not in ('', 'any', 'all'):
+                used_relaxed_budget = True
+                scored = []
+                for p in slim_products:
+                    sc = _score_piece(p, strict_budget=False)
+                    if sc >= 0:
+                        if _in_budget(p.get('priceINR'), budget):
+                            sc += 25.0
+                        scored.append((sc, p))
+
+            scored.sort(key=lambda x: x[0], reverse=True)
+
+            # Pick 8 diverse unique-design recommendations (balanced across categories)
+            picks = []
+            seen_groups = set()
+            cat_counts = {}
+            max_per_cat = 3
+            for sc, p in scored:
+                gk = _dg_stylist(p)
+                if gk in seen_groups:
+                    continue
+                c_key = str(p.get('category') or 'other').lower()
+                if cat_counts.get(c_key, 0) >= max_per_cat:
+                    continue
+                seen_groups.add(gk)
+                cat_counts[c_key] = cat_counts.get(c_key, 0) + 1
+                picks.append(p)
+                if len(picks) >= 8:
+                    break
+
+            # Fill remaining slots up to 8 if category cap left fewer than 8
+            if len(picks) < 8:
+                for sc, p in scored:
+                    gk = _dg_stylist(p)
+                    if gk in seen_groups:
+                        continue
+                    seen_groups.add(gk)
+                    picks.append(p)
+                    if len(picks) >= 8:
+                        break
+
+            occ_labels = {
+                'wedding': 'Wedding Celebration',
+                'party': 'Party & Evening Soirée',
+                'office': 'Office & Workwear',
+                'everyday': 'Everyday Luxury',
+            }
+            outfit_labels = {
+                'saree': 'Saree',
+                'lehenga': 'Lehenga',
+                'western': 'Western Look',
+                'ethnic': 'Ethnic Ensemble',
+            }
+            style_labels = {
+                'minimalistic': 'Minimalistic',
+                'elegant': 'Elegant',
+                'statement': 'Statement',
+            }
+            note_map = {
+                'minimalistic': f"Delicate, refined silhouettes selected to complement your {outfit_labels.get(outfit, outfit)} for {occ_labels.get(occasion, occasion)} with effortless quiet-luxury sparkle.",
+                'elegant': f"Graceful, timeless pieces balanced to elevate your {outfit_labels.get(outfit, outfit)} for {occ_labels.get(occasion, occasion)} with luminous 24K gold & AAA+ CZ brilliance.",
+                'statement': f"Showstopping silhouettes curated to frame your {outfit_labels.get(outfit, outfit)} for {occ_labels.get(occasion, occasion)} — crafted to command every room you enter.",
+            }
+
+            cat_params = []
+            if target_occ_slug:
+                # Only link directly to occasion filter if products are assigned to it
+                has_occ_assigned = any(target_occ_slug in normalize_product_occasions(p.get('occasions')) for p in slim_products)
+                if has_occ_assigned:
+                    cat_params.append(f"occasion={target_occ_slug}")
+            if budget and budget not in ('any', 'all'):
+                cat_params.append(f"price={budget}")
+            catalog_url = f"catalog.html?{'&'.join(cat_params)}" if cat_params else "catalog.html"
+
+            self._custom_cache_headers = True
+            self._send_json({
+                "success": True,
+                "preferences": {
+                    "occasion": occasion,
+                    "outfit": outfit,
+                    "style": style,
+                    "budget": budget,
+                    "occasionLabel": occ_labels.get(occasion, occasion.title()),
+                    "outfitLabel": outfit_labels.get(outfit, outfit.title()),
+                    "styleLabel": style_labels.get(style, style.title()),
+                },
+                "stylistNote": note_map.get(style, note_map['elegant']),
+                "relaxedBudget": used_relaxed_budget,
+                "catalogUrl": catalog_url,
+                "totalMatched": len(scored),
+                "products": picks
+            })
+            return
+
         if parsed.path == '/api/store-data':
             if not os.path.exists(STORE_DATA_PATH):
                 self._send_json({"error": "Failed to load store data"}, 500)
