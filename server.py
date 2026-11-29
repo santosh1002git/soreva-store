@@ -5264,15 +5264,15 @@ def send_abandoned_cart_offer_email(to_email, customer_name, cart_items, subtota
 DEFAULT_NEWSLETTER_CONFIG = {
     "enabled": True,
     "title": "Join The Sorèva Circle",
-    "description": "Subscribe for private seasonal sales, new collection drops, and receive 10% OFF on your first order.",
-    "couponCode": "WELCOME10",
+    "description": "Join The Sorèva Circle to receive an exclusive voucher, early access to new drops, and private atelier offers.",
+    "couponCode": "SRV-EXCLUSIVE",
     "discountPercent": 10,
-    "discountText": "Flat 10% Off Your First Order",
-    "buttonText": "Subscribe",
+    "discountText": "Exclusive Welcome Voucher",
+    "buttonText": "Get Exclusive Voucher",
     "placeholderText": "Your email address",
-    "emailSubject": "✨ Welcome to The Sorèva Circle — Your 10% OFF Voucher (WELCOME10)",
+    "emailSubject": "✨ Welcome to The Sorèva Circle — Your Exclusive Voucher",
     "emailHeading": "Welcome to The Sorèva Circle",
-    "emailBody": "Thank you for joining our private inner circle. As a valued member, enjoy an exclusive 10% discount on your first acquisition of handcrafted demi-fine luxury jewellery.",
+    "emailBody": "Thank you for joining our private inner circle. As a valued member, enjoy your exclusive welcome voucher on handcrafted luxury jewellery.",
     "emailSupportSender": "support@soreva.in",
     "autoApply": True
 }
@@ -5355,11 +5355,21 @@ def send_newsletter_welcome_email(customer_email, coupon_code=None, discount_tex
     news_cfg = get_newsletter_config()
     notif_cfg = get_notifications_config().get("email", {})
 
-    code = (coupon_code or news_cfg.get("couponCode") or "WELCOME10").strip().upper()
+    code = (coupon_code or news_cfg.get("couponCode") or "SRV-EXCLUSIVE").strip().upper()
     pct = int(news_cfg.get("discountPercent", 10) or 10)
-    disc = discount_text or news_cfg.get("discountText", f"Flat {pct}% Off Your First Order")
-    subject = custom_subject or news_cfg.get("emailSubject") or f"✨ Welcome to The Sorèva Circle — Your {pct}% OFF Discount Code ({code})"
-    body_text = custom_body or news_cfg.get("emailBody") or f"Thank you for joining our private inner circle. As a valued member, enjoy an exclusive {pct}% discount on your first acquisition of handcrafted demi-fine luxury jewellery."
+    disc = discount_text or news_cfg.get("discountText", "Exclusive Welcome Voucher")
+    if "10%" in str(disc):
+        disc = "Exclusive Welcome Voucher"
+    raw_subj = custom_subject or news_cfg.get("emailSubject") or ""
+    if not raw_subj or "10%" in raw_subj or "WELCOME10" in raw_subj:
+        subject = f"✨ Welcome to The Sorèva Circle — Your Exclusive Voucher ({code})"
+    else:
+        subject = raw_subj
+    raw_body = custom_body or news_cfg.get("emailBody") or ""
+    if not raw_body or "10%" in raw_body:
+        body_text = "Thank you for joining our private inner circle. As a valued member, enjoy your exclusive welcome voucher on handcrafted luxury jewellery."
+    else:
+        body_text = raw_body
     heading_text = news_cfg.get("emailHeading", "Welcome to The Sorèva Circle")
 
     smtp_user = notif_cfg.get("smtpUser", "support@soreva.in").strip()
@@ -5400,18 +5410,18 @@ def send_newsletter_welcome_email(customer_email, coupon_code=None, discount_tex
               <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="margin: 22px 0 28px 0; background: rgba(14, 11, 10, 0.6); border: 2px dashed #c5a059; border-radius: 12px;">
                 <tr>
                   <td style="padding: 24px 20px; text-align: center;">
-                    <div style="font-size: 11px; text-transform: uppercase; letter-spacing: 2px; color: #c5a059; font-weight: 700; margin-bottom: 10px;">Your Exclusive {pct}% OFF Welcome Voucher</div>
-                    <div style="font-size: 30px; font-weight: 800; letter-spacing: 6px; color: #ffffff; background: #382c29; border: 1px solid #c5a059; display: inline-block; font-family: 'Courier New', monospace; padding: 8px 22px; border-radius: 8px;">
+                    <div style="font-size: 11px; text-transform: uppercase; letter-spacing: 2px; color: #e5aeb8; font-weight: 700; margin-bottom: 10px;">Your Exclusive Welcome Voucher</div>
+                    <div style="font-size: 30px; font-weight: 800; letter-spacing: 6px; color: #ffffff; background: #1c1c1f; border: 1px solid #e5aeb8; display: inline-block; font-family: 'Courier New', monospace; padding: 8px 22px; border-radius: 8px;">
                       {code}
                     </div>
-                    <div style="font-size: 14px; font-weight: 600; color: #e7dfd5; margin-top: 10px;">{disc}</div>
-                    <div style="font-size: 12px; color: #9e8e88; margin-top: 6px;">{voucher_terms_line}</div>
+                    <div style="font-size: 14px; font-weight: 600; color: #f4f4f5; margin-top: 10px;">{disc}</div>
+                    <div style="font-size: 12px; color: #a1a1aa; margin-top: 6px;">{voucher_terms_line}</div>
                   </td>
                 </tr>
               </table>
 
-              <p style="font-size: 13px; line-height: 1.6; color: #a89892; margin: 0 0 28px 0;">
-                Enter code <strong style="color: #c5a059;">{code}</strong> at checkout on soreva.in to apply your {pct}% discount. Complimentary express shipping across India and our signature luxury gift box are included.
+              <p style="font-size: 13px; line-height: 1.6; color: #d4d4d8; margin: 0 0 28px 0;">
+                Enter code <strong style="color: #e5aeb8;">{code}</strong> at checkout on soreva.in to redeem your exclusive voucher. Complimentary express shipping across India and our signature luxury gift box are included.
               </p>
 
               <table role="presentation" cellspacing="0" cellpadding="0" style="margin: 0 auto 12px auto;">
@@ -5442,7 +5452,7 @@ def send_newsletter_welcome_email(customer_email, coupon_code=None, discount_tex
 
 {body_text}
 
-Your Exclusive {pct}% OFF Welcome Discount Code: {code} ({disc})
+Your Exclusive Welcome Voucher Code: {code} ({disc})
 Apply code {code} during checkout at https://soreva.in
 
 Complimentary Express Shipping across India.
@@ -5793,10 +5803,10 @@ def send_circle_voucher_whatsapp(phone, code, discount_pct=10, discount_text="",
         except Exception:
             pass
 
-    disc_line = discount_text or f"Flat {discount_pct}% OFF Your First Order"
+    disc_line = discount_text if (discount_text and "10%" not in str(discount_text)) else "Exclusive Welcome Voucher"
     message_text = (
         f"✨ *Welcome to The Sorèva Circle* ✨\n\n"
-        f"Thank you for joining our private jewellery atelier. Here is your personal one-time welcome voucher:\n\n"
+        f"Thank you for joining our private jewellery atelier. Here is your exclusive welcome voucher:\n\n"
         f"🎟️ *Voucher Code:* `{code}`\n"
         f"💎 *Privilege:* {disc_line}\n"
         f"🔒 *Usage:* Unique single-use code (Valid until {exp_label})\n\n"
@@ -14840,7 +14850,7 @@ class SorevaHandler(SimpleHTTPRequestHandler):
                     "status": "returning_customer",
                     "email": email,
                     "phone": clean_phone,
-                    "error": "This unique 10% welcome voucher is exclusively for first-time Sorèva customers. You're already part of our circle!"
+                    "error": "This exclusive welcome voucher is offered to first-time Sorèva Circle members. You're already part of our circle!"
                 }, 200)
                 return
 
@@ -14895,9 +14905,9 @@ class SorevaHandler(SimpleHTTPRequestHandler):
 
             already_issued_note = (status == "existing_active")
             msg_text = (
-                f"Your personal {disc_pct}% OFF one-time voucher ({code}) is still active and has been resent to {email} & WhatsApp."
+                f"Your exclusive Sorèva Circle voucher ({code}) is still active and has been resent to {email} & WhatsApp."
                 if already_issued_note
-                else f"Welcome to The Sorèva Circle! Your unique {disc_pct}% OFF one-time voucher ({code}) has been sent to {email} & WhatsApp."
+                else f"Welcome to The Sorèva Circle! Your exclusive voucher ({code}) has been sent to {email} & WhatsApp."
             )
 
             self._send_json({

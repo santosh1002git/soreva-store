@@ -1388,11 +1388,12 @@
                 <div class="footer-col">
                     <h4>Join The Sorèva Circle</h4>
                     <p class="newsletter-desc">
-                        Subscribe for private seasonal sales, new collection drops, and receive <strong>10% OFF</strong> on your first order.
+                        Join The Sorèva Circle to receive an <strong>exclusive voucher</strong>, early access to new drops, and private atelier offers.
                     </p>
-                    <form class="newsletter-form" onsubmit="event.preventDefault(); if(window.showToast) window.showToast('Thank you for subscribing to Sorèva!'); else alert('Thank you for subscribing to Sorèva!'); this.reset();">
-                        <input type="email" class="newsletter-input" placeholder="Your email address" required>
-                        <button type="submit" class="newsletter-btn">Subscribe</button>
+                    <form class="newsletter-form newsletter-form-v109" onsubmit="handleNewsletterSubscribe(event)">
+                        <input type="email" class="newsletter-input newsletter-email-input" placeholder="Your email address" autocomplete="email" required>
+                        <input type="tel" class="newsletter-input newsletter-phone-input" placeholder="WhatsApp / Mobile number" autocomplete="tel" inputmode="tel" required>
+                        <button type="submit" class="newsletter-btn">Get Exclusive Voucher</button>
                     </form>
                     <div class="social-links">
                         <a href="https://www.instagram.com/soreva_jewels" target="_blank" rel="noopener" class="social-link-btn" title="Instagram"><i class="fa-brands fa-instagram"></i></a>
@@ -1583,7 +1584,7 @@
         </div>
     </div>
 
-    <script src="app.js?v=luxury_v119"></script>
+    <script src="app.js?v=luxury_v122"></script>
 
     <!-- Interactive Scripts for Privacy Policy -->
     <script>

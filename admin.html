@@ -2412,7 +2412,7 @@
                     <div class="panel-header-row">
                         <div>
                             <h3>Sorèva Circle Newsletter & Welcome Offer</h3>
-                            <p>Configure the footer subscription section, manage the automated WELCOME10 discount email sent from support@soreva.in, and track subscriber leads.</p>
+                            <p>Configure the footer subscription section, manage the automated exclusive voucher welcome email sent from support@soreva.in, and track subscriber leads.</p>
                         </div>
                         <div style="display: flex; gap: 10px; align-items: center;">
                             <button type="button" class="btn-admin-outline" onclick="loadNewsletterSettings(true)" title="Reload Settings">
@@ -2448,12 +2448,12 @@
                                     </div>
                                     <div class="form-group" style="grid-column: span 2;">
                                         <label>Subtitle / Description</label>
-                                        <textarea id="newsletterConfigDesc" rows="2" oninput="updateNewsletterPreview()">Subscribe for private seasonal sales, new collection drops, and receive 10% OFF on your first order.</textarea>
+                                        <textarea id="newsletterConfigDesc" rows="2" oninput="updateNewsletterPreview()">Join The Sorèva Circle to receive an exclusive voucher, early access to new drops, and private atelier offers.</textarea>
                                     </div>
                                     <div class="form-group">
                                         <label>Welcome Coupon Code</label>
-                                        <input type="text" id="newsletterConfigCouponCode" value="WELCOME10" style="text-transform: uppercase; font-weight: 700; color: var(--gold-light); letter-spacing: 1px;" oninput="updateNewsletterPreview()">
-                                        <small style="color: var(--text-muted); font-size: 0.75rem;">Coupon automatically dispatched to client upon subscribing.</small>
+                                        <input type="text" id="newsletterConfigCouponCode" value="SRV-EXCLUSIVE" style="text-transform: uppercase; font-weight: 700; color: var(--gold-light); letter-spacing: 1px;" oninput="updateNewsletterPreview()">
+                                        <small style="color: var(--text-muted); font-size: 0.75rem;">Exclusive voucher automatically dispatched to client upon joining.</small>
                                     </div>
                                     <div class="form-group">
                                         <label>Discount Percentage (%)</label>
@@ -2462,7 +2462,7 @@
                                     </div>
                                     <div class="form-group" style="grid-column: span 2;">
                                         <label>Discount Benefit Text</label>
-                                        <input type="text" id="newsletterConfigDiscountText" value="Flat 10% Off Your First Order" oninput="updateNewsletterPreview()">
+                                        <input type="text" id="newsletterConfigDiscountText" value="Exclusive Welcome Voucher" oninput="updateNewsletterPreview()">
                                     </div>
                                     <div class="form-group" style="grid-column: span 2;">
                                         <label class="switch-control" style="display: inline-flex; align-items: center; gap: 10px; cursor: pointer;">
@@ -2486,7 +2486,7 @@
                                 <div class="form-grid" style="display: flex; flex-direction: column; gap: 14px;">
                                     <div class="form-group">
                                         <label>Email Subject Line</label>
-                                        <input type="text" id="newsletterEmailSubject" value="✨ Welcome to The Sorèva Circle — Your 10% OFF Voucher (WELCOME10)">
+                                        <input type="text" id="newsletterEmailSubject" value="✨ Welcome to The Sorèva Circle — Your Exclusive Voucher">
                                     </div>
                                     <div class="form-group">
                                         <label>Email Greeting / Heading</label>
@@ -2494,7 +2494,7 @@
                                     </div>
                                     <div class="form-group">
                                         <label>Email Message Body</label>
-                                        <textarea id="newsletterEmailBody" rows="3">Thank you for joining our private inner circle. As a valued member, enjoy an exclusive 10% discount on your first acquisition of handcrafted demi-fine luxury jewellery.</textarea>
+                                        <textarea id="newsletterEmailBody" rows="3">Thank you for joining our private inner circle. As a valued member, enjoy your exclusive welcome voucher on handcrafted luxury jewellery.</textarea>
                                     </div>
 
                                     <!-- Send Test Email Helper -->
@@ -2531,13 +2531,13 @@
                                         <h4 id="previewNewsletterTitle" style="font-family: 'Playfair Display', Georgia, serif; font-size: 1.45rem; color: #fbf8f5; margin: 0 0 6px 0; font-weight: 700;">Join The Sorèva Circle</h4>
                                         <div style="width: 44px; height: 2px; background: #c5a059; margin-bottom: 14px;"></div>
                                         <p id="previewNewsletterDesc" style="font-size: 0.9rem; line-height: 1.6; color: #d1c7c2; margin: 0;">
-                                            Subscribe for private seasonal sales, new collection drops, and receive <strong style="color: #fff; font-weight: 700;">10% OFF</strong> on your first order.
+                                            Join The Sorèva Circle to receive an <strong style="color: #fff; font-weight: 700;">exclusive voucher</strong>, early access to new drops, and private atelier offers.
                                         </p>
                                     </div>
                                     
                                     <div style="display: flex; margin-bottom: 18px; border-radius: 6px; overflow: hidden; border: 1px solid rgba(255,255,255,0.2);">
                                         <input type="text" placeholder="Your email address" readonly style="flex: 1; background: #1a1413; border: none; padding: 12px 14px; color: #aaa; font-size: 0.88rem; outline: none;">
-                                        <button type="button" style="background: linear-gradient(135deg, #c5a059 0%, #aa8232 100%); color: #1a1413; border: none; padding: 12px 20px; font-weight: 700; font-size: 0.88rem; cursor: default;">Subscribe</button>
+                                        <button type="button" style="background: #e5aeb8; color: #111111; border: none; padding: 12px 20px; font-weight: 700; font-size: 0.88rem; cursor: default;">Get Exclusive Voucher</button>
                                     </div>
 
                                     <div style="display: flex; gap: 10px; align-items: center;">

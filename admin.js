@@ -10390,28 +10390,28 @@ async function loadNewsletterSettings(isRefresh = false) {
         if (inpTitle) inpTitle.value = cfg.title || 'Join The Sorèva Circle';
 
         const inpDesc = document.getElementById('newsletterConfigDesc');
-        if (inpDesc) inpDesc.value = cfg.description || 'Subscribe for private seasonal sales, new collection drops, and receive 10% OFF on your first order.';
+        if (inpDesc) inpDesc.value = cfg.description || 'Join The Sorèva Circle to receive an exclusive voucher, early access to new drops, and private atelier offers.';
 
         const inpCoupon = document.getElementById('newsletterConfigCouponCode');
-        if (inpCoupon) inpCoupon.value = cfg.couponCode || 'WELCOME10';
+        if (inpCoupon) inpCoupon.value = cfg.couponCode || 'SRV-EXCLUSIVE';
 
         const inpPct = document.getElementById('newsletterConfigDiscountPercent');
         if (inpPct) inpPct.value = cfg.discountPercent !== undefined ? cfg.discountPercent : 10;
 
         const inpDiscText = document.getElementById('newsletterConfigDiscountText');
-        if (inpDiscText) inpDiscText.value = cfg.discountText || 'Flat 10% Off Your First Order';
+        if (inpDiscText) inpDiscText.value = cfg.discountText || 'Exclusive Welcome Voucher';
 
         const chkAutoApply = document.getElementById('newsletterConfigAutoApply');
         if (chkAutoApply) chkAutoApply.checked = cfg.autoApply !== false;
 
         const inpSubj = document.getElementById('newsletterEmailSubject');
-        if (inpSubj) inpSubj.value = cfg.emailSubject || '✨ Welcome to The Sorèva Circle — Your 10% OFF Voucher (WELCOME10)';
+        if (inpSubj) inpSubj.value = cfg.emailSubject || '✨ Welcome to The Sorèva Circle — Your Exclusive Voucher';
 
         const inpHd = document.getElementById('newsletterEmailHeading');
         if (inpHd) inpHd.value = cfg.emailHeading || 'Welcome to The Sorèva Circle';
 
         const inpBody = document.getElementById('newsletterEmailBody');
-        if (inpBody) inpBody.value = cfg.emailBody || 'Thank you for joining our private inner circle. As a valued member, enjoy an exclusive 10% discount on your first acquisition of handcrafted demi-fine luxury jewellery.';
+        if (inpBody) inpBody.value = cfg.emailBody || 'Thank you for joining our private inner circle. As a valued member, enjoy your exclusive welcome voucher on handcrafted luxury jewellery.';
 
         const badge = document.getElementById('newsletterSubscribersBadge');
         if (badge) badge.textContent = `${data.subscribersCount || 0} Subscribers`;
@@ -10449,7 +10449,7 @@ async function loadNewsletterSettings(isRefresh = false) {
 
 function updateNewsletterPreview() {
     const title = document.getElementById('newsletterConfigTitle')?.value || 'Join The Sorèva Circle';
-    const desc = document.getElementById('newsletterConfigDesc')?.value || 'Subscribe for private seasonal sales, new collection drops, and receive 10% OFF on your first order.';
+    const desc = document.getElementById('newsletterConfigDesc')?.value || 'Join The Sorèva Circle to receive an exclusive voucher, early access to new drops, and private atelier offers.';
     const enabled = document.getElementById('newsletterConfigEnabled')?.checked;
 
     const prevCard = document.getElementById('adminNewsletterPreviewCard');
@@ -10474,9 +10474,9 @@ async function saveNewsletterSettings() {
     const enabled = document.getElementById('newsletterConfigEnabled')?.checked ?? true;
     const title = (document.getElementById('newsletterConfigTitle')?.value || '').trim();
     const description = (document.getElementById('newsletterConfigDesc')?.value || '').trim();
-    const couponCode = (document.getElementById('newsletterConfigCouponCode')?.value || 'WELCOME10').trim().toUpperCase();
+    const couponCode = (document.getElementById('newsletterConfigCouponCode')?.value || 'SRV-EXCLUSIVE').trim().toUpperCase();
     const discountPercent = parseInt(document.getElementById('newsletterConfigDiscountPercent')?.value || '10', 10);
-    const discountText = (document.getElementById('newsletterConfigDiscountText')?.value || 'Flat 10% Off Your First Order').trim();
+    const discountText = (document.getElementById('newsletterConfigDiscountText')?.value || 'Exclusive Welcome Voucher').trim();
     const autoApply = document.getElementById('newsletterConfigAutoApply')?.checked ?? true;
     const emailSubject = (document.getElementById('newsletterEmailSubject')?.value || '').trim();
     const emailHeading = (document.getElementById('newsletterEmailHeading')?.value || '').trim();

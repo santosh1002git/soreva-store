@@ -14009,7 +14009,7 @@ async function handleNewsletterSubscribe(event) {
         return;
     }
 
-    const origBtnText = submitBtn ? submitBtn.innerHTML : 'Get 10% Voucher';
+    const origBtnText = submitBtn ? submitBtn.innerHTML : 'Get Exclusive Voucher';
     form.dataset.subscribing = '1';
     if (submitBtn) {
         submitBtn.disabled = true;
@@ -14048,7 +14048,7 @@ async function handleNewsletterSubscribe(event) {
                 active: true,
                 singleUse: true,
                 expiresAt: data.expiresAt || null,
-                description: `${discPct}% OFF • Unique Single-Use Sorèva Circle Voucher`
+                description: 'Exclusive Sorèva Circle Welcome Voucher'
             };
             appliedCoupon = personalVoucher;
             window.appliedCoupon = personalVoucher;
@@ -14068,16 +14068,16 @@ async function handleNewsletterSubscribe(event) {
             if (typeof renderCartSummary === 'function') renderCartSummary();
 
             if (typeof showToast === 'function') {
-                showToast(`✨ Welcome to The Sorèva Circle! Your unique one-time voucher ${code} (${discPct}% OFF) has been sent to Email & WhatsApp and applied to your bag.`);
+                showToast(`✨ Welcome to The Sorèva Circle! Your exclusive voucher ${code} has been sent to Email & WhatsApp and applied to your bag.`);
             }
             if (typeof trackMetaLead === 'function') {
-                trackMetaLead({ email, phone: rawPhone, source: 'The Sorèva Circle Unique Voucher', couponCode: code });
+                trackMetaLead({ email, phone: rawPhone, source: 'The Sorèva Circle Exclusive Voucher', couponCode: code });
             }
 
             const safeCode = code.replace(/[^A-Z0-9-]/g, '');
             showInlineFeedback(
                 `<div class="newsletter-voucher-card">` +
-                    `<div class="nv-top"><i class="fa-solid fa-sparkles"></i> Your Unique ${discPct}% OFF Voucher (One-Time Use)</div>` +
+                    `<div class="nv-top"><i class="fa-solid fa-wand-magic-sparkles"></i> Your Exclusive Sorèva Circle Voucher</div>` +
                     `<div class="nv-code-row">` +
                         `<code class="nv-code">${safeCode}</code>` +
                         `<button type="button" class="nv-copy-btn" onclick="navigator.clipboard && navigator.clipboard.writeText('${safeCode}'); if(typeof showToast==='function') showToast('Voucher ${safeCode} copied!');">Copy</button>` +
@@ -14130,7 +14130,7 @@ document.addEventListener('DOMContentLoaded', () => {
                 form.classList.add('newsletter-form-v109');
             }
             if (btn && btn.textContent.trim().toLowerCase() === 'subscribe') {
-                btn.textContent = 'Get 10% Voucher';
+                btn.textContent = 'Get Exclusive Voucher';
             }
         }
         if (!form.getAttribute('onsubmit')) {
