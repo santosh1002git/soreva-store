@@ -3268,6 +3268,29 @@ function initMobileNav() {
             </div>
 
             <div class="mobile-drawer-body">
+                <div class="mobile-nav-section-title">Explore Sorèva</div>
+                <a href="about-us.html" class="mobile-nav-direct-link" onclick="closeMobileNavDrawer()"><i class="fa-solid fa-landmark"></i> The Maison</a>
+                <a href="find-your-look.html" class="mobile-nav-direct-link" onclick="closeMobileNavDrawer()" style="color: var(--gold-accent); font-weight: 600;"><i class="fa-solid fa-wand-magic-sparkles"></i> Find Your Look</a>
+
+                <!-- Shop by Occasion -->
+                <div class="mobile-nav-acc-item">
+                    <button type="button" class="mobile-nav-acc-header" onclick="toggleMobileNavAccordion(this)">
+                        <span class="mobile-nav-acc-title">
+                            <i class="fa-solid fa-crown"></i> Shop by Occasion
+                        </span>
+                        <span class="mobile-nav-acc-meta">
+                            <span class="mobile-nav-badge">4 Edits</span>
+                            <i class="fa-solid fa-chevron-down mobile-nav-chevron"></i>
+                        </span>
+                    </button>
+                    <div class="mobile-nav-acc-body">
+                        <a href="catalog.html?occasion=wedding-edit" class="mobile-nav-sub-link" onclick="closeMobileNavDrawer()">The Wedding Edit</a>
+                        <a href="catalog.html?occasion=festive-edit" class="mobile-nav-sub-link" onclick="closeMobileNavDrawer()">The Festive Edit</a>
+                        <a href="catalog.html?occasion=everyday-elegance" class="mobile-nav-sub-link" onclick="closeMobileNavDrawer()">Everyday Elegance</a>
+                        <a href="catalog.html?occasion=evening-edit" class="mobile-nav-sub-link" onclick="closeMobileNavDrawer()">The Evening Edit</a>
+                    </div>
+                </div>
+
                 <div class="mobile-nav-section-title">Jewellery Collections</div>
 
                 <!-- 1. Necklaces -->
@@ -3369,6 +3392,8 @@ function initMobileNav() {
 
 
 
+                <a href="catalog.html" class="mobile-nav-direct-link" onclick="closeMobileNavDrawer()" style="color: var(--gold-accent); font-weight: 600;"><i class="fa-solid fa-gem"></i> All Products</a>
+
                 <div class="mobile-nav-section-title">Discover Sorèva</div>
                 <button type="button" class="mobile-nav-direct-link" onclick="closeMobileNavDrawer(); openWishlistDrawer();" style="width: 100%; text-align: left; background: none; border: none; cursor: pointer; display: flex; align-items: center; justify-content: space-between; padding: 12px 0;">
                     <span><i class="fa-solid fa-heart" style="color: #e02424; margin-right: 10px;"></i> Saved Favourites</span>
@@ -3378,9 +3403,6 @@ function initMobileNav() {
                     <span><i class="fa-solid fa-cart-shopping" style="color: var(--gold-accent); margin-right: 10px;"></i> Shopping Cart</span>
                     <span class="badge-count cart-count-badge" style="position: static; transform: none; display: inline-flex; align-items: center; justify-content: center; width: 22px; height: 22px; font-size: 0.75rem; border-radius: 50%; background: var(--gold-accent); color: #0b0b0d; font-weight: 700;">0</span>
                 </button>
-                <a href="catalog.html" class="mobile-nav-direct-link" onclick="closeMobileNavDrawer()"><i class="fa-solid fa-gem"></i> All Products Catalog</a>
-                <a href="about-us.html" class="mobile-nav-direct-link" onclick="closeMobileNavDrawer()"><i class="fa-solid fa-landmark"></i> The Maison</a>
-                <a href="find-your-look.html" class="mobile-nav-direct-link" onclick="closeMobileNavDrawer()" style="color: var(--gold-accent); font-weight: 600;"><i class="fa-solid fa-wand-magic-sparkles"></i> Find Your Look</a>
                 <a href="contact-us.html" class="mobile-nav-direct-link" onclick="closeMobileNavDrawer()"><i class="fa-solid fa-headset"></i> Customer Concierge</a>
                 <a href="shipping-delivery-policy.html" class="mobile-nav-direct-link" onclick="closeMobileNavDrawer()"><i class="fa-solid fa-truck-fast"></i> Shipping &amp; Delivery</a>
                 <a href="return-exchange-policy.html" class="mobile-nav-direct-link" onclick="closeMobileNavDrawer()"><i class="fa-solid fa-rotate-left"></i> Returns &amp; Exchanges</a>
