@@ -32,6 +32,8 @@ import urllib.parse
 import threading
 import subprocess
 import tempfile
+import colorsys
+from collections import defaultdict
 from concurrent.futures import ThreadPoolExecutor, as_completed
 from datetime import datetime
 
@@ -303,6 +305,340 @@ def calculate_retail_pricing(wholesale_inr, profit_markup=2.2, profit_flat=0):
     return retail, orig
 
 
+# ─── Latest-First Design Sorting & Image Resizing Helpers ────────────
+def normalize_design_date(raw_date):
+    """
+    Return canonical YYYY-MM-DD design date if valid and not in the future (filters out manual typo dates like 2029-03-26).
+    """
+    if not raw_date:
+        return ""
+    s = str(raw_date).strip()
+    m = re.match(r'^(\d{4}-\d{2}-\d{2})', s)
+    if not m:
+        return ""
+    d_str = m.group(1)
+    today_str = datetime.utcnow().strftime('%Y-%m-%d')
+    if "1995-01-01" <= d_str <= today_str:
+        return d_str
+    return ""
+
+
+def extract_valid_design_date(item):
+    """Extract normalized YYYY-MM-DD design date from top-level czmAddedDate or more_details.czmAddedDate."""
+    if not isinstance(item, dict):
+        return ""
+    top_d = normalize_design_date(item.get('czmAddedDate'))
+    if top_d:
+        return top_d
+    md = item.get('more_details')
+    if isinstance(md, str) and md.strip().startswith('{'):
+        try:
+            md = json.loads(md)
+        except Exception:
+            md = None
+    if isinstance(md, dict):
+        md_d = normalize_design_date(md.get('czmAddedDate'))
+        if md_d:
+            return md_d
+    return ""
+
+
+def extract_numeric_czm_id(item):
+    """Extract numeric CZMakers product ID (e.g. czm_52882 -> 52882) for monotonic tie-breaking."""
+    if not isinstance(item, dict):
+        return 0
+    for raw_val in (item.get('id'), item.get('pid')):
+        if raw_val:
+            s = str(raw_val).strip()
+            if s.startswith('czm_'):
+                s = s[4:]
+            if s.isdigit():
+                return int(s)
+    md = item.get('more_details')
+    if isinstance(md, dict) and str(md.get('czmId') or '').isdigit():
+        return int(md['czmId'])
+    return 0
+
+
+def latest_design_sort_key(item):
+    """
+    Sort key for descending order (reverse=True):
+    1. In-Stock active items first (1 > 0), Out-of-Stock / disabled below
+    2. Valid CZMakers design date (YYYY-MM-DD, fallback to dateAdded for manual non-CZM items)
+    3. Monotonic numeric CZMakers ID (higher ID = newer design)
+    4. Normalized dateAdded
+    """
+    if not isinstance(item, dict):
+        return (0, "", 0, "")
+    is_disabled = bool(item.get('disabled')) or (item.get('active') in (0, False))
+    status_str = str(item.get('stockStatus') or 'In Stock').strip().lower()
+    qty = item.get('stockQty', 15)
+    try:
+        qty_num = int(qty) if qty is not None else 15
+    except (ValueError, TypeError):
+        qty_num = 15
+    in_stock_rank = 0 if (is_disabled or status_str in ('out of stock', 'disabled') or qty_num <= 0) else 1
+
+    czm_num = extract_numeric_czm_id(item)
+    design_date = extract_valid_design_date(item)
+    date_added_norm = normalize_design_date(item.get('dateAdded'))
+    if not design_date and czm_num == 0 and date_added_norm:
+        design_date = date_added_norm
+
+    return (in_stock_rank, design_date, czm_num, date_added_norm)
+
+
+def sync_and_resize_product_images(sd_products, ssl_ctx=None, tracker=None):
+    """
+    Pulls any missing active product images from indian-jewellery.com and encodes dual-tier WebP variants:
+    - {stem}_sm.webp : max 360x480, quality=76 (~8-12 KB) for fast storefront grid cards & carousels
+    - {stem}.webp    : max 720x960, quality=80 (~22-30 KB) for Quick View & Product Detail zoom
+    Preserves existing {stem}.webp files unless missing or > 68 KB.
+    """
+    try:
+        from PIL import Image
+    except ImportError:
+        if tracker:
+            tracker.log("⚠ Pillow (PIL) not installed; skipping local WebP image resize.")
+        return
+
+    img_cache_dir = os.path.join(PROJECT_DIR, 'data', 'img_cache')
+    os.makedirs(img_cache_dir, exist_ok=True)
+
+    # Collect unique image filenames for active in-stock products (primaryImg, hoverImg, gallery)
+    needed_filenames = []
+    seen_fn = set()
+
+    def _extract_czm_fn(url_str):
+        if not url_str or not isinstance(url_str, str):
+            return ""
+        u = url_str.strip()
+        if 'indian-jewellery.com' not in u and not u.startswith('/api/img/'):
+            return ""
+        fn = u.split('/')[-1].split('?')[0].strip()
+        if not fn or '.' not in fn:
+            return ""
+        if fn.endswith('_sm.webp'):
+            fn = fn[:-8] + '.jpg'
+        elif fn.endswith('.webp'):
+            fn = fn[:-5] + '.jpg'
+        return fn
+
+    for p in sd_products:
+        if not isinstance(p, dict):
+            continue
+        if p.get('disabled') or p.get('active') in (0, False) or str(p.get('stockStatus') or '').lower() == 'out of stock':
+            continue
+        for raw_u in (p.get('primaryImg'), p.get('hoverImg')):
+            fn = _extract_czm_fn(raw_u)
+            if fn and fn not in seen_fn:
+                seen_fn.add(fn)
+                needed_filenames.append(fn)
+        gal = p.get('gallery')
+        if isinstance(gal, list):
+            for gu in gal:
+                fn = _extract_czm_fn(gu)
+                if fn and fn not in seen_fn:
+                    seen_fn.add(fn)
+                    needed_filenames.append(fn)
+
+    if not needed_filenames:
+        return
+
+    try:
+        existing_files = set(os.listdir(img_cache_dir))
+    except Exception:
+        existing_files = set()
+
+    to_download = []
+    to_resize_local = []
+
+    for fn in needed_filenames:
+        stem, _ = os.path.splitext(fn)
+        webp_name = f"{stem}.webp"
+        sm_webp_name = f"{stem}_sm.webp"
+        has_orig = fn in existing_files
+        has_webp = webp_name in existing_files
+        has_sm = sm_webp_name in existing_files
+
+        if not has_orig and not has_webp:
+            to_download.append(fn)
+        else:
+            needs_detail = not has_webp
+            if has_webp and not needs_detail:
+                try:
+                    if os.path.getsize(os.path.join(img_cache_dir, webp_name)) > 68000:
+                        needs_detail = True
+                except Exception:
+                    pass
+            if needs_detail or not has_sm:
+                to_resize_local.append((fn, needs_detail, not has_sm))
+
+    if not to_download and not to_resize_local:
+        if tracker:
+            tracker.log(f"🖼 All {len(needed_filenames)} active product images & thumbnails are already cached and resized.")
+        return
+
+    if tracker:
+        tracker.log(
+            f"🖼 Optimizing product images for fast customer loading: "
+            f"{len(to_download)} new images to pull, {len(to_resize_local)} cached images to resize..."
+        )
+
+    resample_filter = Image.Resampling.LANCZOS if hasattr(Image, 'Resampling') else Image.LANCZOS
+
+    def _encode_tiers(src_path, stem, build_detail=True, build_sm=True):
+        made_detail = False
+        made_sm = False
+        pid_tid = f"{os.getpid()}_{threading.get_ident()}"
+        try:
+            with Image.open(src_path) as im:
+                rgb = im.convert('RGB')
+                if build_detail:
+                    det_im = rgb.copy()
+                    if det_im.width > 720 or det_im.height > 960:
+                        det_im.thumbnail((720, 960), resample_filter)
+                    det_out = os.path.join(img_cache_dir, f"{stem}.webp")
+                    det_tmp = f"{det_out}.tmp.{pid_tid}"
+                    det_im.save(det_tmp, 'WEBP', quality=80, method=4)
+                    os.replace(det_tmp, det_out)
+                    made_detail = True
+                if build_sm:
+                    sm_im = rgb.copy()
+                    if sm_im.width > 360 or sm_im.height > 480:
+                        sm_im.thumbnail((360, 480), resample_filter)
+                    sm_out = os.path.join(img_cache_dir, f"{stem}_sm.webp")
+                    sm_tmp = f"{sm_out}.tmp.{pid_tid}"
+                    sm_im.save(sm_tmp, 'WEBP', quality=76, method=4)
+                    os.replace(sm_tmp, sm_out)
+                    made_sm = True
+        except Exception:
+            for suffix in (f"{stem}.webp.tmp.{pid_tid}", f"{stem}_sm.webp.tmp.{pid_tid}"):
+                p_tmp = os.path.join(img_cache_dir, suffix)
+                if os.path.exists(p_tmp):
+                    try:
+                        os.remove(p_tmp)
+                    except Exception:
+                        pass
+        return made_detail, made_sm
+
+    pulled_count = 0
+    detail_encoded = 0
+    sm_encoded = 0
+
+    # 1. Pull missing images from indian-jewellery.com and immediately encode both WebP tiers
+    if to_download:
+        req_headers = {
+            'User-Agent': HEADERS['User-Agent'],
+            'Referer': 'https://czmakers.com/',
+            'Accept': 'image/avif,image/webp,image/apng,image/*,*/*;q=0.8',
+            'Accept-Language': 'en-US,en;q=0.9',
+        }
+        sess = None
+        try:
+            import requests
+            from requests.adapters import HTTPAdapter
+            sess = requests.Session()
+            adapter = HTTPAdapter(pool_connections=16, pool_maxsize=32, max_retries=1)
+            sess.mount('https://', adapter)
+            sess.mount('http://', adapter)
+            sess.verify = False
+            proxies = get_czm_proxies()
+            if proxies:
+                sess.proxies.update(proxies)
+        except Exception:
+            sess = None
+
+        opener = get_czm_opener(ssl_ctx) if sess is None else None
+
+        def _pull_and_encode(fn):
+            if check_stop_requested():
+                return (False, False, False)
+            stem, _ = os.path.splitext(fn)
+            urls = [
+                f"https://indian-jewellery.com/core/thumb_images/product_medium_images/{fn}",
+                f"https://indian-jewellery.com/core/thumb_images/product_images/{fn}",
+            ]
+            data_bytes = None
+            for u in urls:
+                try:
+                    if sess is not None:
+                        r = sess.get(u, headers=req_headers, timeout=8)
+                        if r.status_code == 200 and len(r.content) > 200:
+                            data_bytes = r.content
+                            break
+                    else:
+                        req = urllib.request.Request(u, headers=req_headers)
+                        with opener.open(req, timeout=8) as resp:
+                            if resp.status == 200:
+                                b = resp.read()
+                                if len(b) > 200:
+                                    data_bytes = b
+                                    break
+                except Exception:
+                    continue
+
+            if not data_bytes:
+                return (False, False, False)
+
+            orig_out = os.path.join(img_cache_dir, fn)
+            tmp_orig = f"{orig_out}.tmp.{os.getpid()}_{threading.get_ident()}"
+            try:
+                with open(tmp_orig, 'wb') as f:
+                    f.write(data_bytes)
+                os.replace(tmp_orig, orig_out)
+                md, ms = _encode_tiers(orig_out, stem, build_detail=True, build_sm=True)
+                return (True, md, ms)
+            except Exception:
+                try:
+                    if os.path.exists(tmp_orig):
+                        os.remove(tmp_orig)
+                except Exception:
+                    pass
+                return (False, False, False)
+
+        with ThreadPoolExecutor(max_workers=8) as pool:
+            futs = [pool.submit(_pull_and_encode, fn) for fn in to_download]
+            for fut in as_completed(futs):
+                try:
+                    ok_p, ok_d, ok_s = fut.result()
+                    if ok_p:
+                        pulled_count += 1
+                    if ok_d:
+                        detail_encoded += 1
+                    if ok_s:
+                        sm_encoded += 1
+                except Exception:
+                    pass
+
+    # 2. Resize/encode local cached images missing _sm.webp or needing 720x960 compression
+    if to_resize_local and not check_stop_requested():
+        def _local_worker(task):
+            fn, need_det, need_sm = task
+            if check_stop_requested():
+                return (False, False)
+            stem, _ = os.path.splitext(fn)
+            orig_p = os.path.join(img_cache_dir, fn)
+            webp_p = os.path.join(img_cache_dir, f"{stem}.webp")
+            src_p = orig_p if (need_det and os.path.exists(orig_p)) else (webp_p if os.path.exists(webp_p) else orig_p)
+            if not os.path.exists(src_p):
+                return (False, False)
+            return _encode_tiers(src_p, stem, build_detail=need_det, build_sm=need_sm)
+
+        with ThreadPoolExecutor(max_workers=4) as pool:
+            for ok_d, ok_s in pool.map(_local_worker, to_resize_local, chunksize=64):
+                if ok_d:
+                    detail_encoded += 1
+                if ok_s:
+                    sm_encoded += 1
+
+    if tracker:
+        tracker.log(
+            f"✓ Image resize & optimization complete: {pulled_count} newly pulled, "
+            f"{sm_encoded} fast card thumbnails (360×480 WebP) & {detail_encoded} detail images (720×960 WebP) generated."
+        )
+
+
 # ─── CZMakers Authentication ─────────────────────────────────────────
 def get_stored_credentials():
     """Load credentials from czm-credentials.json or store-data.json."""
@@ -378,17 +714,17 @@ def solve_czm_antibot_challenge(html, opener, headers):
     then submits the verification request to get clearance cookie (wssplashchk).
     Returns the HTML content after verification (which contains the real login form or page).
     """
-    if "One moment, please" not in html and "wsidchk" not in html and "a0v" not in html:
+    if "One moment, please" not in html and "wsidchk" not in html and "a0v" not in html and "Please wait while your request is being verified" not in html:
         return html
 
     solver_js = """
 const fs = require('fs');
 const html = fs.readFileSync(process.argv[2], 'utf-8');
-const scripts = html.match(/<script>([\\s\\S]*?)<\\/script>/gi) || [];
+const scripts = html.match(/<script[^>]*>([\\s\\S]*?)<\\/script>/gi) || [];
 let challengeCode = '';
 for (const s of scripts) {
-  const code = s.replace(/<\\/?script>/gi, '');
-  if (code.includes('wsidchk') || code.includes('a0v')) {
+  const code = s.replace(/<\\/?script[^>]*>/gi, '');
+  if (code.includes('wsidchk') || code.includes('a0v') || code.includes('pdata') || code.includes('failedChecks') || code.length > 500) {
     challengeCode = code;
     break;
   }
@@ -488,10 +824,14 @@ def perform_czm_login(ssl_ctx, retries=2, tracker=None):
             resp = opener.open(req, timeout=25)
             html = resp.read().decode('utf-8', errors='ignore')
 
-            if "One moment, please" in html or "wsidchk" in html:
+            if "One moment, please" in html or "wsidchk" in html or "Please wait while your request is being verified" in html:
                 if tracker:
                     tracker.log("⚡ Anti-bot challenge detected on CZMakers login. Solving verification...")
                 html = solve_czm_antibot_challenge(html, opener, clean_headers)
+                if 'name="_token"' not in html:
+                    req2 = urllib.request.Request(f'{BASE_URL}/login', headers=clean_headers)
+                    resp2 = opener.open(req2, timeout=25)
+                    html = resp2.read().decode('utf-8', errors='ignore')
 
             m = re.search(r'name="_token"\s+value="([^"]+)"', html)
             if not m:
@@ -501,11 +841,19 @@ def perform_czm_login(ssl_ctx, retries=2, tracker=None):
                 return None, email
             token = m.group(1)
 
+            post_headers = dict(clean_headers)
+            post_headers['Referer'] = f'{BASE_URL}/login'
+            post_headers['Origin'] = BASE_URL
+            post_headers['Content-Type'] = 'application/x-www-form-urlencoded'
             data = urllib.parse.urlencode({'_token': token, 'email': email, 'password': password}).encode('utf-8')
-            post_req = urllib.request.Request(f'{BASE_URL}/login', data=data, headers=clean_headers)
+            post_req = urllib.request.Request(f'{BASE_URL}/login', data=data, headers=post_headers)
             post_resp = opener.open(post_req, timeout=25)
+            post_html = post_resp.read().decode('utf-8', errors='ignore')
 
-            if "/login" in post_resp.geturl() and "dashboard" not in post_resp.geturl():
+            if "One moment, please" in post_html or "wsidchk" in post_html:
+                post_html = solve_czm_antibot_challenge(post_html, opener, clean_headers)
+
+            if "/login" in post_resp.geturl() and "dashboard" not in post_resp.geturl() and "logout" not in post_html.lower():
                 if attempt < retries:
                     time.sleep(1.0)
                     continue
@@ -853,10 +1201,17 @@ def build_product_record(
         }
         if czm_stone and czm_stone in _stone_map:
             stone_color, variant_hex = _stone_map[czm_stone]
+            has_auth_stone = True
+        else:
+            has_auth_stone = False
         if czm_plat and czm_plat in _plat_map:
             plating = _plat_map[czm_plat]
+            has_auth_plating = True
+        else:
+            has_auth_plating = False
     except Exception:
-        pass
+        has_auth_stone = False
+        has_auth_plating = False
 
     # Stone Size detection
     if 'big' in subcat_resolved.lower() or 'big' in title_lower:
@@ -907,8 +1262,9 @@ def build_product_record(
         "dispatch": "1-3 Business Days",
         "origin": "Crafted in India",
     }
+    valid_czm_date = normalize_design_date(added_date)
     if added_date:
-        more_details["czmAddedDate"] = str(added_date)
+        more_details["czmAddedDate"] = valid_czm_date or str(added_date)
 
     return {
         'pid': pid_str,
@@ -929,8 +1285,11 @@ def build_product_record(
         'stoneColor': stone_color,
         'variantColor': stone_color,
         'variantHex': variant_hex,
+        'hasAuthoritativeStone': has_auth_stone,
+        'hasAuthoritativePlating': has_auth_plating,
         'stoneSize': stone_size,
         'setContents': set_contents,
+        'czmAddedDate': valid_czm_date,
         'more_details': more_details,
         'description': desc,
         'badge': '',
@@ -1227,6 +1586,74 @@ def fetch_category_page(url, ssl_ctx, retries=2, tracker=None):
 
 
 # ─── FIFO New Launch Policy Enforcement ──────────────────────────────
+
+DEFAULT_DISABLED_CATEGORIES = []
+DEFAULT_DISABLED_SUBCATEGORIES = ["Aurous Collection", "Traditional Necklaces"]
+_CZM_SUB_ALIASES = {
+    "traditional sets": "traditional necklaces",
+    "traditional necklace": "traditional necklaces",
+    "traditional-necklaces": "traditional necklaces",
+    "aurous-collection": "aurous collection",
+    "aurous": "aurous collection",
+}
+_CZM_CAT_ALIASES = {
+    "necklaces": "necklace",
+    "earring": "earrings",
+    "ring": "rings",
+    "finger rings": "rings",
+    "pendant": "pendants",
+}
+
+def enforce_disabled_categories_on_refresh(conn, sd, sd_products, tracker):
+    """Ensure all products belonging to admin-disabled categories/collections stay disabled during every refresh."""
+    settings = sd.setdefault('settings', {}) if isinstance(sd, dict) else {}
+    if settings.get('disabledCategories') is None:
+        settings['disabledCategories'] = list(DEFAULT_DISABLED_CATEGORIES)
+    if settings.get('disabledSubCategories') is None:
+        settings['disabledSubCategories'] = list(DEFAULT_DISABLED_SUBCATEGORIES)
+
+    dis_cats = {_CZM_CAT_ALIASES.get(str(c).strip().lower(), str(c).strip().lower()) for c in (settings.get('disabledCategories') or []) if str(c).strip()}
+    for cobj in (sd.get('categories') or [] if isinstance(sd, dict) else []):
+        if isinstance(cobj, dict) and cobj.get('disabled'):
+            sl = str(cobj.get('slug') or cobj.get('name') or '').strip().lower()
+            if sl:
+                dis_cats.add(_CZM_CAT_ALIASES.get(sl, sl))
+    dis_subs = {_CZM_SUB_ALIASES.get(str(s).strip().lower(), str(s).strip().lower()) for s in (settings.get('disabledSubCategories') or []) if str(s).strip()}
+
+    if not dis_cats and not dis_subs:
+        return 0
+
+    disabled_ids = []
+    for item in (sd_products or []):
+        if not isinstance(item, dict):
+            continue
+        ck = _CZM_CAT_ALIASES.get(str(item.get('category') or '').strip().lower(), str(item.get('category') or '').strip().lower())
+        sk = _CZM_SUB_ALIASES.get(str(item.get('subCategory') or '').strip().lower(), str(item.get('subCategory') or '').strip().lower())
+        if ck in dis_cats or sk in dis_subs:
+            item['disabled'] = 1
+            item['active'] = 0
+            item['stockStatus'] = 'Disabled'
+            item['disabledByCategory'] = True
+            if item.get('badge') == 'New Launch':
+                item['badge'] = ''
+            pid = str(item.get('id') or '').strip()
+            if pid:
+                disabled_ids.append(pid)
+
+    if conn and disabled_ids:
+        cur = conn.cursor()
+        for i in range(0, len(disabled_ids), 400):
+            batch = disabled_ids[i:i+400]
+            ph = ",".join(["?"] * len(batch))
+            cur.execute(f"UPDATE products SET disabled = 1, active = 0, badge = '' WHERE id IN ({ph})", batch)
+            cur.execute(f"UPDATE inventory SET status = 'Disabled' WHERE id IN ({ph})", batch)
+        conn.commit()
+
+    labels = list(settings.get('disabledCategories') or []) + list(settings.get('disabledSubCategories') or [])
+    tracker.log(f"🚫 Disabled-category refresh rule applied: {len(disabled_ids)} products kept disabled ({', '.join(labels)}).")
+    return len(disabled_ids)
+
+
 def enforce_new_launch_fifo(conn, sd_products, new_launch_capacity=30, newly_added_ids=None):
     """
     Enforce First-In-First-Out (FIFO) policy for 'New Launch' collection strictly for Collar Necklaces:
@@ -1246,56 +1673,45 @@ def enforce_new_launch_fifo(conn, sd_products, new_launch_capacity=30, newly_add
           AND (disabled = 1 OR active = 0 OR COALESCE(subCategory, '') != 'Collar Necklaces')
     """)
 
-    # 2. Newly added Collar Necklaces
+    # 2. Rank all active in-stock Collar Necklaces by Latest Design first (prioritizing newly discovered arrivals)
     newly_added_set = set(str(nid).strip() for nid in (newly_added_ids or []))
     retained_ids = []
     retained_set = set()
 
-    if newly_added_set:
-        placeholders_new = ','.join('?' for _ in newly_added_set)
-        new_prod_rows = c.execute(f"""
-            SELECT id 
-            FROM products 
-            WHERE id IN ({placeholders_new})
-              AND disabled = 0 AND active = 1
-              AND subCategory = 'Collar Necklaces'
-            ORDER BY CAST(REPLACE(id, 'czm_', '') AS INTEGER) DESC, rowid DESC
-        """, list(newly_added_set)).fetchall()
-        for (pid,) in new_prod_rows:
-            if pid not in retained_set and len(retained_ids) < new_launch_capacity:
+    if sd_products:
+        collar_candidates = [
+            item for item in sd_products
+            if isinstance(item, dict)
+            and item.get('subCategory') == 'Collar Necklaces'
+            and not item.get('disabled')
+            and item.get('active') not in (0, False)
+            and str(item.get('stockStatus') or 'In Stock').lower() != 'out of stock'
+        ]
+        collar_candidates.sort(
+            key=lambda it: (1 if str(it.get('id', '')).strip() in newly_added_set else 0,) + latest_design_sort_key(it),
+            reverse=True
+        )
+        for item in collar_candidates:
+            pid = str(item.get('id', '')).strip()
+            if pid and pid not in retained_set and len(retained_ids) < new_launch_capacity:
                 retained_set.add(pid)
                 retained_ids.append(pid)
 
-    # 3. Existing active Collar Necklaces currently tagged New Launch
-    if len(retained_ids) < new_launch_capacity:
-        existing_nl_rows = c.execute("""
-            SELECT id 
-            FROM products 
-            WHERE (LOWER(badge) LIKE '%new%' OR LOWER(badge) LIKE '%launch%')
-              AND disabled = 0 AND active = 1
-              AND subCategory = 'Collar Necklaces'
-            ORDER BY 
-                CASE WHEN dateAdded IS NOT NULL AND dateAdded != '' THEN dateAdded ELSE lastRefreshed END DESC,
-                CAST(REPLACE(id, 'czm_', '') AS INTEGER) DESC
-        """).fetchall()
-        for (pid,) in existing_nl_rows:
-            if pid not in retained_set and len(retained_ids) < new_launch_capacity:
-                retained_set.add(pid)
-                retained_ids.append(pid)
-
-    # 4. Backfill from newest active Collar Necklaces if needed
+    # Fallback from SQLite if sd_products had fewer than capacity
     if len(retained_ids) < new_launch_capacity:
         backfill_rows = c.execute("""
-            SELECT id 
-            FROM products 
+            SELECT id, more_details, dateAdded
+            FROM products
             WHERE subCategory = 'Collar Necklaces' AND disabled = 0 AND active = 1
-            ORDER BY 
-                CAST(REPLACE(id, 'czm_', '') AS INTEGER) DESC,
-                CASE WHEN dateAdded IS NOT NULL AND dateAdded != '' THEN dateAdded ELSE lastRefreshed END DESC
-            LIMIT ?
-        """, (new_launch_capacity * 2,)).fetchall()
-        for (bf_id,) in backfill_rows:
-            if bf_id not in retained_set and len(retained_ids) < new_launch_capacity:
+        """).fetchall()
+        bf_items = [{'id': r[0], 'more_details': r[1], 'dateAdded': r[2], 'active': 1, 'disabled': 0, 'stockStatus': 'In Stock'} for r in backfill_rows]
+        bf_items.sort(
+            key=lambda it: (1 if str(it.get('id', '')).strip() in newly_added_set else 0,) + latest_design_sort_key(it),
+            reverse=True
+        )
+        for it in bf_items:
+            bf_id = str(it['id']).strip()
+            if bf_id and bf_id not in retained_set and len(retained_ids) < new_launch_capacity:
                 retained_set.add(bf_id)
                 retained_ids.append(bf_id)
 
@@ -1338,6 +1754,692 @@ def enforce_new_launch_fifo(conn, sd_products, new_launch_capacity=30, newly_add
     return len(retained_ids), len(demoted_ids)
 
 
+# ─── Authoritative CZMakers Stone/Plating Facet Sync & Variant Clubbing Engine ──
+CZM_STONE_FACET_MAP = {
+    'Pink':        ('Rose Pink',       '#ec4899'),
+    'Ruby':        ('Ruby Crimson',    '#be123c'),
+    'Red':         ('Crimson Red',     '#dc2626'),
+    'Blue':        ('Royal Sapphire',  '#1d4ed8'),
+    'Aqua':        ('Aqua Blue',       '#0284c7'),
+    'Mint':        ('Mint Green',      '#14b8a6'),
+    'Emerald':     ('Emerald Green',   '#047857'),
+    'Green':       ('Green',           '#16a34a'),
+    'Purple':      ('Amethyst Purple', '#7e22ce'),
+    'Yellow':      ('Citrine Yellow',  '#eab308'),
+    'Champagne':   ('Champagne Gold',  '#d4af37'),
+    'Full White':  ('Diamond Clear',   '#e5e7eb'),
+    'Multi Color': ('Multi Color',     '#db2777'),
+    'Black':       ('Onyx Black',      '#1f2937'),
+    'Rare Colors': ('Coral Peach',     '#f97316'),
+}
+
+CZM_PLATING_FACET_MAP = {
+    'Golden':           'gold',
+    'Full Silver':      'silver',
+    'Two Tone':         'two-tone',
+    'Rose Gold':        'rosegold',
+    'Oxidised':         'oxidised',
+    'Antique (Mehndi)': 'antique',
+}
+
+PLATING_DISPLAY_META = {
+    'gold':     ('Gold',      '#f5d77f'),
+    'silver':   ('Silver',    '#cbd5e1'),
+    'rosegold': ('Rose Gold', '#f3cfc6'),
+    'two-tone': ('Two Tone',  '#e2d6b5'),
+    'antique':  ('Antique',   '#c2a878'),
+    'oxidised': ('Oxidised',  '#64748b'),
+}
+
+HSV_GEMSTONE_PALETTE = [
+    ('Ruby Crimson',    '#be123c', (340, 11)),
+    ('Crimson Red',     '#dc2626', (11, 20)),
+    ('Coral Peach',     '#f97316', (20, 35)),
+    ('Champagne Gold',  '#d4af37', (35, 53)),
+    ('Citrine Yellow',  '#eab308', (53, 76)),
+    ('Emerald Green',   '#047857', (76, 155)),
+    ('Mint Green',      '#14b8a6', (155, 185)),
+    ('Aqua Blue',       '#0284c7', (185, 214)),
+    ('Royal Sapphire',  '#1d4ed8', (214, 256)),
+    ('Amethyst Purple', '#7e22ce', (256, 300)),
+    ('Rose Pink',       '#ec4899', (300, 340)),
+]
+
+CANONICAL_COLOR_HEX = {n: hx for n, hx, _ in HSV_GEMSTONE_PALETTE}
+CANONICAL_COLOR_HEX.update({
+    'Diamond Clear': '#e5e7eb',
+    'Onyx Black':    '#1f2937',
+    'Green':         '#16a34a',
+    'Multi Color':   '#db2777',
+    'Mint Aqua':     '#14b8a6',
+    'Turquoise Blue':'#0284c7',
+    'Antique Pearl': '#e7e5e4',
+})
+
+
+def sync_czm_stone_and_plating_facets(ssl_ctx, tracker=None):
+    """
+    Incrementally syncs CZMakers' `/filter?stone=...` and `/filter?platingColor=...` facets
+    into `data/czm-stone-colors.json` so newly added products receive authoritative stone & finish tags.
+    """
+    color_path = os.path.join(PROJECT_DIR, 'data', 'czm-stone-colors.json')
+    cmap = {}
+    if os.path.exists(color_path):
+        try:
+            with open(color_path, 'r', encoding='utf-8') as f:
+                cmap = json.load(f)
+        except Exception:
+            cmap = {}
+
+    by_pid = cmap.setdefault('by_pid', {})
+    by_model = cmap.setdefault('by_model', {})
+    plat_by_pid = cmap.setdefault('plating_by_pid', {})
+    plat_by_model = cmap.setdefault('plating_by_model', {})
+
+    opener = get_czm_opener(ssl_ctx)
+
+    def _fetch_facet_incremental(param_name, param_val, existing_dict):
+        if check_stop_requested():
+            return param_name, param_val, []
+        q_val = urllib.parse.quote(param_val)
+        pairs = []
+        for p in (1, 2, 4):
+            url = f"{BASE_URL}/filter?page={p}&{param_name}={q_val}"
+            hdrs = dict(HEADERS)
+            hdrs['Accept'] = 'application/json, text/javascript, */*; q=0.01'
+            hdrs['X-Requested-With'] = 'XMLHttpRequest'
+            hdrs['Referer'] = f"{BASE_URL}/category/collar-bone-necklace"
+            req = urllib.request.Request(url, headers=hdrs)
+            try:
+                with opener.open(req, timeout=22) as resp:
+                    txt = resp.read().decode('utf-8', errors='ignore')
+                    if 'wsidchk' in txt or 'One moment, please' in txt:
+                        solve_czm_antibot_challenge(txt, opener, HEADERS)
+                        with opener.open(req, timeout=22) as r2:
+                            txt = r2.read().decode('utf-8', errors='ignore')
+                    data = json.loads(txt)
+                    res = data.get('result') or {}
+                    prods = res.get('products') or []
+                    tot = int(res.get('totalResult') or 0)
+            except Exception:
+                break
+            if not prods:
+                break
+            for x in prods:
+                pid = str(x.get('productId') or '').strip()
+                mdl = str(x.get('productModel') or '').strip()
+                if pid or mdl:
+                    pairs.append((pid, mdl))
+            tail_pids = [str(x.get('productId') or '').strip() for x in prods[-10:] if x.get('productId')]
+            if tail_pids and all(param_val in existing_dict.get(tp, []) for tp in tail_pids):
+                break
+            if (p * 2 - 1) * 80 >= tot:
+                break
+        return param_name, param_val, pairs
+
+    tasks = [('stone', sc, by_pid) for sc in CZM_STONE_FACET_MAP.keys()] + [
+        ('platingColor', pl, plat_by_pid) for pl in CZM_PLATING_FACET_MAP.keys()
+    ]
+
+    new_stone_tags = 0
+    new_plat_tags = 0
+    try:
+        with ThreadPoolExecutor(max_workers=6) as pool:
+            futs = [pool.submit(_fetch_facet_incremental, pn, pv, ed) for pn, pv, ed in tasks]
+            for fut in as_completed(futs):
+                try:
+                    pn, pv, pairs = fut.result()
+                except Exception:
+                    continue
+                if pn == 'stone':
+                    for pid, mdl in pairs:
+                        if pid:
+                            lst = by_pid.setdefault(pid, [])
+                            if pv not in lst:
+                                lst.append(pv)
+                                new_stone_tags += 1
+                        if mdl:
+                            mlst = by_model.setdefault(mdl, [])
+                            if pv not in mlst:
+                                mlst.append(pv)
+                else:
+                    for pid, mdl in pairs:
+                        if pid:
+                            lst = plat_by_pid.setdefault(pid, [])
+                            if pv not in lst:
+                                lst.append(pv)
+                                new_plat_tags += 1
+                        if mdl:
+                            mlst = plat_by_model.setdefault(mdl, [])
+                            if pv not in mlst:
+                                mlst.append(pv)
+
+        cmap['updatedAt'] = int(time.time())
+        os.makedirs(os.path.dirname(color_path), exist_ok=True)
+        tmp_path = f"{color_path}.tmp.{os.getpid()}"
+        with open(tmp_path, 'w', encoding='utf-8') as f:
+            json.dump(cmap, f, indent=2)
+        os.replace(tmp_path, color_path)
+        build_product_record._czm_color_cache = cmap
+        if tracker:
+            tracker.log(
+                f"🎨 Synced CZMakers stone & plating facets ({new_stone_tags} new stone tags, {new_plat_tags} new plating tags)."
+            )
+    except Exception as e:
+        if tracker:
+            tracker.log(f"⚠ Stone/plating facet sync notice: {e}")
+
+
+def _parse_design_code_and_serial(item):
+    """Extract (design_code, serial_num, img_stem) from a product's primaryImg filename."""
+    img = str(item.get('primaryImg') or '').split('/')[-1].split('?')[0].strip()
+    stem = re.sub(r'(_sm)?\.(jpg|jpeg|png|webp)$', '', img, flags=re.I).strip()
+    clean_base = re.sub(r'-\d+(?:\.\d+)?$', '', stem)
+    m = re.match(r'^([0-9]+[A-Za-z]{2}[0-9]{2}[A-Za-z]{2,3})([0-9]+)$', clean_base)
+    if m:
+        return m.group(1).upper(), int(m.group(2)), stem
+    return clean_base.upper(), 0, stem
+
+
+def _profile_cached_gemstone_image(img_stem, img_cache_dir):
+    """Score gemstone hue bins on cached product image, discounting skin tones and neutral frames."""
+    scores = {n: 0.0 for n, _, _ in HSV_GEMSTONE_PALETTE}
+    clear_sc = 0.0
+    black_sc = 0.0
+    if not img_stem:
+        return scores, clear_sc, black_sc
+    img_path = None
+    for ext in ('_sm.webp', '.webp', '.jpg', '.jpeg', '.png'):
+        cand = os.path.join(img_cache_dir, f"{img_stem}{ext}")
+        if os.path.exists(cand):
+            img_path = cand
+            break
+    if not img_path:
+        return scores, clear_sc, black_sc
+    try:
+        from PIL import Image
+        with Image.open(img_path) as raw_im:
+            im = raw_im.convert('RGB').resize((112, 144))
+        w, h = im.size
+        im = im.crop((int(w * 0.14), int(h * 0.12), int(w * 0.86), int(h * 0.86)))
+        for r, g, b in im.getdata():
+            rf, gf, bf = r / 255.0, g / 255.0, b / 255.0
+            hv, sv, vv = colorsys.rgb_to_hsv(rf, gf, bf)
+            deg = (hv * 360.0) % 360.0
+            if vv > 0.72 and sv < 0.16:
+                clear_sc += 1.0
+                continue
+            if 0.05 <= vv <= 0.22 and sv < 0.24:
+                black_sc += 1.0
+                continue
+            if vv < 0.07 or vv > 0.97:
+                continue
+            if sv < 0.25 or (vv < 0.18 and sv < 0.34):
+                continue
+            if 10.0 <= deg <= 46.0 and sv < 0.66 and r > g > b:
+                continue
+            w_px = sv * (0.55 + 0.45 * min(vv * 1.6, 1.0))
+            for cname, _, (hs, he) in HSV_GEMSTONE_PALETTE:
+                if (deg >= hs or deg < he) if hs > he else (hs <= deg < he):
+                    scores[cname] += w_px
+                    break
+    except Exception:
+        pass
+    return scores, clear_sc, black_sc
+
+
+def reconcile_variant_groups_and_colors(conn, sd_products, tracker=None):
+    """
+    Ensures every product in SQLite `products` and `sd_products` has:
+    - Authoritative stoneColor & plating from `data/czm-stone-colors.json` where available
+    - Accurate `designGroup` clustering (joining existing sibling groups or forming serial-contiguous clusters)
+    - Distinct, accurate `variantColor` & `variantHex` across every multi-variant design group
+      (combining CZMakers stone facets, cluster-minimum HSV gemstone image analysis, and plating differentiation).
+    """
+    if not sd_products:
+        return 0
+
+    c = conn.cursor()
+    existing_cols = {r[1] for r in c.execute("PRAGMA table_info(products)").fetchall()}
+    for col_name, col_type in (
+        ('designGroup', 'TEXT'),
+        ('baseName', 'TEXT'),
+        ('variantColor', 'TEXT'),
+        ('variantHex', 'TEXT'),
+        ('variantCount', 'INTEGER'),
+        ('isPrimaryVariant', 'INTEGER'),
+    ):
+        if col_name not in existing_cols:
+            c.execute(f"ALTER TABLE products ADD COLUMN {col_name} {col_type}")
+
+    color_path = os.path.join(PROJECT_DIR, 'data', 'czm-stone-colors.json')
+    cmap = {}
+    if os.path.exists(color_path):
+        try:
+            with open(color_path, 'r', encoding='utf-8') as f:
+                cmap = json.load(f)
+        except Exception:
+            cmap = {}
+
+    by_pid = cmap.get('by_pid', {})
+    by_model = cmap.get('by_model', {})
+    plat_by_pid = cmap.get('plating_by_pid', {})
+    plat_by_model = cmap.get('plating_by_model', {})
+    img_cache_dir = os.path.join(PROJECT_DIR, 'data', 'img_cache')
+
+    def _lookup_auth_tags(item):
+        raw_id = str(item.get('id') or '').strip()
+        pid = raw_id[4:] if raw_id.startswith('czm_') else raw_id
+        sku = str(item.get('sku') or '').strip()
+        mdl = sku[4:] if sku.upper().startswith('SRV-') else sku
+        md = item.get('more_details')
+        if isinstance(md, dict):
+            if not pid and md.get('czmId'):
+                pid = str(md['czmId']).strip()
+            if not mdl and md.get('modelNo'):
+                mdl = str(md['modelNo']).strip()
+
+        st_list = by_pid.get(pid) or by_model.get(mdl) or []
+        if isinstance(st_list, str):
+            st_list = [st_list]
+        chosen_st = None
+        if st_list:
+            chosen_st = next((s for s in st_list if s != 'Full White' and s in CZM_STONE_FACET_MAP), None)
+            if not chosen_st and st_list[0] in CZM_STONE_FACET_MAP:
+                chosen_st = st_list[0]
+
+        pl_list = plat_by_pid.get(pid) or plat_by_model.get(mdl) or []
+        if isinstance(pl_list, str):
+            pl_list = [pl_list]
+        chosen_pl = pl_list[0] if (pl_list and pl_list[0] in CZM_PLATING_FACET_MAP) else None
+        return (
+            CZM_STONE_FACET_MAP[chosen_st] if chosen_st else None,
+            CZM_PLATING_FACET_MAP[chosen_pl] if chosen_pl else None,
+        )
+
+    dirty_groups = set()
+    dirty_item_ids = set()
+    max_seq = 5000
+
+    # 1. Index existing designGroups and apply newly discovered authoritative CZM tags
+    existing_groups_meta = {}
+    for item in sd_products:
+        if not isinstance(item, dict):
+            continue
+        dg = str(item.get('designGroup') or '').strip()
+        if dg:
+            m_seq = re.search(r'_(\d+)$', dg)
+            if m_seq:
+                max_seq = max(max_seq, int(m_seq.group(1)))
+            dc, ser, _ = _parse_design_code_and_serial(item)
+            cat_k = str(item.get('category') or '').strip().lower()
+            sub_k = str(item.get('subCategory') or '').strip().lower()
+            price_v = float(item.get('priceINR') or 0.0)
+            gmeta = existing_groups_meta.get(dg)
+            if not gmeta:
+                existing_groups_meta[dg] = {
+                    'cat': cat_k, 'sub': sub_k, 'dc': dc,
+                    'min_ser': ser if ser > 0 else 999999999,
+                    'max_ser': ser,
+                    'price': price_v,
+                    'count': 1,
+                }
+            else:
+                if ser > 0:
+                    gmeta['min_ser'] = min(gmeta['min_ser'], ser)
+                    gmeta['max_ser'] = max(gmeta['max_ser'], ser)
+                gmeta['count'] += 1
+
+        auth_st, auth_pl = _lookup_auth_tags(item)
+        if auth_pl and item.get('plating') != auth_pl:
+            item['plating'] = auth_pl
+            if isinstance(item.get('more_details'), dict):
+                item['more_details']['plating'] = auth_pl
+            dirty_item_ids.add(item.get('id'))
+            if dg:
+                dirty_groups.add(dg)
+        if auth_st:
+            st_name, st_hex = auth_st
+            if item.get('stoneColor') != st_name:
+                item['stoneColor'] = st_name
+                if isinstance(item.get('more_details'), dict):
+                    item['more_details']['stoneColor'] = st_name
+                dirty_item_ids.add(item.get('id'))
+                if dg:
+                    dirty_groups.add(dg)
+
+    # 2. Assign designGroup to any un-grouped items (attaching to existing sibling group or forming new clusters)
+    by_dc_key = defaultdict(list)
+    for idx_g, gmeta in existing_groups_meta.items():
+        by_dc_key[(gmeta['cat'], gmeta['sub'], gmeta['dc'])].append((idx_g, gmeta))
+
+    still_ungrouped = defaultdict(list)
+    for item in sd_products:
+        if not isinstance(item, dict) or str(item.get('designGroup') or '').strip():
+            continue
+        dc, ser, _ = _parse_design_code_and_serial(item)
+        cat_k = str(item.get('category') or 'jewellery').strip().lower()
+        sub_k = str(item.get('subCategory') or '').strip().lower()
+        price_v = float(item.get('priceINR') or 0.0)
+
+        attached_dg = None
+        if ser > 0:
+            for cand_dg, gmeta in by_dc_key.get((cat_k, sub_k, dc), []):
+                if gmeta['count'] >= 10 or gmeta['max_ser'] <= 0:
+                    continue
+                if (gmeta['min_ser'] - 5) <= ser <= (gmeta['max_ser'] + 5):
+                    ref_p = gmeta['price']
+                    if ref_p <= 0 or price_v <= 0 or abs(price_v - ref_p) / max(ref_p, price_v) <= 0.15:
+                        attached_dg = cand_dg
+                        gmeta['min_ser'] = min(gmeta['min_ser'], ser)
+                        gmeta['max_ser'] = max(gmeta['max_ser'], ser)
+                        gmeta['count'] += 1
+                        break
+
+        if attached_dg:
+            item['designGroup'] = attached_dg
+            dirty_groups.add(attached_dg)
+            dirty_item_ids.add(item.get('id'))
+        else:
+            still_ungrouped[(cat_k, sub_k, dc)].append((ser, price_v, item))
+
+    for (cat_k, sub_k, dc), entries in still_ungrouped.items():
+        entries.sort(key=lambda x: (x[0], str(x[2].get('id') or '')))
+        clusters = []
+        cur = [entries[0][2]]
+        prev_ser = entries[0][0]
+        prev_price = entries[0][1]
+        for ser, prc, it in entries[1:]:
+            price_ok = (prev_price <= 0 or prc <= 0 or abs(prc - prev_price) / max(prev_price, prc) <= 0.15)
+            if prev_ser > 0 and ser > 0 and (ser - prev_ser) <= 5 and len(cur) < 10 and price_ok:
+                cur.append(it)
+            else:
+                clusters.append(cur)
+                cur = [it]
+            prev_ser = ser
+            if prc > 0:
+                prev_price = prc
+        clusters.append(cur)
+
+        for cl in clusters:
+            max_seq += 1
+            new_dg = f"{cat_k}_{dc}_{max_seq}"
+            for it in cl:
+                it['designGroup'] = new_dg
+                dirty_item_ids.add(it.get('id'))
+            dirty_groups.add(new_dg)
+
+    # 3. Also flag any existing multi-variant group that has >=2 indistinguishable white or duplicate swatches
+    groups_map = defaultdict(list)
+    for item in sd_products:
+        if isinstance(item, dict) and item.get('designGroup'):
+            groups_map[str(item['designGroup'])].append(item)
+
+    for dg, members in groups_map.items():
+        if dg in dirty_groups or len(members) <= 1:
+            continue
+        active_m = [m for m in members if not m.get('disabled') and m.get('active') not in (0, False)]
+        check_m = active_m if len(active_m) > 1 else members
+        seen_pairs = set()
+        white_plain = 0
+        has_dup = False
+        for m in check_m:
+            vc = str(m.get('variantColor') or '').strip()
+            vh = str(m.get('variantHex') or '').strip().lower()
+            if not vc or not vh:
+                has_dup = True
+                break
+            if vh in ('#e5e7eb', '#f3f4f6'):
+                white_plain += 1
+            pair = (vc.lower(), vh)
+            if pair in seen_pairs:
+                has_dup = True
+                break
+            seen_pairs.add(pair)
+        if has_dup or white_plain >= 2:
+            dirty_groups.add(dg)
+
+    # 4. Reconcile colors, baseName, variantHex, variantCount, and isPrimaryVariant for all dirty groups
+    for dg in dirty_groups:
+        c_items = groups_map.get(dg, [])
+        if not c_items:
+            continue
+        c_items.sort(key=latest_design_sort_key, reverse=True)
+
+        existing_bn = next((str(x.get('baseName') or '').strip() for x in c_items if x.get('baseName')), '')
+        base_name = existing_bn or str(c_items[0].get('name') or 'Sorèva Jewellery Piece').split(' — ')[0].strip()
+        is_multi = len(c_items) > 1
+
+        if not is_multi:
+            it = c_items[0]
+            auth_st, _ = _lookup_auth_tags(it)
+            if auth_st:
+                v_col, v_hex = auth_st
+            else:
+                cur_sc = str(it.get('stoneColor') or it.get('variantColor') or '').split('(')[0].strip()
+                if cur_sc and cur_sc not in ('Diamond Clear', 'Full White'):
+                    v_col = cur_sc
+                    v_hex = CANONICAL_COLOR_HEX.get(v_col, str(it.get('variantHex') or '#e5e7eb'))
+                else:
+                    _, _, stem = _parse_design_code_and_serial(it)
+                    sc_map, _, _ = _profile_cached_gemstone_image(stem, img_cache_dir)
+                    non_skin = [(k, v) for k, v in sc_map.items() if k not in ('Coral Peach', 'Champagne Gold')]
+                    best_k, best_v = max(non_skin, key=lambda x: x[1]) if non_skin else ('Diamond Clear', 0.0)
+                    if best_v > 165.0:
+                        v_col, v_hex = best_k, CANONICAL_COLOR_HEX[best_k]
+                    else:
+                        v_col, v_hex = 'Diamond Clear', '#e5e7eb'
+
+            it['baseName'] = base_name
+            it['name'] = base_name
+            it['stoneColor'] = v_col
+            it['variantColor'] = v_col
+            it['variantHex'] = v_hex
+            it['variantCount'] = 1
+            it['isPrimaryVariant'] = True
+            if isinstance(it.get('more_details'), dict):
+                it['more_details']['stoneColor'] = v_col
+            dirty_item_ids.add(it.get('id'))
+            continue
+
+        # Multi-variant cluster resolution
+        assigned_base = [None] * len(c_items)
+        used_colors = set()
+        need_hsv = False
+
+        for idx, it in enumerate(c_items):
+            auth_st, _ = _lookup_auth_tags(it)
+            if auth_st:
+                assigned_base[idx] = auth_st
+                used_colors.add(auth_st[0])
+            else:
+                prev_vc = str(it.get('variantColor') or '').split('(')[0].split('—')[0].strip()
+                if prev_vc and prev_vc not in ('Diamond Clear', 'Full White') and it.get('variantHex') not in (None, '', '#e5e7eb', '#f3f4f6'):
+                    assigned_base[idx] = (prev_vc, CANONICAL_COLOR_HEX.get(prev_vc, str(it.get('variantHex'))))
+                    used_colors.add(prev_vc)
+                else:
+                    need_hsv = True
+
+        profiles = []
+        for it in c_items:
+            _, _, stem = _parse_design_code_and_serial(it)
+            profiles.append(_profile_cached_gemstone_image(stem, img_cache_dir))
+
+        min_sc = {n: min(pr[0][n] for pr in profiles) for n, _, _ in HSV_GEMSTONE_PALETTE}
+        min_cl = min(pr[1] for pr in profiles)
+        min_bk = min(pr[2] for pr in profiles)
+
+        if need_hsv:
+            cands = []
+            for idx, (sc_map, cl_sc, bk_sc) in enumerate(profiles):
+                if assigned_base[idx] is not None:
+                    continue
+                chroma_delta_sum = 0.0
+                for cname, _, _ in HSV_GEMSTONE_PALETTE:
+                    d = sc_map[cname] - min_sc[cname]
+                    wt = 0.45 if cname in ('Coral Peach', 'Champagne Gold') else 1.0
+                    # Ignore small noise on hues with high background baseline (e.g. navy velvet stand)
+                    if min_sc[cname] > 45.0 and d < 22.0:
+                        continue
+                    chroma_delta_sum += max(0.0, d * wt)
+                    cands.append((d * wt, idx, cname))
+                cl_d = (cl_sc - min_cl) * 0.4
+                bk_d = (bk_sc - min_bk) * 0.12
+                if chroma_delta_sum < 16.0:
+                    cands.append((22.0 + cl_d, idx, 'Diamond Clear'))
+                    if bk_d > 35.0:
+                        cands.append((20.0 + bk_d, idx, 'Onyx Black'))
+                elif bk_d > 90.0 and chroma_delta_sum < 45.0:
+                    cands.append((35.0 + bk_d * 0.2, idx, 'Onyx Black'))
+
+            cands.sort(reverse=True, key=lambda x: x[0])
+            for score_val, idx, cname in cands:
+                if assigned_base[idx] is not None or cname in used_colors:
+                    continue
+                if score_val >= 4.5:
+                    assigned_base[idx] = (cname, CANONICAL_COLOR_HEX[cname])
+                    used_colors.add(cname)
+
+            fb_order = [
+                'Diamond Clear', 'Champagne Gold', 'Rose Pink', 'Ruby Crimson',
+                'Emerald Green', 'Royal Sapphire', 'Aqua Blue', 'Amethyst Purple',
+                'Mint Green', 'Coral Peach', 'Citrine Yellow', 'Onyx Black',
+            ]
+            for idx in range(len(c_items)):
+                if assigned_base[idx] is None:
+                    for fb in fb_order:
+                        if fb not in used_colors:
+                            assigned_base[idx] = (fb, CANONICAL_COLOR_HEX[fb])
+                            used_colors.add(fb)
+                            break
+                    if assigned_base[idx] is None:
+                        assigned_base[idx] = ('Diamond Clear', '#e5e7eb')
+
+        # Disambiguate siblings that share the same stone color (via plating first, then secondary HSV hue)
+        by_base_color = defaultdict(list)
+        for idx, (sc_name, _) in enumerate(assigned_base):
+            by_base_color[sc_name].append(idx)
+
+        final_vc = [None] * len(c_items)
+        for idx, (sc_name, sc_hex) in enumerate(assigned_base):
+            final_vc[idx] = (sc_name, sc_name, sc_hex)
+
+        for sc_name, idxs in by_base_color.items():
+            if len(idxs) <= 1:
+                continue
+            plat_counts = defaultdict(list)
+            for i in idxs:
+                pl_norm = normalize_czm_plating(c_items[i].get('plating') or 'gold')
+                plat_counts[pl_norm].append(i)
+
+            for pl_norm, pl_idxs in plat_counts.items():
+                pl_label, pl_hex = PLATING_DISPLAY_META.get(pl_norm, ('Gold', '#f5d77f'))
+                if len(plat_counts) > 1 or sc_name == 'Diamond Clear':
+                    v_label = f"{sc_name} ({pl_label})"
+                    v_hx = pl_hex if sc_name == 'Diamond Clear' else CANONICAL_COLOR_HEX.get(sc_name, '#d4af37')
+                    for i in pl_idxs:
+                        final_vc[i] = (sc_name, v_label, v_hx)
+
+            # If >=2 items STILL collide on exact (variantColor, variantHex), differentiate by secondary HSV hue
+            sub_coll = defaultdict(list)
+            for i in idxs:
+                sub_coll[(final_vc[i][1], final_vc[i][2])].append(i)
+            for (_, _), c_idxs in sub_coll.items():
+                if len(c_idxs) <= 1:
+                    continue
+                taken_accents = {final_vc[j][2] for j in range(len(c_items)) if j not in c_idxs}
+                for rank_k, i in enumerate(c_idxs):
+                    sc_map = profiles[i][0]
+                    ranked_hues = sorted(
+                        [(cname, sc_map[cname] - min_sc[cname]) for cname, _, _ in HSV_GEMSTONE_PALETTE],
+                        key=lambda x: x[1],
+                        reverse=True,
+                    )
+                    chosen_acc = None
+                    for h_name, _ in ranked_hues:
+                        hx = CANONICAL_COLOR_HEX[h_name]
+                        if hx not in taken_accents:
+                            chosen_acc = (h_name, hx)
+                            break
+                    if not chosen_acc:
+                        for fb_pl, (_, fb_hx) in PLATING_DISPLAY_META.items():
+                            if fb_hx not in taken_accents:
+                                chosen_acc = (PLATING_DISPLAY_META[fb_pl][0], fb_hx)
+                                break
+                    if chosen_acc:
+                        acc_name, acc_hex = chosen_acc
+                        taken_accents.add(acc_hex)
+                        if sc_name == 'Multi Color':
+                            final_vc[i] = (sc_name, f"Multi Color ({acc_name})", acc_hex)
+                        elif rank_k > 0 or sc_name == 'Diamond Clear':
+                            final_vc[i] = (acc_name if sc_name == 'Diamond Clear' else sc_name, acc_name if sc_name == 'Diamond Clear' else f"{sc_name} ({acc_name})", acc_hex)
+
+        for idx, it in enumerate(c_items):
+            st_col, var_col, var_hex = final_vc[idx]
+            it['baseName'] = base_name
+            it['stoneColor'] = st_col
+            it['variantColor'] = var_col
+            it['variantHex'] = var_hex
+            it['variantCount'] = len(c_items)
+            it['isPrimaryVariant'] = (idx == 0)
+            it['name'] = f"{base_name} — {var_col}"
+            if isinstance(it.get('more_details'), dict):
+                it['more_details']['stoneColor'] = st_col
+            plat_str = PLATING_DISPLAY_META.get(normalize_czm_plating(it.get('plating') or 'gold'), ('24K Gold', '#f5d77f'))[0]
+            sku_ref = str(it.get('sku') or it.get('id') or '')
+            it['description'] = (
+                f"Handcrafted {it['name']} featuring {var_col} AAA+ Austrian cubic zirconia stones "
+                f"set in hypoallergenic {plat_str} plating with anti-tarnish protective sealing. "
+                f"Authenticity Reference: {sku_ref}."
+            )
+            dirty_item_ids.add(it.get('id'))
+
+    # 5. Persist all reconciled variant metadata to SQLite `products` and `inventory`
+    updated_rows = 0
+    for item in sd_products:
+        if not isinstance(item, dict) or item.get('id') not in dirty_item_ids:
+            continue
+        md_val = item.get('more_details')
+        md_json = json.dumps(md_val) if isinstance(md_val, dict) else (md_val or '{}')
+        c.execute("""
+            UPDATE products
+               SET name = ?,
+                   description = ?,
+                   plating = ?,
+                   stoneColor = ?,
+                   designGroup = ?,
+                   baseName = ?,
+                   variantColor = ?,
+                   variantHex = ?,
+                   variantCount = ?,
+                   isPrimaryVariant = ?,
+                   more_details = ?
+             WHERE id = ?
+        """, (
+            item.get('name', ''),
+            item.get('description', ''),
+            item.get('plating', 'gold'),
+            item.get('stoneColor', 'Diamond Clear'),
+            item.get('designGroup', ''),
+            item.get('baseName', ''),
+            item.get('variantColor', 'Diamond Clear'),
+            item.get('variantHex', '#e5e7eb'),
+            int(item.get('variantCount') or 1),
+            1 if item.get('isPrimaryVariant') else 0,
+            md_json,
+            item['id'],
+        ))
+        c.execute("UPDATE inventory SET productName = ? WHERE id = ?", (item.get('name', ''), item['id']))
+        updated_rows += 1
+
+    conn.commit()
+    if tracker and updated_rows:
+        tracker.log(
+            f"🎨 Variant color & design-group reconciliation complete: {len(dirty_groups)} design groups, {updated_rows} pieces updated."
+        )
+    return updated_rows
+
+
 
 # ─── Main Co-Worker Agent Execution ──────────────────────────────────
 def run_czm_coworker_agent(mode="full_discovery", max_pages=0, remove_missing=False, verify_unseen=False, wipe_products=False, mark_unmatched_oos=True, category="all"):
@@ -1372,6 +2474,7 @@ def run_czm_coworker_agent(mode="full_discovery", max_pages=0, remove_missing=Fa
     if auth_ok:
         tracker.log(f"🔑 Successfully authenticated as: {logged_in_email} on czmakers.com")
         tracker.stats["authenticatedUser"] = logged_in_email
+        sync_czm_stone_and_plating_facets(ssl_ctx=ssl_ctx, tracker=tracker)
     else:
         tracker.finish(
             status="failed",
@@ -1849,8 +2952,11 @@ def run_czm_coworker_agent(mode="full_discovery", max_pages=0, remove_missing=Fa
 
                 sd_item = sd_by_id.get(matched_id) or sd_by_sku.get(srv_sku) or sd_by_sku.get(model_sku)
                 if sd_item:
+                    eff_stone = p['stoneColor'] if (p.get('hasAuthoritativeStone') or not sd_item.get('stoneColor') or sd_item.get('stoneColor') == 'Diamond Clear') else sd_item['stoneColor']
+                    eff_vc = p.get('variantColor') if p.get('hasAuthoritativeStone') else (sd_item.get('variantColor') or eff_stone)
+                    eff_vh = p.get('variantHex') if p.get('hasAuthoritativeStone') else (sd_item.get('variantHex') or CANONICAL_COLOR_HEX.get(eff_stone, '#e5e7eb'))
                     if sd_item.get('baseName') and ' — ' in str(sd_item.get('name', '')):
-                        sd_item['name'] = f"{sd_item['baseName']} — {p['stoneColor']}"
+                        sd_item['name'] = f"{sd_item['baseName']} — {eff_vc}"
                     else:
                         sd_item['name'] = p['name']
                     sd_item['priceINR'] = p['priceINR']
@@ -1858,19 +2964,40 @@ def run_czm_coworker_agent(mode="full_discovery", max_pages=0, remove_missing=Fa
                     sd_item['usdWholesale'] = p['wholesaleINR']
                     if p.get('category'): sd_item['category'] = p['category']
                     if p.get('subCategory'): sd_item['subCategory'] = p['subCategory']
-                    sd_item['stoneColor'] = p['stoneColor']
-                    sd_item['variantColor'] = p.get('variantColor') or p['stoneColor']
-                    sd_item['variantHex'] = p.get('variantHex') or '#e5e7eb'
+                    sd_item['stoneColor'] = eff_stone
+                    sd_item['variantColor'] = eff_vc or eff_stone
+                    sd_item['variantHex'] = eff_vh or '#e5e7eb'
                     sd_item['disabled'] = 1
                     sd_item['active'] = 0
                     sd_item['stockStatus'] = 'Out of Stock'
                     sd_item['stockQty'] = 0
                     if sd_item.get('badge') == 'New Launch':
                         sd_item['badge'] = ''
+                    if p.get('czmAddedDate'):
+                        sd_item['czmAddedDate'] = p['czmAddedDate']
+                    elif not sd_item.get('czmAddedDate'):
+                        sd_item['czmAddedDate'] = extract_valid_design_date(sd_item)
                     sd_item['lastRefreshed'] = sync_time_iso
                 out_of_stock_count += 1
             else:
                 # MATCHED & LIVE: Existing product in inventory. Full refresh of details, images, video, pricing, and category
+                sd_existing_ref = sd_by_id.get(matched_id) or sd_by_sku.get(srv_sku) or sd_by_sku.get(model_sku)
+                if not p.get('hasAuthoritativeStone') and isinstance(sd_existing_ref, dict):
+                    prev_sc = sd_existing_ref.get('stoneColor')
+                    if prev_sc and prev_sc != 'Diamond Clear':
+                        p['stoneColor'] = prev_sc
+                        p['variantColor'] = sd_existing_ref.get('variantColor') or prev_sc
+                        p['variantHex'] = sd_existing_ref.get('variantHex') or CANONICAL_COLOR_HEX.get(prev_sc, '#e5e7eb')
+                        if isinstance(p.get('more_details'), dict):
+                            p['more_details']['stoneColor'] = prev_sc
+                if not p.get('hasAuthoritativePlating') and isinstance(sd_existing_ref, dict) and sd_existing_ref.get('plating') and p.get('plating') == 'gold':
+                    p['plating'] = sd_existing_ref['plating']
+                    if isinstance(p.get('more_details'), dict):
+                        p['more_details']['plating'] = p['plating']
+                if isinstance(sd_existing_ref, dict) and sd_existing_ref.get('baseName') and int(sd_existing_ref.get('variantCount') or 1) > 1:
+                    eff_vc_live = sd_existing_ref.get('variantColor') if (not p.get('hasAuthoritativeStone') and sd_existing_ref.get('variantColor')) else p['stoneColor']
+                    p['name'] = f"{sd_existing_ref['baseName']} — {eff_vc_live}"
+
                 c.execute("""
                     UPDATE products 
                     SET name = ?,
@@ -1972,6 +3099,7 @@ def run_czm_coworker_agent(mode="full_discovery", max_pages=0, remove_missing=Fa
                         "variantColor": p.get('variantColor') or p['stoneColor'],
                         "variantHex": p.get('variantHex') or '#e5e7eb',
                         "stoneSize": p['stoneSize'],
+                        "czmAddedDate": p.get('czmAddedDate') or "",
                         "more_details": p['more_details'],
                         "lastRefreshed": sync_time_iso,
                         "dateAdded": sync_time_iso
@@ -1981,8 +3109,11 @@ def run_czm_coworker_agent(mode="full_discovery", max_pages=0, remove_missing=Fa
                     if srv_sku: sd_by_sku[srv_sku] = sd_item
                     if model_sku: sd_by_sku[model_sku] = sd_item
                 else:
-                    if sd_item.get('baseName') and ' — ' in str(sd_item.get('name', '')):
-                        sd_item['name'] = f"{sd_item['baseName']} — {p['stoneColor']}"
+                    existing_valid_czm_date = extract_valid_design_date(sd_item)
+                    eff_vc_sd = p.get('variantColor') if p.get('hasAuthoritativeStone') else (sd_item.get('variantColor') or p.get('variantColor') or p['stoneColor'])
+                    eff_vh_sd = p.get('variantHex') if p.get('hasAuthoritativeStone') else (sd_item.get('variantHex') or p.get('variantHex') or '#e5e7eb')
+                    if sd_item.get('baseName') and int(sd_item.get('variantCount') or 1) > 1:
+                        sd_item['name'] = f"{sd_item['baseName']} — {eff_vc_sd}"
                     else:
                         sd_item['name'] = p['name']
                     sd_item['priceINR'] = p['priceINR']
@@ -2000,10 +3131,13 @@ def run_czm_coworker_agent(mode="full_discovery", max_pages=0, remove_missing=Fa
                     sd_item['description'] = p['description']
                     sd_item['setContents'] = p['setContents']
                     sd_item['stoneColor'] = p['stoneColor']
-                    sd_item['variantColor'] = p.get('variantColor') or p['stoneColor']
-                    sd_item['variantHex'] = p.get('variantHex') or '#e5e7eb'
+                    sd_item['variantColor'] = eff_vc_sd
+                    sd_item['variantHex'] = eff_vh_sd
                     sd_item['stoneSize'] = p['stoneSize']
+                    sd_item['czmAddedDate'] = p.get('czmAddedDate') or existing_valid_czm_date
                     sd_item['more_details'] = p['more_details']
+                    if sd_item['czmAddedDate'] and isinstance(sd_item.get('more_details'), dict) and not sd_item['more_details'].get('czmAddedDate'):
+                        sd_item['more_details']['czmAddedDate'] = sd_item['czmAddedDate']
                     sd_item['disabled'] = 0
                     sd_item['active'] = 1
                     sd_item['stockStatus'] = 'In Stock'
@@ -2066,6 +3200,7 @@ def run_czm_coworker_agent(mode="full_discovery", max_pages=0, remove_missing=Fa
                 "variantColor": p.get('variantColor') or p['stoneColor'],
                 "variantHex": p.get('variantHex') or '#e5e7eb',
                 "stoneSize": p['stoneSize'],
+                "czmAddedDate": p.get('czmAddedDate') or datetime.utcnow().strftime('%Y-%m-%d'),
                 "more_details": p['more_details'],
                 "lastRefreshed": sync_time_iso,
                 "dateAdded": sync_time_iso
@@ -2147,6 +3282,7 @@ def run_czm_coworker_agent(mode="full_discovery", max_pages=0, remove_missing=Fa
                 "variantColor": p.get('variantColor') or p['stoneColor'],
                 "variantHex": p.get('variantHex') or '#e5e7eb',
                 "stoneSize": p['stoneSize'],
+                "czmAddedDate": p.get('czmAddedDate') or "",
                 "more_details": p['more_details'],
                 "lastRefreshed": sync_time_iso,
                 "dateAdded": sync_time_iso
@@ -2304,6 +3440,9 @@ def run_czm_coworker_agent(mode="full_discovery", max_pages=0, remove_missing=Fa
 
     # ─── STEP 3.5: Enforce First-In-First-Out (FIFO) New Launch Policy ─
     tracker.log("✨ Applying First-In-First-Out (FIFO) policy for 'New Launch' collection...")
+    # ─── STEP 3.80: Disable products in admin-disabled categories/collections by default ─
+    enforce_disabled_categories_on_refresh(conn=conn, sd=sd, sd_products=sd_products, tracker=tracker)
+
     new_launch_capacity = int(sd.get('settings', {}).get('newLaunchCapacity', 30))
     retained_nl, demoted_nl = enforce_new_launch_fifo(
         conn=conn,
@@ -2316,8 +3455,18 @@ def run_czm_coworker_agent(mode="full_discovery", max_pages=0, remove_missing=Fa
         f"{demoted_nl} older pieces rotated to normal category (Capacity: {new_launch_capacity})."
     )
 
-    # ─── STEP 4: Save store-data.json & store-metadata.json ───────────
-    tracker.log("🔄 Saving updated store-data.json (public storefront)...")
+    # ─── STEP 3.9: Pull & Resize Product Images for Fast Storefront Loading ─
+    if not check_stop_requested():
+        sync_and_resize_product_images(sd_products=sd_products, ssl_ctx=ssl_ctx, tracker=tracker)
+
+    # ─── STEP 3.95: Reconcile Design Variant Groups & Gemstone Swatch Colors ─
+    try:
+        reconcile_variant_groups_and_colors(conn=conn, sd_products=sd_products, tracker=tracker)
+    except Exception as e:
+        tracker.log(f"⚠ Variant color reconciliation notice: {e}")
+
+    # ─── STEP 4: Sort Latest Designs First & Save store-data.json ───────────
+    tracker.log("🔄 Ordering catalog (Latest Designs first in every category) & saving store-data.json...")
     if os.path.exists(STORE_DATA_PATH):
         existing_sd_count = len(sd.get('products', []))
         if len(sd_products) == 0 and existing_sd_count > 0:
@@ -2325,6 +3474,12 @@ def run_czm_coworker_agent(mode="full_discovery", max_pages=0, remove_missing=Fa
         else:
             try:
                 sd_products = [p for p in sd_products if str(p.get('category', '')).lower() not in BYPASS_CATEGORIES]
+                for item in sd_products:
+                    if isinstance(item, dict) and not item.get('czmAddedDate'):
+                        vd = extract_valid_design_date(item)
+                        if vd:
+                            item['czmAddedDate'] = vd
+                sd_products.sort(key=latest_design_sort_key, reverse=True)
                 sd['products'] = sd_products
                 if 'categories' in sd and isinstance(sd['categories'], list):
                     sd['categories'] = [c for c in sd['categories'] if (c.get('slug') if isinstance(c, dict) else str(c)).lower() not in BYPASS_CATEGORIES]

@@ -5,7 +5,16 @@ data/czm-sync-status.json
 data/*.flag
 data/razorpay-config.json
 data/notifications-config.json
+data/admin-credentials.json
+data/meta-pixel-config.json
+data/meta-pixel-events.json
+data/meta-ad-spend-ledger.json
+data/circle-vouchers.json
+data/newsletter-subscribers.json
+data/popup-subscribers.json
+data/return-claims.json
 data/inquiries.json
+data/video_cache/
 .env
 .env.*
 !.env.*.example

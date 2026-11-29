@@ -1,7 +1,7 @@
 <!DOCTYPE html>
 <html lang="en">
 <head>
-    <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
+    <meta http-equiv="Cache-Control" content="no-cache">
     <meta http-equiv="Pragma" content="no-cache">
     <meta http-equiv="Expires" content="0">
     <meta charset="UTF-8">
@@ -113,13 +113,15 @@
     <link href="https://fonts.googleapis.com/css2?family=Playfair+Display:ital,wght@0,400;0,600;0,700;1,400;1,600&family=Plus+Jakarta+Sans:wght@300;400;500;600;700&display=swap" rel="stylesheet">
 
     <!-- Font Awesome 6 -->
-    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css">
+    <link rel="preconnect" href="https://cdnjs.cloudflare.com" crossorigin>
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css" media="print" onload="this.media='all'">
+    <noscript><link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css"></noscript>
 
     <!-- Favicon -->
     <link rel="icon" href="data:image/svg+xml,<svg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 100 100%22><text y=%22.9em%22 font-size=%2290%22>💎</text></svg>">
 
     <!-- Custom Stylesheet with Cache-Buster -->
-    <link rel="stylesheet" href="styles.css?v=popup_compact_v20">
+    <link rel="stylesheet" href="styles.css?v=luxury_v109">
 
     <!-- Meta Pixel Code -->
     <script>
@@ -136,7 +138,7 @@
     fbq('track', 'PageView', {}, { eventID: window._sorevaPageViewEventId });
     </script>
     <noscript>
-     <img height="1" width="1" 
+     <img height="1" width="1" alt="" 
     src="https://www.facebook.com/tr?id=1388392636055405&ev=PageView
     &noscript=1"/>
     </noscript>
@@ -147,14 +149,15 @@
 
     <!-- Inline Critical Styles for Intro Screen (Guarantees zero-delay rendering without cache issues) -->
     <style>
+        html.skip-intro .entry-experience.logo-intro-experience { display: none !important; }
         .entry-experience.logo-intro-experience {
             position: fixed !important;
             inset: 0 !important;
             width: 100vw !important;
             height: 100vh !important;
             z-index: 999999 !important;
-            background: #fbf8f5 !important;
-            background: radial-gradient(ellipse at center, #ffffff 0%, #fbf8f5 65%, #f4ede4 100%) !important;
+            background: #ffffff !important;
+            background: radial-gradient(ellipse at center, #ffffff 0%, #ffffff 65%, #f8eaee 100%) !important;
             display: flex !important;
             align-items: center !important;
             justify-content: center !important;
@@ -185,7 +188,7 @@
             width: min(580px, 85vw);
             height: min(380px, 60vw);
             transform: translate(-50%, -50%);
-            background: radial-gradient(ellipse at center, rgba(223, 189, 124, 0.25) 0%, rgba(197, 160, 89, 0.06) 50%, transparent 75%);
+            background: radial-gradient(ellipse at center, rgba(244, 205, 213, 0.25) 0%, rgba(229, 174, 184, 0.06) 50%, transparent 75%);
             filter: blur(40px);
             pointer-events: none;
         }
@@ -201,7 +204,7 @@
             overflow: hidden;
             -webkit-clip-path: inset(0 100% 0 0);
             clip-path: inset(0 100% 0 0);
-            transition: -webkit-clip-path 1.4s cubic-bezier(0.25, 1, 0.5, 1), clip-path 1.4s cubic-bezier(0.25, 1, 0.5, 1);
+            transition: -webkit-clip-path 0.95s cubic-bezier(0.25, 1, 0.5, 1), clip-path 0.95s cubic-bezier(0.25, 1, 0.5, 1);
             will-change: clip-path, -webkit-clip-path;
         }
         .logo-type-inner.revealed {
@@ -224,12 +227,12 @@
             left: 0%;
             width: 3px;
             height: 96%;
-            background-color: #c5a059;
-            box-shadow: 0 0 12px rgba(197, 160, 89, 0.9), 0 0 4px #c5a059;
+            background-color: #e5aeb8;
+            box-shadow: 0 0 12px rgba(229, 174, 184, 0.9), 0 0 4px #e5aeb8;
             border-radius: 2px;
             pointer-events: none;
             animation: logoCursorBlink 0.7s infinite;
-            transition: left 1.4s cubic-bezier(0.25, 1, 0.5, 1), opacity 0.4s ease;
+            transition: left 0.95s cubic-bezier(0.25, 1, 0.5, 1), opacity 0.4s ease;
             will-change: left, opacity;
         }
         .logo-type-cursor.revealed {
@@ -259,8 +262,6 @@
         document.documentElement.classList.add('skip-intro');
     }
 </script>
-
-<script src="https://checkout.razorpay.com/v1/checkout.js" defer></script>
 </head>
 
 <body class="has-transparent-header">
@@ -288,15 +289,15 @@
             <div class="announcement-slides" id="announcementSlides">
                 <div class="announcement-slide active">
                     <span class="announcement-badge">Special Offer</span>
-                    <span><strong>LAUNCH15</strong> — Celebrate our launch with 15% OFF across all products</span>
+                    <span><strong>BLACKFRIDAYSALE</strong> — Enjoy 20% OFF across all Sorèva creations</span>
                 </div>
                 <div class="announcement-slide">
-                    <span class="announcement-badge" style="background: linear-gradient(135deg, #f03e67, #d91c49); color: #fff;">Festive Offer</span>
-                    <span><strong>FLAT 20% OFF</strong> Big Diwali Sale • Use code <strong>DIWALI20</strong> <a href="javascript:void(0)" onclick="openFestivePopup()" style="color: #fff; text-decoration: underline; margin-left: 6px; font-weight: 700;">Claim Offer &rarr;</a></span>
+                    <span class="announcement-badge" style="background: linear-gradient(135deg, #e5aeb8, #c47c8c); color: #0b0b0d;">Free Shipping</span>
+                    <span><strong>FREE Express Shipping</strong> Across India</span>
                 </div>
                 <div class="announcement-slide">
                     <i class="fa-solid fa-truck-fast" style="color: var(--gold-badge);"></i>
-                    <span>Express Shipping Across India — Delivered Within 2–5 Days</span>
+                    <span>FREE Express Delivery Across India — Delivered Within 2–4 Days</span>
                 </div>
                 <div class="announcement-slide">
                     <i class="fa-solid fa-globe" style="color: var(--gold-badge);"></i>
@@ -383,7 +384,7 @@
                         <ul class="user-dropdown-items">
                             <li>
                                 <button type="button" class="user-dropdown-link" onclick="if (typeof closeUserDropdown === 'function') closeUserDropdown(); openCustomerOrdersModal();">
-                                    <i class="fa-solid fa-file-invoice-dollar" style="color: #c5a059;"></i>
+                                    <i class="fa-solid fa-file-invoice-dollar" style="color: #e5aeb8;"></i>
                                     <span>My Orders &amp; Tax Invoices</span>
                                 </button>
                             </li>
@@ -409,7 +410,7 @@
                     </div>
                 </div>
 
-                <button type="button" class="header-action-btn cart-open-btn" id="headerCartBtn" onclick="openCartDrawer()" ontouchend="event.preventDefault(); openCartDrawer();" aria-label="Shopping Cart" title="Shopping Cart" style="display: inline-flex; align-items: center; gap: 8px; padding: 7px 14px; background: rgba(197,160,89,0.12); border: 1px solid rgba(197,160,89,0.4); border-radius: 20px; transition: all 0.25s; cursor: pointer;">
+                <button type="button" class="header-action-btn cart-open-btn" id="headerCartBtn" onclick="openCartDrawer()" ontouchend="event.preventDefault(); openCartDrawer();" aria-label="Shopping Cart" title="Shopping Cart" style="display: inline-flex; align-items: center; gap: 8px; padding: 7px 14px; background: rgba(229, 174, 184,0.12); border: 1px solid rgba(229, 174, 184,0.4); border-radius: 20px; transition: all 0.25s; cursor: pointer;">
                     <i class="fa-solid fa-cart-shopping" style="color: var(--gold-accent); font-size: 0.95rem;"></i>
                     <span style="font-size: 0.84rem; font-weight: 700; color: var(--text-dark); letter-spacing: 0.3px;">Cart</span>
                     <span class="badge-count cart-count-badge" style="position: static; transform: none; display: inline-flex; align-items: center; justify-content: center; width: 20px; height: 20px; font-size: 0.72rem;">0</span>
@@ -432,8 +433,8 @@
                             <a href="catalog.html?cat=necklace&sub=Collar%20Necklaces">Collar Necklaces</a>
                             <a href="catalog.html?cat=necklace&sub=Classic%20Necklaces">Classic Necklaces</a>
                             <a href="catalog.html?cat=necklace&sub=Bridal%20Necklaces">Bridal Necklaces</a>
-                            <a href="catalog.html?cat=necklace&sub=Aurous%20Collection">Aurous Collection</a>
-                            <a href="catalog.html?cat=necklace&sub=Traditional%20Necklaces">Traditional Sets</a>
+                            <a href="catalog.html?cat=necklace&sub=Aurous%20Collection" style="display:none;">Aurous Collection</a>
+                            <a href="catalog.html?cat=necklace&sub=Traditional%20Necklaces" style="display:none;">Traditional Sets</a>
                         </div>
                     </li>
 
@@ -563,7 +564,7 @@
                 <!-- Centered Statement Editorial Copy -->
                 <div class="hero-editorial-wrap">
                     <div class="hero-top-pill" id="heroTopPill">
-                        <i class="fa-solid fa-sparkles"></i>
+                        <i class="fa-solid fa-star"></i>
                         <span id="heroSlideTag">THE GRAND ENTRANCE</span>
                     </div>
 
@@ -572,15 +573,21 @@
                     </h1>
 
                     <p class="hero-subtitle-line" id="heroSubtitle">
-                        A striking red centre and shimmering details add the finishing touch to your most dressed-up looks.
+                        Crimson solitaire brilliance crafted for your grandest evenings.
                     </p>
+                                    <div class="hero-cta-actions">
+                        <a href="product.html?id=czm_50763" target="_blank" rel="noopener" class="btn-primary hero-editorial-cta">
+                            <span>Shop Now</span>
+                            <i class="fa-solid fa-arrow-right-long"></i>
+                        </a>
+                    </div>
                 </div>
 
                 <!-- Hero Bottom Status Bar with Clickable Dots -->
                 <div class="hero-bottom-bar">
                     <div class="hero-active-piece-badge" id="heroActivePieceBadge">
                         <div class="active-piece-meta">
-                            <span class="active-piece-eyebrow"><i class="fa-solid fa-sparkles"></i> Featured Creation</span>
+                            <span class="active-piece-eyebrow"><i class="fa-solid fa-star"></i> Featured Creation</span>
                             <h5 id="heroActiveName">Natalia Solitaire Necklace — Crimson Red</h5>
                             <p id="heroActivePrice" style="display: none;"></p>
                         </div>
@@ -606,1053 +613,164 @@
 
         
 
-        <!-- CATEGORIES SHOWCASE -->
-        <section class="categories-section">
+        <!-- CATEGORIES SHOWCASE (Option 3: Tabbed Category Showcase + Show All 18 Styles / Collapse) -->
+        <section class="categories-section" id="shopByCategorySection">
             <div class="container">
                 <div class="section-header">
                     <span class="section-tag">Curated Collections</span>
-                    <h2 class="section-title">Shop by <em>Category</em></h2>
-                    <p class="section-desc">From statement bridal chokers to delicate everyday studs, find the perfect sparkle for your moments.</p>
+                    <h2 class="section-title">Find Your Perfect <em>Match</em></h2>
+                    <p class="section-desc">Shop by category — explore signature silhouettes from the Sorèva Atelier.</p>
                 </div>
 
-                <div class="category-carousel-wrapper" id="categoryCarouselWrapper">
-                    <button type="button" class="category-nav-btn category-nav-prev" id="categoryNavPrev" aria-label="Previous Category">
-                        <i class="fa-solid fa-chevron-left"></i>
-                    </button>
-                    <div class="category-grid" id="categoryGrid">
-                        <div class="category-marquee-track" id="categoryTrack">
-                        <!-- Set 1 -->
-                        <div class="category-cards-set">
-                            <!-- 1. Wristwear -->
-                            <a href="catalog.html?cat=wristwear" class="category-card" aria-label="Wristwear">
-                                <div class="category-img-wrap">
-                                    <img class="category-img" src="assets/uploads/category_3952A751-BC25-49DD-A1B6-0DA052186355_1793296087.webp" alt="Wristwear" loading="eager" decoding="async" onerror="this.onerror=null; this.src='/assets/categories/wristwear.webp';">
-                                    <div class="category-overlay-gradient"></div>
-                                    <span class="category-number-badge">01</span>
-                                </div>
-                                <div class="category-content-overlay">
-                                    <span class="category-meta-tag">Bangles, Kadas & Cuffs (1,710+)</span>
-                                    <h3 class="category-title-text">Wristwear</h3>
-                                    <div class="category-explore-pill">
-                                        <span>Explore</span>
-                                        <i class="fa-solid fa-arrow-right-long"></i>
-                                    </div>
-                                </div>
-                            </a>
-
-                            <!-- 2. Necklaces -->
-                            <a href="catalog.html?cat=necklace" class="category-card" aria-label="Necklaces">
-                                <div class="category-img-wrap">
-                                    <img class="category-img" src="assets/uploads/category_96D11CA2-6F22-49EB-82CA-9B8FA806592E_1793296981.webp" alt="Necklaces" loading="eager" decoding="async" onerror="this.onerror=null; this.src='/assets/categories/necklaces.webp';">
-                                    <div class="category-overlay-gradient"></div>
-                                    <span class="category-number-badge">02</span>
-                                </div>
-                                <div class="category-content-overlay">
-                                    <span class="category-meta-tag">Chokers & Collars (4,890+)</span>
-                                    <h3 class="category-title-text">Necklaces</h3>
-                                    <div class="category-explore-pill">
-                                        <span>Explore</span>
-                                        <i class="fa-solid fa-arrow-right-long"></i>
-                                    </div>
-                                </div>
-                            </a>
-
-                            <!-- 3. Earrings -->
-                            <a href="catalog.html?cat=earrings" class="category-card" aria-label="Earrings">
-                                <div class="category-img-wrap">
-                                    <img class="category-img" src="assets/uploads/category_2B9CEF1E-BDA3-4F0B-8E00-5AE58E5F93B2_1793296733.webp" alt="Earrings" loading="eager" decoding="async" onerror="this.onerror=null; this.src='/assets/categories/earrings.webp';">
-                                    <div class="category-overlay-gradient"></div>
-                                    <span class="category-number-badge">03</span>
-                                </div>
-                                <div class="category-content-overlay">
-                                    <span class="category-meta-tag">Drops, Jhumkas & Studs (2,510+)</span>
-                                    <h3 class="category-title-text">Earrings</h3>
-                                    <div class="category-explore-pill">
-                                        <span>Explore</span>
-                                        <i class="fa-solid fa-arrow-right-long"></i>
-                                    </div>
-                                </div>
-                            </a>
-
-                            <!-- 4. Finger Rings -->
-                            <a href="catalog.html?cat=rings" class="category-card" aria-label="Finger Rings">
-                                <div class="category-img-wrap">
-                                    <img class="category-img" src="assets/uploads/category_D4A0968D-9A2C-41BB-8976-F2B2C431F6CB_1793296280.webp" alt="Finger Rings" loading="eager" decoding="async" onerror="this.onerror=null; this.src='/assets/categories/rings.webp';">
-                                    <div class="category-overlay-gradient"></div>
-                                    <span class="category-number-badge">04</span>
-                                </div>
-                                <div class="category-content-overlay">
-                                    <span class="category-meta-tag">Solitaires & Bands (1,360+)</span>
-                                    <h3 class="category-title-text">Finger Rings</h3>
-                                    <div class="category-explore-pill">
-                                        <span>Explore</span>
-                                        <i class="fa-solid fa-arrow-right-long"></i>
-                                    </div>
-                                </div>
-                            </a>
-
-                            <!-- 5. Pendants -->
-                            <a href="catalog.html?cat=pendants" class="category-card" aria-label="Pendants">
-                                <div class="category-img-wrap">
-                                    <img class="category-img" src="assets/uploads/category_34560A54-F191-486A-8F70-F0E62330BE19_1793297326.webp" alt="Pendants" loading="eager" decoding="async" onerror="this.onerror=null; this.src='/assets/categories/pendants.webp';">
-                                    <div class="category-overlay-gradient"></div>
-                                    <span class="category-number-badge">05</span>
-                                </div>
-                                <div class="category-content-overlay">
-                                    <span class="category-meta-tag">Halo & Solitaire Sets (800+)</span>
-                                    <h3 class="category-title-text">Pendants</h3>
-                                    <div class="category-explore-pill">
-                                        <span>Explore</span>
-                                        <i class="fa-solid fa-arrow-right-long"></i>
-                                    </div>
-                                </div>
-                            </a>
-                        </div>
-
-                        <!-- Set 2 (for seamless infinite loop) -->
-                        <div class="category-cards-set" aria-hidden="true">
-                            <!-- 1. Wristwear -->
-                            <a href="catalog.html?cat=wristwear" class="category-card" aria-label="Wristwear" tabindex="-1">
-                                <div class="category-img-wrap">
-                                    <img class="category-img" src="assets/uploads/category_3952A751-BC25-49DD-A1B6-0DA052186355_1793296087.webp" alt="Wristwear" loading="lazy" decoding="async" onerror="this.onerror=null; this.src='/assets/categories/wristwear.webp';">
-                                    <div class="category-overlay-gradient"></div>
-                                    <span class="category-number-badge">01</span>
-                                </div>
-                                <div class="category-content-overlay">
-                                    <span class="category-meta-tag">Bangles, Kadas & Cuffs (1,710+)</span>
-                                    <h3 class="category-title-text">Wristwear</h3>
-                                    <div class="category-explore-pill">
-                                        <span>Explore</span>
-                                        <i class="fa-solid fa-arrow-right-long"></i>
-                                    </div>
-                                </div>
-                            </a>
-
-                            <!-- 2. Necklaces -->
-                            <a href="catalog.html?cat=necklace" class="category-card" aria-label="Necklaces" tabindex="-1">
-                                <div class="category-img-wrap">
-                                    <img class="category-img" src="assets/uploads/category_96D11CA2-6F22-49EB-82CA-9B8FA806592E_1793296981.webp" alt="Necklaces" loading="lazy" decoding="async" onerror="this.onerror=null; this.src='/assets/categories/necklaces.webp';">
-                                    <div class="category-overlay-gradient"></div>
-                                    <span class="category-number-badge">02</span>
-                                </div>
-                                <div class="category-content-overlay">
-                                    <span class="category-meta-tag">Chokers & Collars (4,890+)</span>
-                                    <h3 class="category-title-text">Necklaces</h3>
-                                    <div class="category-explore-pill">
-                                        <span>Explore</span>
-                                        <i class="fa-solid fa-arrow-right-long"></i>
-                                    </div>
-                                </div>
-                            </a>
-
-                            <!-- 3. Earrings -->
-                            <a href="catalog.html?cat=earrings" class="category-card" aria-label="Earrings" tabindex="-1">
-                                <div class="category-img-wrap">
-                                    <img class="category-img" src="assets/uploads/category_2B9CEF1E-BDA3-4F0B-8E00-5AE58E5F93B2_1793296733.webp" alt="Earrings" loading="lazy" decoding="async" onerror="this.onerror=null; this.src='/assets/categories/earrings.webp';">
-                                    <div class="category-overlay-gradient"></div>
-                                    <span class="category-number-badge">03</span>
-                                </div>
-                                <div class="category-content-overlay">
-                                    <span class="category-meta-tag">Drops, Jhumkas & Studs (2,510+)</span>
-                                    <h3 class="category-title-text">Earrings</h3>
-                                    <div class="category-explore-pill">
-                                        <span>Explore</span>
-                                        <i class="fa-solid fa-arrow-right-long"></i>
-                                    </div>
-                                </div>
-                            </a>
-
-                            <!-- 4. Finger Rings -->
-                            <a href="catalog.html?cat=rings" class="category-card" aria-label="Finger Rings" tabindex="-1">
-                                <div class="category-img-wrap">
-                                    <img class="category-img" src="assets/uploads/category_D4A0968D-9A2C-41BB-8976-F2B2C431F6CB_1793296280.webp" alt="Finger Rings" loading="lazy" decoding="async" onerror="this.onerror=null; this.src='/assets/categories/rings.webp';">
-                                    <div class="category-overlay-gradient"></div>
-                                    <span class="category-number-badge">04</span>
-                                </div>
-                                <div class="category-content-overlay">
-                                    <span class="category-meta-tag">Solitaires & Bands (1,360+)</span>
-                                    <h3 class="category-title-text">Finger Rings</h3>
-                                    <div class="category-explore-pill">
-                                        <span>Explore</span>
-                                        <i class="fa-solid fa-arrow-right-long"></i>
-                                    </div>
-                                </div>
-                            </a>
-
-                            <!-- 5. Pendants -->
-                            <a href="catalog.html?cat=pendants" class="category-card" aria-label="Pendants" tabindex="-1">
-                                <div class="category-img-wrap">
-                                    <img class="category-img" src="assets/uploads/category_34560A54-F191-486A-8F70-F0E62330BE19_1793297326.webp" alt="Pendants" loading="lazy" decoding="async" onerror="this.onerror=null; this.src='/assets/categories/pendants.webp';">
-                                    <div class="category-overlay-gradient"></div>
-                                    <span class="category-number-badge">05</span>
-                                </div>
-                                <div class="category-content-overlay">
-                                    <span class="category-meta-tag">Halo & Solitaire Sets (800+)</span>
-                                    <h3 class="category-title-text">Pendants</h3>
-                                    <div class="category-explore-pill">
-                                        <span>Explore</span>
-                                        <i class="fa-solid fa-arrow-right-long"></i>
-                                    </div>
-                                </div>
-                            </a>
-                        </div>
-                    </div>
+                <!-- Interactive Category Filter Tabs -->
+                <div class="category-tabs-bar" id="categoryTabsBar" role="tablist" aria-label="Filter jewellery categories">
+                    <button type="button" class="category-tab-pill active" role="tab" aria-selected="true" data-cat-tab="all" onclick="selectCategoryShowcaseTab('all')">All</button>
+                    <button type="button" class="category-tab-pill" role="tab" aria-selected="false" data-cat-tab="necklace" onclick="selectCategoryShowcaseTab('necklace')">Necklaces</button>
+                    <button type="button" class="category-tab-pill" role="tab" aria-selected="false" data-cat-tab="earrings" onclick="selectCategoryShowcaseTab('earrings')">Earrings</button>
+                    <button type="button" class="category-tab-pill" role="tab" aria-selected="false" data-cat-tab="wristwear" onclick="selectCategoryShowcaseTab('wristwear')">Wristwear</button>
+                    <button type="button" class="category-tab-pill" role="tab" aria-selected="false" data-cat-tab="rings" onclick="selectCategoryShowcaseTab('rings')">Finger Rings</button>
+                    <button type="button" class="category-tab-pill" role="tab" aria-selected="false" data-cat-tab="pendants" onclick="selectCategoryShowcaseTab('pendants')">Pendants</button>
                 </div>
-                <button type="button" class="category-nav-btn category-nav-next" id="categoryNavNext" aria-label="Next Category">
-                    <i class="fa-solid fa-chevron-right"></i>
-                </button>
+
+                <!-- Dynamic Category / Subcategory Cards Grid -->
+                <div class="category-tab-grid" id="categoryGrid" role="tabpanel">
+                    <a href="catalog.html?cat=necklace" class="category-tab-card">
+                        <div class="category-tab-media">
+                            <img class="category-img" src="assets/uploads/category_96D11CA2-6F22-49EB-82CA-9B8FA806592E_1793296981.webp" alt="Necklaces" loading="eager" decoding="async" onerror="this.onerror=null; this.src='/assets/categories/necklaces.webp';">
+                            <div class="category-tab-overlay"></div>
+                        </div>
+                        <div class="category-tab-body">
+                            <h3 class="category-tab-title">Necklaces</h3>
+                            <span class="category-tab-cta">Shop Now <i class="fa-solid fa-arrow-right-long"></i></span>
+                        </div>
+                    </a>
+
+                    <a href="catalog.html?cat=earrings" class="category-tab-card">
+                        <div class="category-tab-media">
+                            <img class="category-img" src="assets/uploads/category_2B9CEF1E-BDA3-4F0B-8E00-5AE58E5F93B2_1793296733.webp" alt="Earrings" loading="eager" decoding="async" onerror="this.onerror=null; this.src='/assets/categories/earrings.webp';">
+                            <div class="category-tab-overlay"></div>
+                        </div>
+                        <div class="category-tab-body">
+                            <h3 class="category-tab-title">Earrings</h3>
+                            <span class="category-tab-cta">Shop Now <i class="fa-solid fa-arrow-right-long"></i></span>
+                        </div>
+                    </a>
+
+                    <a href="catalog.html?cat=wristwear" class="category-tab-card">
+                        <div class="category-tab-media">
+                            <img class="category-img" src="assets/uploads/category_3952A751-BC25-49DD-A1B6-0DA052186355_1793296087.webp" alt="Wristwear" loading="eager" decoding="async" onerror="this.onerror=null; this.src='/assets/categories/wristwear.webp';">
+                            <div class="category-tab-overlay"></div>
+                        </div>
+                        <div class="category-tab-body">
+                            <h3 class="category-tab-title">Wristwear</h3>
+                            <span class="category-tab-cta">Shop Now <i class="fa-solid fa-arrow-right-long"></i></span>
+                        </div>
+                    </a>
+
+                    <a href="catalog.html?cat=rings" class="category-tab-card">
+                        <div class="category-tab-media">
+                            <img class="category-img" src="assets/uploads/category_D4A0968D-9A2C-41BB-8976-F2B2C431F6CB_1793296280.webp" alt="Finger Rings" loading="eager" decoding="async" onerror="this.onerror=null; this.src='/assets/categories/rings.webp';">
+                            <div class="category-tab-overlay"></div>
+                        </div>
+                        <div class="category-tab-body">
+                            <h3 class="category-tab-title">Finger Rings</h3>
+                            <span class="category-tab-cta">Shop Now <i class="fa-solid fa-arrow-right-long"></i></span>
+                        </div>
+                    </a>
+
+                    <a href="catalog.html?cat=pendants" class="category-tab-card">
+                        <div class="category-tab-media">
+                            <img class="category-img" src="assets/uploads/category_34560A54-F191-486A-8F70-F0E62330BE19_1793297326.webp" alt="Pendants" loading="eager" decoding="async" onerror="this.onerror=null; this.src='/assets/categories/pendants.webp';">
+                            <div class="category-tab-overlay"></div>
+                        </div>
+                        <div class="category-tab-body">
+                            <h3 class="category-tab-title">Pendants</h3>
+                            <span class="category-tab-cta">Shop Now <i class="fa-solid fa-arrow-right-long"></i></span>
+                        </div>
+                    </a>
+                </div>
             </div>
-        </div>
-    </section>
+        </section>
 
         <!-- ============================================================ -->
-        <!-- CURATED BADGES SHOWCASE (NEW LAUNCH, TRENDING, BEST SELLERS) -->
+        <!-- CURATED BADGES SHOWCASE — 3 BESPOKE LUXURY EDITORIAL LAYOUTS -->
+        <!-- 1. New Launch: Asymmetric Atelier Bento Grid (Pure White)    -->
+        <!-- 2. Trending Now: Staggered Runway Lookbook (Obsidian Silk)   -->
+        <!-- 3. Best Sellers: Iconic Collector's Stage (Blush-Ivory)      -->
         <!-- ============================================================ -->
-        <section class="badge-curations-section" id="curated-badges">
-            <div class="container">
-                <!-- BADGE ROW: NEW LAUNCH -->
-                <div class="badge-curation-row">
+        <section class="badge-curations-section v89-bespoke-curations" id="curated-badges">
+            <!-- 1. NEW LAUNCH — ASYMMETRIC BENTO SHOWCASE -->
+            <div class="curation-band curation-band-newlaunch" id="curation-new-launch">
+                <div class="container">
                     <div class="curation-row-header">
                         <div class="curation-header-text">
-                            <span class="curation-kicker"><i class="fa-solid fa-sparkles"></i> Just Unveiled • Atelier Debut</span>
+                            <span class="curation-kicker"><i class="fa-solid fa-star"></i> Just Unveiled</span>
                             <h2 class="curation-heading">New <em>Launch</em></h2>
-                            <p class="curation-subtext">Discover our newest demi-fine creations featuring brilliant diamond-cut solitaires, pavé heritage chokers, and modern bridal parures.</p>
+                            <p class="curation-subtext">Fresh demi-fine arrivals from the Sorèva Atelier.</p>
                         </div>
                         <div class="curation-controls">
-                            <button class="curation-arrow-btn prev" onclick="scrollCurationTrack('track-new-launch', -560)" aria-label="Scroll New left" title="Scroll left">
-                                <i class="fa-solid fa-chevron-left"></i>
-                            </button>
-                            <button class="curation-arrow-btn next" onclick="scrollCurationTrack('track-new-launch', 560)" aria-label="Scroll New right" title="Scroll right">
-                                <i class="fa-solid fa-chevron-right"></i>
-                            </button>
                             <a href="catalog.html?badge=new-launch" class="curation-view-all-pill">
-                                <span>View All</span>
+                                <span>Explore All Arrivals</span>
                                 <i class="fa-solid fa-arrow-right"></i>
                             </a>
                         </div>
                     </div>
 
-                    <div class="curation-slider-track" id="track-new-launch">
-                        <div class="curation-card" onclick="handleProductCardClick(event, 'czm_52749')" role="button" tabindex="0" aria-label="Camilla Collar Necklace">
-                            <div class="curation-media-wrap">
-                                <img class="curation-img" src="/api/img/592650AQ12CU94279.jpg" alt="Camilla Collar Necklace" loading="eager" decoding="async" onerror="this.onerror=null; this.src='assets/placeholder-jewelry.svg';">
-                                <div class="product-badges">
-                                    <span class="product-badge badge-new-launch"><i class="fa-solid fa-sparkles" style="margin-right: 4px; font-size: 0.62rem;"></i>New Launch</span>
-                                </div>
-                                <button type="button" class="curation-wishlist-btn btn-wishlist" data-id="czm_52749" onclick="event.stopPropagation(); toggleWishlist('czm_52749');" title="Save to Wishlist" aria-label="Save to Wishlist">
-                                    <i class="fa-regular fa-heart"></i>
-                                </button>
-                                <div class="curation-quick-overlay" onclick="event.stopPropagation();">
-                                    <button type="button" class="curation-quick-btn" onclick="event.stopPropagation(); openQuickView('czm_52749', event);" ontouchend="event.stopPropagation(); openQuickView('czm_52749', event);">
-                                        <i class="fa-regular fa-eye"></i> Quick View
-                                    </button>
-                                </div>
-                            </div>
-                            <div class="curation-body">
-                                <span class="curation-cat-tag">Collar Necklaces</span>
-                                <h3 class="curation-title" title="Camilla Collar Necklace">Camilla Collar Necklace</h3>
-                                <div class="curation-rating">
-                                    <span class="curation-stars">★★★★★</span>
-                                    <span class="curation-score">4.9</span>
-                                    <span class="curation-count">(14)</span>
-                                </div>
-                                <div class="curation-price-row">
-                                    <span class="curation-price-now">₹7,599</span>
-                                    <span class="curation-price-orig">₹8,399</span>
-                                </div>
-                                <button class="curation-add-cart-btn" onclick="event.stopPropagation(); addToCart('czm_52749');">
-                                    <i class="fa-solid fa-cart-shopping"></i> Add to Cart
-                                </button>
-                            </div>
-                        </div>
-                        <div class="curation-card" onclick="handleProductCardClick(event, 'czm_52755')" role="button" tabindex="0" aria-label="Calista Halo Collar Necklace">
-                            <div class="curation-media-wrap">
-                                <img class="curation-img" src="/api/img/592842AQ12CU94285.jpg" alt="Calista Halo Collar Necklace" loading="eager" decoding="async" onerror="this.onerror=null; this.src='assets/placeholder-jewelry.svg';">
-                                <div class="product-badges">
-                                    <span class="product-badge badge-new-launch"><i class="fa-solid fa-sparkles" style="margin-right: 4px; font-size: 0.62rem;"></i>New Launch</span>
-                                </div>
-                                <button type="button" class="curation-wishlist-btn btn-wishlist" data-id="czm_52755" onclick="event.stopPropagation(); toggleWishlist('czm_52755');" title="Save to Wishlist" aria-label="Save to Wishlist">
-                                    <i class="fa-regular fa-heart"></i>
-                                </button>
-                                <div class="curation-quick-overlay" onclick="event.stopPropagation();">
-                                    <button type="button" class="curation-quick-btn" onclick="event.stopPropagation(); openQuickView('czm_52755', event);" ontouchend="event.stopPropagation(); openQuickView('czm_52755', event);">
-                                        <i class="fa-regular fa-eye"></i> Quick View
-                                    </button>
-                                </div>
-                            </div>
-                            <div class="curation-body">
-                                <span class="curation-cat-tag">Collar Necklaces</span>
-                                <h3 class="curation-title" title="Calista Halo Collar Necklace">Calista Halo Collar Necklace</h3>
-                                <div class="curation-rating">
-                                    <span class="curation-stars">★★★★★</span>
-                                    <span class="curation-score">4.9</span>
-                                    <span class="curation-count">(14)</span>
-                                </div>
-                                <div class="curation-price-row">
-                                    <span class="curation-price-now">₹8,199</span>
-                                    <span class="curation-price-orig">₹8,999</span>
-                                </div>
-                                <button class="curation-add-cart-btn" onclick="event.stopPropagation(); addToCart('czm_52755');">
-                                    <i class="fa-solid fa-cart-shopping"></i> Add to Cart
-                                </button>
-                            </div>
-                        </div>
-                        <div class="curation-card" onclick="handleProductCardClick(event, 'czm_52759')" role="button" tabindex="0" aria-label="Ophelia Halo Collar Necklace">
-                            <div class="curation-media-wrap">
-                                <img class="curation-img" src="/api/img/594398AQ12CU94291.jpg" alt="Ophelia Halo Collar Necklace" loading="lazy" decoding="async" onerror="this.onerror=null; this.src='assets/placeholder-jewelry.svg';">
-                                <div class="product-badges">
-                                    <span class="product-badge badge-new-launch"><i class="fa-solid fa-sparkles" style="margin-right: 4px; font-size: 0.62rem;"></i>New Launch</span>
-                                </div>
-                                <button type="button" class="curation-wishlist-btn btn-wishlist" data-id="czm_52759" onclick="event.stopPropagation(); toggleWishlist('czm_52759');" title="Save to Wishlist" aria-label="Save to Wishlist">
-                                    <i class="fa-regular fa-heart"></i>
-                                </button>
-                                <div class="curation-quick-overlay" onclick="event.stopPropagation();">
-                                    <button type="button" class="curation-quick-btn" onclick="event.stopPropagation(); openQuickView('czm_52759', event);" ontouchend="event.stopPropagation(); openQuickView('czm_52759', event);">
-                                        <i class="fa-regular fa-eye"></i> Quick View
-                                    </button>
-                                </div>
-                            </div>
-                            <div class="curation-body">
-                                <span class="curation-cat-tag">Collar Necklaces</span>
-                                <h3 class="curation-title" title="Ophelia Halo Collar Necklace">Ophelia Halo Collar Necklace</h3>
-                                <div class="curation-rating">
-                                    <span class="curation-stars">★★★★★</span>
-                                    <span class="curation-score">4.9</span>
-                                    <span class="curation-count">(14)</span>
-                                </div>
-                                <div class="curation-price-row">
-                                    <span class="curation-price-now">₹12,399</span>
-                                    <span class="curation-price-orig">₹13,599</span>
-                                </div>
-                                <button class="curation-add-cart-btn" onclick="event.stopPropagation(); addToCart('czm_52759');">
-                                    <i class="fa-solid fa-cart-shopping"></i> Add to Cart
-                                </button>
-                            </div>
-                        </div>
-                        <div class="curation-card" onclick="handleProductCardClick(event, 'czm_52760')" role="button" tabindex="0" aria-label="Elena Crystal Collar Necklace">
-                            <div class="curation-media-wrap">
-                                <img class="curation-img" src="/api/img/594398AQ12CU94292.jpg" alt="Elena Crystal Collar Necklace" loading="lazy" decoding="async" onerror="this.onerror=null; this.src='assets/placeholder-jewelry.svg';">
-                                <div class="product-badges">
-                                    <span class="product-badge badge-new-launch"><i class="fa-solid fa-sparkles" style="margin-right: 4px; font-size: 0.62rem;"></i>New Launch</span>
-                                </div>
-                                <button type="button" class="curation-wishlist-btn btn-wishlist" data-id="czm_52760" onclick="event.stopPropagation(); toggleWishlist('czm_52760');" title="Save to Wishlist" aria-label="Save to Wishlist">
-                                    <i class="fa-regular fa-heart"></i>
-                                </button>
-                                <div class="curation-quick-overlay" onclick="event.stopPropagation();">
-                                    <button type="button" class="curation-quick-btn" onclick="event.stopPropagation(); openQuickView('czm_52760', event);" ontouchend="event.stopPropagation(); openQuickView('czm_52760', event);">
-                                        <i class="fa-regular fa-eye"></i> Quick View
-                                    </button>
-                                </div>
-                            </div>
-                            <div class="curation-body">
-                                <span class="curation-cat-tag">Collar Necklaces</span>
-                                <h3 class="curation-title" title="Elena Crystal Collar Necklace">Elena Crystal Collar Necklace</h3>
-                                <div class="curation-rating">
-                                    <span class="curation-stars">★★★★★</span>
-                                    <span class="curation-score">4.9</span>
-                                    <span class="curation-count">(14)</span>
-                                </div>
-                                <div class="curation-price-row">
-                                    <span class="curation-price-now">₹12,399</span>
-                                    <span class="curation-price-orig">₹13,599</span>
-                                </div>
-                                <button class="curation-add-cart-btn" onclick="event.stopPropagation(); addToCart('czm_52760');">
-                                    <i class="fa-solid fa-cart-shopping"></i> Add to Cart
-                                </button>
-                            </div>
-                        </div>
-                        <div class="curation-card" onclick="handleProductCardClick(event, 'czm_52762')" role="button" tabindex="0" aria-label="Arianna Pavé Collar Necklace">
-                            <div class="curation-media-wrap">
-                                <img class="curation-img" src="/api/img/594398AQ12CU94294.jpg" alt="Arianna Pavé Collar Necklace" loading="lazy" decoding="async" onerror="this.onerror=null; this.src='assets/placeholder-jewelry.svg';">
-                                <div class="product-badges">
-                                    <span class="product-badge badge-new-launch"><i class="fa-solid fa-sparkles" style="margin-right: 4px; font-size: 0.62rem;"></i>New Launch</span>
-                                </div>
-                                <button type="button" class="curation-wishlist-btn btn-wishlist" data-id="czm_52762" onclick="event.stopPropagation(); toggleWishlist('czm_52762');" title="Save to Wishlist" aria-label="Save to Wishlist">
-                                    <i class="fa-regular fa-heart"></i>
-                                </button>
-                                <div class="curation-quick-overlay" onclick="event.stopPropagation();">
-                                    <button type="button" class="curation-quick-btn" onclick="event.stopPropagation(); openQuickView('czm_52762', event);" ontouchend="event.stopPropagation(); openQuickView('czm_52762', event);">
-                                        <i class="fa-regular fa-eye"></i> Quick View
-                                    </button>
-                                </div>
-                            </div>
-                            <div class="curation-body">
-                                <span class="curation-cat-tag">Collar Necklaces</span>
-                                <h3 class="curation-title" title="Arianna Pavé Collar Necklace">Arianna Pavé Collar Necklace</h3>
-                                <div class="curation-rating">
-                                    <span class="curation-stars">★★★★★</span>
-                                    <span class="curation-score">4.9</span>
-                                    <span class="curation-count">(14)</span>
-                                </div>
-                                <div class="curation-price-row">
-                                    <span class="curation-price-now">₹12,399</span>
-                                    <span class="curation-price-orig">₹13,599</span>
-                                </div>
-                                <button class="curation-add-cart-btn" onclick="event.stopPropagation(); addToCart('czm_52762');">
-                                    <i class="fa-solid fa-cart-shopping"></i> Add to Cart
-                                </button>
-                            </div>
-                        </div>
-                        <div class="curation-card" onclick="handleProductCardClick(event, 'czm_52763')" role="button" tabindex="0" aria-label="Paloma Halo Collar Necklace">
-                            <div class="curation-media-wrap">
-                                <img class="curation-img" src="/api/img/594398AQ12CU94295.jpg" alt="Paloma Halo Collar Necklace" loading="lazy" decoding="async" onerror="this.onerror=null; this.src='assets/placeholder-jewelry.svg';">
-                                <div class="product-badges">
-                                    <span class="product-badge badge-new-launch"><i class="fa-solid fa-sparkles" style="margin-right: 4px; font-size: 0.62rem;"></i>New Launch</span>
-                                </div>
-                                <button type="button" class="curation-wishlist-btn btn-wishlist" data-id="czm_52763" onclick="event.stopPropagation(); toggleWishlist('czm_52763');" title="Save to Wishlist" aria-label="Save to Wishlist">
-                                    <i class="fa-regular fa-heart"></i>
-                                </button>
-                                <div class="curation-quick-overlay" onclick="event.stopPropagation();">
-                                    <button type="button" class="curation-quick-btn" onclick="event.stopPropagation(); openQuickView('czm_52763', event);" ontouchend="event.stopPropagation(); openQuickView('czm_52763', event);">
-                                        <i class="fa-regular fa-eye"></i> Quick View
-                                    </button>
-                                </div>
-                            </div>
-                            <div class="curation-body">
-                                <span class="curation-cat-tag">Collar Necklaces</span>
-                                <h3 class="curation-title" title="Paloma Halo Collar Necklace">Paloma Halo Collar Necklace</h3>
-                                <div class="curation-rating">
-                                    <span class="curation-stars">★★★★★</span>
-                                    <span class="curation-score">4.9</span>
-                                    <span class="curation-count">(14)</span>
-                                </div>
-                                <div class="curation-price-row">
-                                    <span class="curation-price-now">₹12,399</span>
-                                    <span class="curation-price-orig">₹13,599</span>
-                                </div>
-                                <button class="curation-add-cart-btn" onclick="event.stopPropagation(); addToCart('czm_52763');">
-                                    <i class="fa-solid fa-cart-shopping"></i> Add to Cart
-                                </button>
-                            </div>
-                        </div>
-                        <div class="curation-card" onclick="handleProductCardClick(event, 'czm_52737')" role="button" tabindex="0" aria-label="Aria Collar Necklace">
-                            <div class="curation-media-wrap">
-                                <img class="curation-img" src="/api/img/593394AQ12CA94269.jpg" alt="Aria Collar Necklace" loading="lazy" decoding="async" onerror="this.onerror=null; this.src='assets/placeholder-jewelry.svg';">
-                                <div class="product-badges">
-                                    <span class="product-badge badge-new-launch"><i class="fa-solid fa-sparkles" style="margin-right: 4px; font-size: 0.62rem;"></i>New Launch</span>
-                                </div>
-                                <button type="button" class="curation-wishlist-btn btn-wishlist" data-id="czm_52737" onclick="event.stopPropagation(); toggleWishlist('czm_52737');" title="Save to Wishlist" aria-label="Save to Wishlist">
-                                    <i class="fa-regular fa-heart"></i>
-                                </button>
-                                <div class="curation-quick-overlay" onclick="event.stopPropagation();">
-                                    <button type="button" class="curation-quick-btn" onclick="event.stopPropagation(); openQuickView('czm_52737', event);" ontouchend="event.stopPropagation(); openQuickView('czm_52737', event);">
-                                        <i class="fa-regular fa-eye"></i> Quick View
-                                    </button>
-                                </div>
-                            </div>
-                            <div class="curation-body">
-                                <span class="curation-cat-tag">Collar Necklaces</span>
-                                <h3 class="curation-title" title="Aria Collar Necklace">Aria Collar Necklace</h3>
-                                <div class="curation-rating">
-                                    <span class="curation-stars">★★★★★</span>
-                                    <span class="curation-score">4.9</span>
-                                    <span class="curation-count">(14)</span>
-                                </div>
-                                <div class="curation-price-row">
-                                    <span class="curation-price-now">₹9,699</span>
-                                    <span class="curation-price-orig">₹10,699</span>
-                                </div>
-                                <button class="curation-add-cart-btn" onclick="event.stopPropagation(); addToCart('czm_52737');">
-                                    <i class="fa-solid fa-cart-shopping"></i> Add to Cart
-                                </button>
-                            </div>
-                        </div>
-                        <div class="curation-card" onclick="handleProductCardClick(event, 'czm_52738')" role="button" tabindex="0" aria-label="Chiara Pavé Collar Necklace">
-                            <div class="curation-media-wrap">
-                                <img class="curation-img" src="/api/img/593394AQ12CA94270.jpg" alt="Chiara Pavé Collar Necklace" loading="lazy" decoding="async" onerror="this.onerror=null; this.src='assets/placeholder-jewelry.svg';">
-                                <div class="product-badges">
-                                    <span class="product-badge badge-new-launch"><i class="fa-solid fa-sparkles" style="margin-right: 4px; font-size: 0.62rem;"></i>New Launch</span>
-                                </div>
-                                <button type="button" class="curation-wishlist-btn btn-wishlist" data-id="czm_52738" onclick="event.stopPropagation(); toggleWishlist('czm_52738');" title="Save to Wishlist" aria-label="Save to Wishlist">
-                                    <i class="fa-regular fa-heart"></i>
-                                </button>
-                                <div class="curation-quick-overlay" onclick="event.stopPropagation();">
-                                    <button type="button" class="curation-quick-btn" onclick="event.stopPropagation(); openQuickView('czm_52738', event);" ontouchend="event.stopPropagation(); openQuickView('czm_52738', event);">
-                                        <i class="fa-regular fa-eye"></i> Quick View
-                                    </button>
-                                </div>
-                            </div>
-                            <div class="curation-body">
-                                <span class="curation-cat-tag">Collar Necklaces</span>
-                                <h3 class="curation-title" title="Chiara Pavé Collar Necklace">Chiara Pavé Collar Necklace</h3>
-                                <div class="curation-rating">
-                                    <span class="curation-stars">★★★★★</span>
-                                    <span class="curation-score">4.9</span>
-                                    <span class="curation-count">(14)</span>
-                                </div>
-                                <div class="curation-price-row">
-                                    <span class="curation-price-now">₹9,699</span>
-                                    <span class="curation-price-orig">₹10,699</span>
-                                </div>
-                                <button class="curation-add-cart-btn" onclick="event.stopPropagation(); addToCart('czm_52738');">
-                                    <i class="fa-solid fa-cart-shopping"></i> Add to Cart
-                                </button>
-                            </div>
-                        </div>
+                    <div class="curation-bento-grid" id="track-new-launch">
+                        <div class="curation-skeleton-card curation-bento-hero" aria-hidden="true"><div class="curation-skeleton-media"></div></div>
+                        <div class="curation-skeleton-card" aria-hidden="true"><div class="curation-skeleton-media"></div></div>
+                        <div class="curation-skeleton-card" aria-hidden="true"><div class="curation-skeleton-media"></div></div>
+                        <div class="curation-skeleton-card" aria-hidden="true"><div class="curation-skeleton-media"></div></div>
+                        <div class="curation-skeleton-card" aria-hidden="true"><div class="curation-skeleton-media"></div></div>
                     </div>
                 </div>
+            </div>
 
-                <!-- BADGE ROW: TRENDING -->
-                <div class="badge-curation-row">
+            <!-- 2. TRENDING NOW — DARK OBSIDIAN STAGGERED RUNWAY LOOKBOOK -->
+            <div class="curation-band curation-band-trending" id="curation-trending">
+                <div class="container">
                     <div class="curation-row-header">
                         <div class="curation-header-text">
-                            <span class="curation-kicker"><i class="fa-solid fa-fire"></i> Most Coveted • High Demand</span>
+                            <span class="curation-kicker"><i class="fa-solid fa-fire"></i> Most Coveted</span>
                             <h2 class="curation-heading">Trending <em>Now</em></h2>
-                            <p class="curation-subtext">Captivating hearts across our clientele — statement pavé rings, luminous baroque necklaces, and cascading crystal drops taking center stage.</p>
+                            <p class="curation-subtext">The editorial silhouettes everyone is styling right now.</p>
                         </div>
                         <div class="curation-controls">
-                            <button class="curation-arrow-btn prev" onclick="scrollCurationTrack('track-trending', -560)" aria-label="Scroll Trending left" title="Scroll left">
-                                <i class="fa-solid fa-chevron-left"></i>
-                            </button>
-                            <button class="curation-arrow-btn next" onclick="scrollCurationTrack('track-trending', 560)" aria-label="Scroll Trending right" title="Scroll right">
-                                <i class="fa-solid fa-chevron-right"></i>
-                            </button>
-                            <a href="catalog.html?badge=trending" class="curation-view-all-pill">
-                                <span>View All</span>
+                            <a href="catalog.html?badge=trending" class="curation-view-all-pill is-dark-band">
+                                <span>Explore All Trending</span>
                                 <i class="fa-solid fa-arrow-right"></i>
                             </a>
                         </div>
                     </div>
 
-                    <div class="curation-slider-track" id="track-trending">
-                        <div class="curation-card" onclick="handleProductCardClick(event, 'czm_52803')" role="button" tabindex="0" aria-label="Hyperbola Solitaire Necklace">
-                            <div class="curation-media-wrap">
-                                <img class="curation-img" src="/api/img/592018AQ12CE114561.jpg" alt="Hyperbola Solitaire Necklace" loading="lazy" decoding="async" onerror="this.onerror=null; this.src='assets/placeholder-jewelry.svg';">
-                                <div class="product-badges">
-                                    <span class="product-badge badge-trending"><i class="fa-solid fa-fire" style="margin-right: 4px; font-size: 0.65rem;"></i>Trending</span>
-                                </div>
-                                <button type="button" class="curation-wishlist-btn btn-wishlist" data-id="czm_52803" onclick="event.stopPropagation(); toggleWishlist('czm_52803');" title="Save to Wishlist" aria-label="Save to Wishlist">
-                                    <i class="fa-regular fa-heart"></i>
-                                </button>
-                                <div class="curation-quick-overlay" onclick="event.stopPropagation();">
-                                    <button type="button" class="curation-quick-btn" onclick="event.stopPropagation(); openQuickView('czm_52803', event);" ontouchend="event.stopPropagation(); openQuickView('czm_52803', event);">
-                                        <i class="fa-regular fa-eye"></i> Quick View
-                                    </button>
-                                </div>
-                            </div>
-                            <div class="curation-body">
-                                <span class="curation-cat-tag">Classic Necklaces</span>
-                                <h3 class="curation-title" title="Hyperbola Solitaire Necklace">Hyperbola Solitaire Necklace</h3>
-                                <div class="curation-rating">
-                                    <span class="curation-stars">★★★★★</span>
-                                    <span class="curation-score">4.9</span>
-                                    <span class="curation-count">(16)</span>
-                                </div>
-                                <div class="curation-price-row">
-                                    <span class="curation-price-now">₹5,899</span>
-                                    <span class="curation-price-orig">₹6,499</span>
-                                </div>
-                                <button class="curation-add-cart-btn" onclick="event.stopPropagation(); addToCart('czm_52803');">
-                                    <i class="fa-solid fa-cart-shopping"></i> Add to Cart
-                                </button>
-                            </div>
-                        </div>
-                        <div class="curation-card" onclick="handleProductCardClick(event, 'czm_52802')" role="button" tabindex="0" aria-label="Aviana Pavé Necklace">
-                            <div class="curation-media-wrap">
-                                <img class="curation-img" src="/api/img/592018AQ12CE114560.jpg" alt="Aviana Pavé Necklace" loading="lazy" decoding="async" onerror="this.onerror=null; this.src='assets/placeholder-jewelry.svg';">
-                                <div class="product-badges">
-                                    <span class="product-badge badge-trending"><i class="fa-solid fa-fire" style="margin-right: 4px; font-size: 0.65rem;"></i>Trending</span>
-                                </div>
-                                <button type="button" class="curation-wishlist-btn btn-wishlist" data-id="czm_52802" onclick="event.stopPropagation(); toggleWishlist('czm_52802');" title="Save to Wishlist" aria-label="Save to Wishlist">
-                                    <i class="fa-regular fa-heart"></i>
-                                </button>
-                                <div class="curation-quick-overlay" onclick="event.stopPropagation();">
-                                    <button type="button" class="curation-quick-btn" onclick="event.stopPropagation(); openQuickView('czm_52802', event);" ontouchend="event.stopPropagation(); openQuickView('czm_52802', event);">
-                                        <i class="fa-regular fa-eye"></i> Quick View
-                                    </button>
-                                </div>
-                            </div>
-                            <div class="curation-body">
-                                <span class="curation-cat-tag">Classic Necklaces</span>
-                                <h3 class="curation-title" title="Aviana Pavé Necklace">Aviana Pavé Necklace</h3>
-                                <div class="curation-rating">
-                                    <span class="curation-stars">★★★★★</span>
-                                    <span class="curation-score">4.9</span>
-                                    <span class="curation-count">(16)</span>
-                                </div>
-                                <div class="curation-price-row">
-                                    <span class="curation-price-now">₹5,899</span>
-                                    <span class="curation-price-orig">₹6,499</span>
-                                </div>
-                                <button class="curation-add-cart-btn" onclick="event.stopPropagation(); addToCart('czm_52802');">
-                                    <i class="fa-solid fa-cart-shopping"></i> Add to Cart
-                                </button>
-                            </div>
-                        </div>
-                        <div class="curation-card" onclick="handleProductCardClick(event, 'czm_52801')" role="button" tabindex="0" aria-label="Ranimira Classic Necklace">
-                            <div class="curation-media-wrap">
-                                <img class="curation-img" src="/api/img/592018AQ12CE114559.jpg" alt="Ranimira Classic Necklace" loading="lazy" decoding="async" onerror="this.onerror=null; this.src='assets/placeholder-jewelry.svg';">
-                                <div class="product-badges">
-                                    <span class="product-badge badge-trending"><i class="fa-solid fa-fire" style="margin-right: 4px; font-size: 0.65rem;"></i>Trending</span>
-                                </div>
-                                <button type="button" class="curation-wishlist-btn btn-wishlist" data-id="czm_52801" onclick="event.stopPropagation(); toggleWishlist('czm_52801');" title="Save to Wishlist" aria-label="Save to Wishlist">
-                                    <i class="fa-regular fa-heart"></i>
-                                </button>
-                                <div class="curation-quick-overlay" onclick="event.stopPropagation();">
-                                    <button type="button" class="curation-quick-btn" onclick="event.stopPropagation(); openQuickView('czm_52801', event);" ontouchend="event.stopPropagation(); openQuickView('czm_52801', event);">
-                                        <i class="fa-regular fa-eye"></i> Quick View
-                                    </button>
-                                </div>
-                            </div>
-                            <div class="curation-body">
-                                <span class="curation-cat-tag">Classic Necklaces</span>
-                                <h3 class="curation-title" title="Ranimira Classic Necklace">Ranimira Classic Necklace</h3>
-                                <div class="curation-rating">
-                                    <span class="curation-stars">★★★★★</span>
-                                    <span class="curation-score">4.9</span>
-                                    <span class="curation-count">(16)</span>
-                                </div>
-                                <div class="curation-price-row">
-                                    <span class="curation-price-now">₹5,899</span>
-                                    <span class="curation-price-orig">₹6,499</span>
-                                </div>
-                                <button class="curation-add-cart-btn" onclick="event.stopPropagation(); addToCart('czm_52801');">
-                                    <i class="fa-solid fa-cart-shopping"></i> Add to Cart
-                                </button>
-                            </div>
-                        </div>
-                        <div class="curation-card" onclick="handleProductCardClick(event, 'czm_52800')" role="button" tabindex="0" aria-label="Meteora Halo Necklace">
-                            <div class="curation-media-wrap">
-                                <img class="curation-img" src="/api/img/592018AQ12CE114558.jpg" alt="Meteora Halo Necklace" loading="lazy" decoding="async" onerror="this.onerror=null; this.src='assets/placeholder-jewelry.svg';">
-                                <div class="product-badges">
-                                    <span class="product-badge badge-trending"><i class="fa-solid fa-fire" style="margin-right: 4px; font-size: 0.65rem;"></i>Trending</span>
-                                </div>
-                                <button type="button" class="curation-wishlist-btn btn-wishlist" data-id="czm_52800" onclick="event.stopPropagation(); toggleWishlist('czm_52800');" title="Save to Wishlist" aria-label="Save to Wishlist">
-                                    <i class="fa-regular fa-heart"></i>
-                                </button>
-                                <div class="curation-quick-overlay" onclick="event.stopPropagation();">
-                                    <button type="button" class="curation-quick-btn" onclick="event.stopPropagation(); openQuickView('czm_52800', event);" ontouchend="event.stopPropagation(); openQuickView('czm_52800', event);">
-                                        <i class="fa-regular fa-eye"></i> Quick View
-                                    </button>
-                                </div>
-                            </div>
-                            <div class="curation-body">
-                                <span class="curation-cat-tag">Classic Necklaces</span>
-                                <h3 class="curation-title" title="Meteora Halo Necklace">Meteora Halo Necklace</h3>
-                                <div class="curation-rating">
-                                    <span class="curation-stars">★★★★★</span>
-                                    <span class="curation-score">4.9</span>
-                                    <span class="curation-count">(16)</span>
-                                </div>
-                                <div class="curation-price-row">
-                                    <span class="curation-price-now">₹5,899</span>
-                                    <span class="curation-price-orig">₹6,499</span>
-                                </div>
-                                <button class="curation-add-cart-btn" onclick="event.stopPropagation(); addToCart('czm_52800');">
-                                    <i class="fa-solid fa-cart-shopping"></i> Add to Cart
-                                </button>
-                            </div>
-                        </div>
-                        <div class="curation-card" onclick="handleProductCardClick(event, 'czm_52799')" role="button" tabindex="0" aria-label="Jadaufiore Solitaire Necklace">
-                            <div class="curation-media-wrap">
-                                <img class="curation-img" src="/api/img/592018AQ12CE114557.jpg" alt="Jadaufiore Solitaire Necklace" loading="lazy" decoding="async" onerror="this.onerror=null; this.src='assets/placeholder-jewelry.svg';">
-                                <div class="product-badges">
-                                    <span class="product-badge badge-trending"><i class="fa-solid fa-fire" style="margin-right: 4px; font-size: 0.65rem;"></i>Trending</span>
-                                </div>
-                                <button type="button" class="curation-wishlist-btn btn-wishlist" data-id="czm_52799" onclick="event.stopPropagation(); toggleWishlist('czm_52799');" title="Save to Wishlist" aria-label="Save to Wishlist">
-                                    <i class="fa-regular fa-heart"></i>
-                                </button>
-                                <div class="curation-quick-overlay" onclick="event.stopPropagation();">
-                                    <button type="button" class="curation-quick-btn" onclick="event.stopPropagation(); openQuickView('czm_52799', event);" ontouchend="event.stopPropagation(); openQuickView('czm_52799', event);">
-                                        <i class="fa-regular fa-eye"></i> Quick View
-                                    </button>
-                                </div>
-                            </div>
-                            <div class="curation-body">
-                                <span class="curation-cat-tag">Classic Necklaces</span>
-                                <h3 class="curation-title" title="Jadaufiore Solitaire Necklace">Jadaufiore Solitaire Necklace</h3>
-                                <div class="curation-rating">
-                                    <span class="curation-stars">★★★★★</span>
-                                    <span class="curation-score">4.9</span>
-                                    <span class="curation-count">(16)</span>
-                                </div>
-                                <div class="curation-price-row">
-                                    <span class="curation-price-now">₹5,899</span>
-                                    <span class="curation-price-orig">₹6,499</span>
-                                </div>
-                                <button class="curation-add-cart-btn" onclick="event.stopPropagation(); addToCart('czm_52799');">
-                                    <i class="fa-solid fa-cart-shopping"></i> Add to Cart
-                                </button>
-                            </div>
-                        </div>
-                        <div class="curation-card" onclick="handleProductCardClick(event, 'czm_52797')" role="button" tabindex="0" aria-label="Ranivenza Classic Necklace">
-                            <div class="curation-media-wrap">
-                                <img class="curation-img" src="/api/img/592018AQ12CE114555.jpg" alt="Ranivenza Classic Necklace" loading="lazy" decoding="async" onerror="this.onerror=null; this.src='assets/placeholder-jewelry.svg';">
-                                <div class="product-badges">
-                                    <span class="product-badge badge-trending"><i class="fa-solid fa-fire" style="margin-right: 4px; font-size: 0.65rem;"></i>Trending</span>
-                                </div>
-                                <button type="button" class="curation-wishlist-btn btn-wishlist" data-id="czm_52797" onclick="event.stopPropagation(); toggleWishlist('czm_52797');" title="Save to Wishlist" aria-label="Save to Wishlist">
-                                    <i class="fa-regular fa-heart"></i>
-                                </button>
-                                <div class="curation-quick-overlay" onclick="event.stopPropagation();">
-                                    <button type="button" class="curation-quick-btn" onclick="event.stopPropagation(); openQuickView('czm_52797', event);" ontouchend="event.stopPropagation(); openQuickView('czm_52797', event);">
-                                        <i class="fa-regular fa-eye"></i> Quick View
-                                    </button>
-                                </div>
-                            </div>
-                            <div class="curation-body">
-                                <span class="curation-cat-tag">Classic Necklaces</span>
-                                <h3 class="curation-title" title="Ranivenza Classic Necklace">Ranivenza Classic Necklace</h3>
-                                <div class="curation-rating">
-                                    <span class="curation-stars">★★★★★</span>
-                                    <span class="curation-score">4.9</span>
-                                    <span class="curation-count">(16)</span>
-                                </div>
-                                <div class="curation-price-row">
-                                    <span class="curation-price-now">₹5,899</span>
-                                    <span class="curation-price-orig">₹6,499</span>
-                                </div>
-                                <button class="curation-add-cart-btn" onclick="event.stopPropagation(); addToCart('czm_52797');">
-                                    <i class="fa-solid fa-cart-shopping"></i> Add to Cart
-                                </button>
-                            </div>
-                        </div>
+                    <div class="curation-runway-grid" id="track-trending">
+                        <div class="curation-skeleton-card" aria-hidden="true"><div class="curation-skeleton-media"></div></div>
+                        <div class="curation-skeleton-card" aria-hidden="true"><div class="curation-skeleton-media"></div></div>
+                        <div class="curation-skeleton-card" aria-hidden="true"><div class="curation-skeleton-media"></div></div>
+                        <div class="curation-skeleton-card" aria-hidden="true"><div class="curation-skeleton-media"></div></div>
                     </div>
                 </div>
+            </div>
 
-                <!-- BADGE ROW: BEST SELLER -->
-                <div class="badge-curation-row">
+            <!-- 3. BEST SELLERS — ICONIC COLLECTOR'S STAGE (BLUSH-IVORY) -->
+            <div class="curation-band curation-band-bestsellers" id="curation-bestsellers">
+                <div class="container">
                     <div class="curation-row-header">
                         <div class="curation-header-text">
-                            <span class="curation-kicker"><i class="fa-solid fa-crown"></i> Hall of Fame • Timeless Signatures</span>
+                            <span class="curation-kicker"><i class="fa-solid fa-crown"></i> House Signatures</span>
                             <h2 class="curation-heading">Best <em>Sellers</em></h2>
-                            <p class="curation-subtext">The iconic pieces beloved by thousands. Enduring diamond brilliance, 24K gold finishes, and heirloom craftsmanship that never goes out of style.</p>
+                            <p class="curation-subtext">Timeless icons cherished by Sorèva patrons.</p>
                         </div>
                         <div class="curation-controls">
-                            <button class="curation-arrow-btn prev" onclick="scrollCurationTrack('track-bestsellers', -560)" aria-label="Scroll Best left" title="Scroll left">
-                                <i class="fa-solid fa-chevron-left"></i>
-                            </button>
-                            <button class="curation-arrow-btn next" onclick="scrollCurationTrack('track-bestsellers', 560)" aria-label="Scroll Best right" title="Scroll right">
-                                <i class="fa-solid fa-chevron-right"></i>
-                            </button>
                             <a href="catalog.html?badge=bestseller" class="curation-view-all-pill">
-                                <span>View All</span>
+                                <span>View All Signatures</span>
                                 <i class="fa-solid fa-arrow-right"></i>
                             </a>
                         </div>
                     </div>
 
-                    <div class="curation-slider-track" id="track-bestsellers">
-                        <div class="curation-card" onclick="handleProductCardClick(event, 'czm_52593')" role="button" tabindex="0" aria-label="Venezia Collar Necklace">
-                            <div class="curation-media-wrap">
-                                <img class="curation-img" src="/api/img/582832AQ12CK94228.jpg" alt="Venezia Collar Necklace" loading="eager" decoding="async" onerror="this.onerror=null; this.src='assets/placeholder-jewelry.svg';">
-                                <div class="product-badges">
-                                    <span class="product-badge badge-bestseller"><i class="fa-solid fa-crown" style="margin-right: 4px; font-size: 0.65rem;"></i>Best Seller</span>
-                                </div>
-                                <button type="button" class="curation-wishlist-btn btn-wishlist" data-id="czm_52593" onclick="event.stopPropagation(); toggleWishlist('czm_52593');" title="Save to Wishlist" aria-label="Save to Wishlist">
-                                    <i class="fa-regular fa-heart"></i>
-                                </button>
-                                <div class="curation-quick-overlay" onclick="event.stopPropagation();">
-                                    <button type="button" class="curation-quick-btn" onclick="event.stopPropagation(); openQuickView('czm_52593', event);" ontouchend="event.stopPropagation(); openQuickView('czm_52593', event);">
-                                        <i class="fa-regular fa-eye"></i> Quick View
-                                    </button>
-                                </div>
-                            </div>
-                            <div class="curation-body">
-                                <span class="curation-cat-tag">Collar Necklaces</span>
-                                <h3 class="curation-title" title="Venezia Collar Necklace">Venezia Collar Necklace</h3>
-                                <div class="curation-rating">
-                                    <span class="curation-stars">★★★★★</span>
-                                    <span class="curation-score">4.9</span>
-                                    <span class="curation-count">(14)</span>
-                                </div>
-                                <div class="curation-price-row">
-                                    <span class="curation-price-now">₹8,099</span>
-                                    <span class="curation-price-orig">₹8,899</span>
-                                </div>
-                                <button class="curation-add-cart-btn" onclick="event.stopPropagation(); addToCart('czm_52593');">
-                                    <i class="fa-solid fa-cart-shopping"></i> Add to Cart
-                                </button>
-                            </div>
-                        </div>
-                        <div class="curation-card" onclick="handleProductCardClick(event, 'czm_52594')" role="button" tabindex="0" aria-label="Colette Pavé Collar Necklace">
-                            <div class="curation-media-wrap">
-                                <img class="curation-img" src="/api/img/582832AQ12CK94229.jpg" alt="Colette Pavé Collar Necklace" loading="eager" decoding="async" onerror="this.onerror=null; this.src='assets/placeholder-jewelry.svg';">
-                                <div class="product-badges">
-                                    <span class="product-badge badge-bestseller"><i class="fa-solid fa-crown" style="margin-right: 4px; font-size: 0.65rem;"></i>Best Seller</span>
-                                </div>
-                                <button type="button" class="curation-wishlist-btn btn-wishlist" data-id="czm_52594" onclick="event.stopPropagation(); toggleWishlist('czm_52594');" title="Save to Wishlist" aria-label="Save to Wishlist">
-                                    <i class="fa-regular fa-heart"></i>
-                                </button>
-                                <div class="curation-quick-overlay" onclick="event.stopPropagation();">
-                                    <button type="button" class="curation-quick-btn" onclick="event.stopPropagation(); openQuickView('czm_52594', event);" ontouchend="event.stopPropagation(); openQuickView('czm_52594', event);">
-                                        <i class="fa-regular fa-eye"></i> Quick View
-                                    </button>
-                                </div>
-                            </div>
-                            <div class="curation-body">
-                                <span class="curation-cat-tag">Collar Necklaces</span>
-                                <h3 class="curation-title" title="Colette Pavé Collar Necklace">Colette Pavé Collar Necklace</h3>
-                                <div class="curation-rating">
-                                    <span class="curation-stars">★★★★★</span>
-                                    <span class="curation-score">4.9</span>
-                                    <span class="curation-count">(14)</span>
-                                </div>
-                                <div class="curation-price-row">
-                                    <span class="curation-price-now">₹8,099</span>
-                                    <span class="curation-price-orig">₹8,899</span>
-                                </div>
-                                <button class="curation-add-cart-btn" onclick="event.stopPropagation(); addToCart('czm_52594');">
-                                    <i class="fa-solid fa-cart-shopping"></i> Add to Cart
-                                </button>
-                            </div>
-                        </div>
-                        <div class="curation-card" onclick="handleProductCardClick(event, 'czm_52578')" role="button" tabindex="0" aria-label="Lyra Pavé Collar Necklace">
-                            <div class="curation-media-wrap">
-                                <img class="curation-img" src="/api/img/582928AQ12CK94224.jpg" alt="Lyra Pavé Collar Necklace" loading="lazy" decoding="async" onerror="this.onerror=null; this.src='assets/placeholder-jewelry.svg';">
-                                <div class="product-badges">
-                                    <span class="product-badge badge-bestseller"><i class="fa-solid fa-crown" style="margin-right: 4px; font-size: 0.65rem;"></i>Best Seller</span>
-                                </div>
-                                <button type="button" class="curation-wishlist-btn btn-wishlist" data-id="czm_52578" onclick="event.stopPropagation(); toggleWishlist('czm_52578');" title="Save to Wishlist" aria-label="Save to Wishlist">
-                                    <i class="fa-regular fa-heart"></i>
-                                </button>
-                                <div class="curation-quick-overlay" onclick="event.stopPropagation();">
-                                    <button type="button" class="curation-quick-btn" onclick="event.stopPropagation(); openQuickView('czm_52578', event);" ontouchend="event.stopPropagation(); openQuickView('czm_52578', event);">
-                                        <i class="fa-regular fa-eye"></i> Quick View
-                                    </button>
-                                </div>
-                            </div>
-                            <div class="curation-body">
-                                <span class="curation-cat-tag">Collar Necklaces</span>
-                                <h3 class="curation-title" title="Lyra Pavé Collar Necklace">Lyra Pavé Collar Necklace</h3>
-                                <div class="curation-rating">
-                                    <span class="curation-stars">★★★★★</span>
-                                    <span class="curation-score">4.9</span>
-                                    <span class="curation-count">(14)</span>
-                                </div>
-                                <div class="curation-price-row">
-                                    <span class="curation-price-now">₹8,399</span>
-                                    <span class="curation-price-orig">₹9,199</span>
-                                </div>
-                                <button class="curation-add-cart-btn" onclick="event.stopPropagation(); addToCart('czm_52578');">
-                                    <i class="fa-solid fa-cart-shopping"></i> Add to Cart
-                                </button>
-                            </div>
-                        </div>
-                        <div class="curation-card" onclick="handleProductCardClick(event, 'czm_52567')" role="button" tabindex="0" aria-label="Valentina Halo Collar Necklace">
-                            <div class="curation-media-wrap">
-                                <img class="curation-img" src="/api/img/582914AQ12CU94214.jpg" alt="Valentina Halo Collar Necklace" loading="lazy" decoding="async" onerror="this.onerror=null; this.src='assets/placeholder-jewelry.svg';">
-                                <div class="product-badges">
-                                    <span class="product-badge badge-bestseller"><i class="fa-solid fa-crown" style="margin-right: 4px; font-size: 0.65rem;"></i>Best Seller</span>
-                                </div>
-                                <button type="button" class="curation-wishlist-btn btn-wishlist" data-id="czm_52567" onclick="event.stopPropagation(); toggleWishlist('czm_52567');" title="Save to Wishlist" aria-label="Save to Wishlist">
-                                    <i class="fa-regular fa-heart"></i>
-                                </button>
-                                <div class="curation-quick-overlay" onclick="event.stopPropagation();">
-                                    <button type="button" class="curation-quick-btn" onclick="event.stopPropagation(); openQuickView('czm_52567', event);" ontouchend="event.stopPropagation(); openQuickView('czm_52567', event);">
-                                        <i class="fa-regular fa-eye"></i> Quick View
-                                    </button>
-                                </div>
-                            </div>
-                            <div class="curation-body">
-                                <span class="curation-cat-tag">Collar Necklaces</span>
-                                <h3 class="curation-title" title="Valentina Halo Collar Necklace">Valentina Halo Collar Necklace</h3>
-                                <div class="curation-rating">
-                                    <span class="curation-stars">★★★★★</span>
-                                    <span class="curation-score">4.9</span>
-                                    <span class="curation-count">(14)</span>
-                                </div>
-                                <div class="curation-price-row">
-                                    <span class="curation-price-now">₹8,399</span>
-                                    <span class="curation-price-orig">₹9,199</span>
-                                </div>
-                                <button class="curation-add-cart-btn" onclick="event.stopPropagation(); addToCart('czm_52567');">
-                                    <i class="fa-solid fa-cart-shopping"></i> Add to Cart
-                                </button>
-                            </div>
-                        </div>
-                        <div class="curation-card" onclick="handleProductCardClick(event, 'czm_52568')" role="button" tabindex="0" aria-label="Sabine Crystal Collar Necklace">
-                            <div class="curation-media-wrap">
-                                <img class="curation-img" src="/api/img/582914AQ12CU94215.jpg" alt="Sabine Crystal Collar Necklace" loading="lazy" decoding="async" onerror="this.onerror=null; this.src='assets/placeholder-jewelry.svg';">
-                                <div class="product-badges">
-                                    <span class="product-badge badge-bestseller"><i class="fa-solid fa-crown" style="margin-right: 4px; font-size: 0.65rem;"></i>Best Seller</span>
-                                </div>
-                                <button type="button" class="curation-wishlist-btn btn-wishlist" data-id="czm_52568" onclick="event.stopPropagation(); toggleWishlist('czm_52568');" title="Save to Wishlist" aria-label="Save to Wishlist">
-                                    <i class="fa-regular fa-heart"></i>
-                                </button>
-                                <div class="curation-quick-overlay" onclick="event.stopPropagation();">
-                                    <button type="button" class="curation-quick-btn" onclick="event.stopPropagation(); openQuickView('czm_52568', event);" ontouchend="event.stopPropagation(); openQuickView('czm_52568', event);">
-                                        <i class="fa-regular fa-eye"></i> Quick View
-                                    </button>
-                                </div>
-                            </div>
-                            <div class="curation-body">
-                                <span class="curation-cat-tag">Collar Necklaces</span>
-                                <h3 class="curation-title" title="Sabine Crystal Collar Necklace">Sabine Crystal Collar Necklace</h3>
-                                <div class="curation-rating">
-                                    <span class="curation-stars">★★★★★</span>
-                                    <span class="curation-score">4.9</span>
-                                    <span class="curation-count">(14)</span>
-                                </div>
-                                <div class="curation-price-row">
-                                    <span class="curation-price-now">₹8,399</span>
-                                    <span class="curation-price-orig">₹9,199</span>
-                                </div>
-                                <button class="curation-add-cart-btn" onclick="event.stopPropagation(); addToCart('czm_52568');">
-                                    <i class="fa-solid fa-cart-shopping"></i> Add to Cart
-                                </button>
-                            </div>
-                        </div>
-                        <div class="curation-card" onclick="handleProductCardClick(event, 'czm_52569')" role="button" tabindex="0" aria-label="Scala Collar Necklace">
-                            <div class="curation-media-wrap">
-                                <img class="curation-img" src="/api/img/582914AQ12CU94216.jpg" alt="Scala Collar Necklace" loading="lazy" decoding="async" onerror="this.onerror=null; this.src='assets/placeholder-jewelry.svg';">
-                                <div class="product-badges">
-                                    <span class="product-badge badge-bestseller"><i class="fa-solid fa-crown" style="margin-right: 4px; font-size: 0.65rem;"></i>Best Seller</span>
-                                </div>
-                                <button type="button" class="curation-wishlist-btn btn-wishlist" data-id="czm_52569" onclick="event.stopPropagation(); toggleWishlist('czm_52569');" title="Save to Wishlist" aria-label="Save to Wishlist">
-                                    <i class="fa-regular fa-heart"></i>
-                                </button>
-                                <div class="curation-quick-overlay" onclick="event.stopPropagation();">
-                                    <button type="button" class="curation-quick-btn" onclick="event.stopPropagation(); openQuickView('czm_52569', event);" ontouchend="event.stopPropagation(); openQuickView('czm_52569', event);">
-                                        <i class="fa-regular fa-eye"></i> Quick View
-                                    </button>
-                                </div>
-                            </div>
-                            <div class="curation-body">
-                                <span class="curation-cat-tag">Collar Necklaces</span>
-                                <h3 class="curation-title" title="Scala Collar Necklace">Scala Collar Necklace</h3>
-                                <div class="curation-rating">
-                                    <span class="curation-stars">★★★★★</span>
-                                    <span class="curation-score">4.9</span>
-                                    <span class="curation-count">(14)</span>
-                                </div>
-                                <div class="curation-price-row">
-                                    <span class="curation-price-now">₹8,399</span>
-                                    <span class="curation-price-orig">₹9,199</span>
-                                </div>
-                                <button class="curation-add-cart-btn" onclick="event.stopPropagation(); addToCart('czm_52569');">
-                                    <i class="fa-solid fa-cart-shopping"></i> Add to Cart
-                                </button>
-                            </div>
-                        </div>
-                        <div class="curation-card" onclick="handleProductCardClick(event, 'czm_52675')" role="button" tabindex="0" aria-label="Nadine Cascade Drop Earrings">
-                            <div class="curation-media-wrap">
-                                <img class="curation-img" src="/api/img/581738DN10CD75556.jpg" alt="Nadine Cascade Drop Earrings" loading="lazy" decoding="async" onerror="this.onerror=null; this.src='assets/placeholder-jewelry.svg';">
-                                <div class="product-badges">
-                                    <span class="product-badge badge-bestseller"><i class="fa-solid fa-crown" style="margin-right: 4px; font-size: 0.65rem;"></i>Best Seller</span>
-                                </div>
-                                <button type="button" class="curation-wishlist-btn btn-wishlist" data-id="czm_52675" onclick="event.stopPropagation(); toggleWishlist('czm_52675');" title="Save to Wishlist" aria-label="Save to Wishlist">
-                                    <i class="fa-regular fa-heart"></i>
-                                </button>
-                                <div class="curation-quick-overlay" onclick="event.stopPropagation();">
-                                    <button type="button" class="curation-quick-btn" onclick="event.stopPropagation(); openQuickView('czm_52675', event);" ontouchend="event.stopPropagation(); openQuickView('czm_52675', event);">
-                                        <i class="fa-regular fa-eye"></i> Quick View
-                                    </button>
-                                </div>
-                            </div>
-                            <div class="curation-body">
-                                <span class="curation-cat-tag">Big Size Earrings</span>
-                                <h3 class="curation-title" title="Nadine Cascade Drop Earrings">Nadine Cascade Drop Earrings</h3>
-                                <div class="curation-rating">
-                                    <span class="curation-stars">★★★★★</span>
-                                    <span class="curation-score">4.9</span>
-                                    <span class="curation-count">(14)</span>
-                                </div>
-                                <div class="curation-price-row">
-                                    <span class="curation-price-now">₹4,699</span>
-                                    <span class="curation-price-orig">₹5,199</span>
-                                </div>
-                                <button class="curation-add-cart-btn" onclick="event.stopPropagation(); addToCart('czm_52675');">
-                                    <i class="fa-solid fa-cart-shopping"></i> Add to Cart
-                                </button>
-                            </div>
-                        </div>
-                        <div class="curation-card" onclick="handleProductCardClick(event, 'czm_52677')" role="button" tabindex="0" aria-label="Sorella Chandelier Earrings">
-                            <div class="curation-media-wrap">
-                                <img class="curation-img" src="/api/img/581738DN10CD75558.jpg" alt="Sorella Chandelier Earrings" loading="lazy" decoding="async" onerror="this.onerror=null; this.src='assets/placeholder-jewelry.svg';">
-                                <div class="product-badges">
-                                    <span class="product-badge badge-bestseller"><i class="fa-solid fa-crown" style="margin-right: 4px; font-size: 0.65rem;"></i>Best Seller</span>
-                                </div>
-                                <button type="button" class="curation-wishlist-btn btn-wishlist" data-id="czm_52677" onclick="event.stopPropagation(); toggleWishlist('czm_52677');" title="Save to Wishlist" aria-label="Save to Wishlist">
-                                    <i class="fa-regular fa-heart"></i>
-                                </button>
-                                <div class="curation-quick-overlay" onclick="event.stopPropagation();">
-                                    <button type="button" class="curation-quick-btn" onclick="event.stopPropagation(); openQuickView('czm_52677', event);" ontouchend="event.stopPropagation(); openQuickView('czm_52677', event);">
-                                        <i class="fa-regular fa-eye"></i> Quick View
-                                    </button>
-                                </div>
-                            </div>
-                            <div class="curation-body">
-                                <span class="curation-cat-tag">Big Size Earrings</span>
-                                <h3 class="curation-title" title="Sorella Chandelier Earrings">Sorella Chandelier Earrings</h3>
-                                <div class="curation-rating">
-                                    <span class="curation-stars">★★★★★</span>
-                                    <span class="curation-score">4.9</span>
-                                    <span class="curation-count">(14)</span>
-                                </div>
-                                <div class="curation-price-row">
-                                    <span class="curation-price-now">₹4,699</span>
-                                    <span class="curation-price-orig">₹5,199</span>
-                                </div>
-                                <button class="curation-add-cart-btn" onclick="event.stopPropagation(); addToCart('czm_52677');">
-                                    <i class="fa-solid fa-cart-shopping"></i> Add to Cart
-                                </button>
-                            </div>
-                        </div>
-                        <div class="curation-card" onclick="handleProductCardClick(event, 'czm_52680')" role="button" tabindex="0" aria-label="Meteora Grand Drop Earrings">
-                            <div class="curation-media-wrap">
-                                <img class="curation-img" src="/api/img/581738DN10CD75561.jpg" alt="Meteora Grand Drop Earrings" loading="lazy" decoding="async" onerror="this.onerror=null; this.src='assets/placeholder-jewelry.svg';">
-                                <div class="product-badges">
-                                    <span class="product-badge badge-bestseller"><i class="fa-solid fa-crown" style="margin-right: 4px; font-size: 0.65rem;"></i>Best Seller</span>
-                                </div>
-                                <button type="button" class="curation-wishlist-btn btn-wishlist" data-id="czm_52680" onclick="event.stopPropagation(); toggleWishlist('czm_52680');" title="Save to Wishlist" aria-label="Save to Wishlist">
-                                    <i class="fa-regular fa-heart"></i>
-                                </button>
-                                <div class="curation-quick-overlay" onclick="event.stopPropagation();">
-                                    <button type="button" class="curation-quick-btn" onclick="event.stopPropagation(); openQuickView('czm_52680', event);" ontouchend="event.stopPropagation(); openQuickView('czm_52680', event);">
-                                        <i class="fa-regular fa-eye"></i> Quick View
-                                    </button>
-                                </div>
-                            </div>
-                            <div class="curation-body">
-                                <span class="curation-cat-tag">Big Size Earrings</span>
-                                <h3 class="curation-title" title="Meteora Grand Drop Earrings">Meteora Grand Drop Earrings</h3>
-                                <div class="curation-rating">
-                                    <span class="curation-stars">★★★★★</span>
-                                    <span class="curation-score">4.9</span>
-                                    <span class="curation-count">(14)</span>
-                                </div>
-                                <div class="curation-price-row">
-                                    <span class="curation-price-now">₹4,699</span>
-                                    <span class="curation-price-orig">₹5,199</span>
-                                </div>
-                                <button class="curation-add-cart-btn" onclick="event.stopPropagation(); addToCart('czm_52680');">
-                                    <i class="fa-solid fa-cart-shopping"></i> Add to Cart
-                                </button>
-                            </div>
-                        </div>
-                        <div class="curation-card" onclick="handleProductCardClick(event, 'czm_52681')" role="button" tabindex="0" aria-label="Ginevra Chandelier Earrings">
-                            <div class="curation-media-wrap">
-                                <img class="curation-img" src="/api/img/581738DN10CD75562.jpg" alt="Ginevra Chandelier Earrings" loading="lazy" decoding="async" onerror="this.onerror=null; this.src='assets/placeholder-jewelry.svg';">
-                                <div class="product-badges">
-                                    <span class="product-badge badge-bestseller"><i class="fa-solid fa-crown" style="margin-right: 4px; font-size: 0.65rem;"></i>Best Seller</span>
-                                </div>
-                                <button type="button" class="curation-wishlist-btn btn-wishlist" data-id="czm_52681" onclick="event.stopPropagation(); toggleWishlist('czm_52681');" title="Save to Wishlist" aria-label="Save to Wishlist">
-                                    <i class="fa-regular fa-heart"></i>
-                                </button>
-                                <div class="curation-quick-overlay" onclick="event.stopPropagation();">
-                                    <button type="button" class="curation-quick-btn" onclick="event.stopPropagation(); openQuickView('czm_52681', event);" ontouchend="event.stopPropagation(); openQuickView('czm_52681', event);">
-                                        <i class="fa-regular fa-eye"></i> Quick View
-                                    </button>
-                                </div>
-                            </div>
-                            <div class="curation-body">
-                                <span class="curation-cat-tag">Big Size Earrings</span>
-                                <h3 class="curation-title" title="Ginevra Chandelier Earrings">Ginevra Chandelier Earrings</h3>
-                                <div class="curation-rating">
-                                    <span class="curation-stars">★★★★★</span>
-                                    <span class="curation-score">4.9</span>
-                                    <span class="curation-count">(14)</span>
-                                </div>
-                                <div class="curation-price-row">
-                                    <span class="curation-price-now">₹4,699</span>
-                                    <span class="curation-price-orig">₹5,199</span>
-                                </div>
-                                <button class="curation-add-cart-btn" onclick="event.stopPropagation(); addToCart('czm_52681');">
-                                    <i class="fa-solid fa-cart-shopping"></i> Add to Cart
-                                </button>
-                            </div>
-                        </div>
+                    <div class="curation-iconic-layout" id="track-bestsellers">
+                        <div class="curation-skeleton-card" aria-hidden="true"><div class="curation-skeleton-media"></div></div>
                     </div>
                 </div>
             </div>
@@ -1705,7 +823,129 @@
             </div>
         </section>
 
-        <!-- TESTIMONIALS SECTION -->
+        <!-- INSTAGRAM / SOCIAL REELS GALLERY (v101 Luxury Atelier Filmstrip) -->
+        <section class="social-section v101-atelier-social" id="socialGallerySection">
+            <div class="container">
+                <div class="social-header-wrap">
+                    <div class="social-header-copy">
+                        <span class="section-tag"><i class="fa-brands fa-instagram"></i> Live Atelier • @soreva_jewels</span>
+                        <h2 class="section-title">Styled in <em>Sorèva</em></h2>
+                        <p class="section-desc">Handcrafted Austrian CZ brilliance in motion — follow @soreva_jewels for styling edits &amp; royal drops.</p>
+                    </div>
+                    <div class="social-header-actions">
+                        <div class="social-nav-arrows" aria-label="Scroll Instagram Reels">
+                            <button type="button" class="social-arrow-btn" onclick="scrollSocialReels(-1)" aria-label="Previous Reels">
+                                <i class="fa-solid fa-chevron-left"></i>
+                            </button>
+                            <button type="button" class="social-arrow-btn" onclick="scrollSocialReels(1)" aria-label="Next Reels">
+                                <i class="fa-solid fa-chevron-right"></i>
+                            </button>
+                        </div>
+                        <a href="https://www.instagram.com/soreva_jewels" target="_blank" rel="noopener" class="btn-insta-follow">
+                            <i class="fa-brands fa-instagram"></i>
+                            <span class="btn-insta-label-full">Follow @soreva_jewels</span>
+                            <span class="btn-insta-label-short">@soreva_jewels</span>
+                            <i class="fa-solid fa-arrow-up-right-from-square btn-insta-ext"></i>
+                        </a>
+                    </div>
+                </div>
+
+                <!-- Live Instagram Video Reels Filmstrip -->
+                <div class="reels-grid" id="socialGrid">
+                    <!-- Rendered dynamically by JavaScript with actual video reels -->
+                </div>
+            </div>
+        </section>
+    </main>
+
+    <!-- FOOTER -->
+    
+        <!-- SORÈVA PROMISE SECTION (v102 HAUTE JOAILLERIE OBSIDIAN ATELIER CHARTER) -->
+        <section class="promise-section v102-atelier-promise" id="promiseSection">
+            <div class="container">
+                <div class="promise-charter-layout">
+                    <!-- Left: Atelier Manifesto & Standards Seal -->
+                    <div class="promise-manifesto">
+                        <div class="promise-seal-row">
+                            <span class="promise-seal-crest" aria-hidden="true"><i class="fa-solid fa-gem"></i></span>
+                            <span class="promise-kicker">The Atelier Standard</span>
+                        </div>
+                        <h2 class="promise-title">The Sorèva <em>Promise</em></h2>
+                        <p class="promise-manifesto-copy">
+                            Five non-negotiable standards stamped into every creation before it leaves our atelier.
+                        </p>
+                        <div class="promise-hallmarks" aria-label="Sorèva Quality Hallmarks">
+                            <div class="promise-hallmark-item">
+                                <strong>24K</strong>
+                                <span>Anti-Tarnish</span>
+                            </div>
+                            <div class="promise-hallmark-item">
+                                <strong>AAA+</strong>
+                                <span>Austrian CZ</span>
+                            </div>
+                            <div class="promise-hallmark-item">
+                                <strong>100%</strong>
+                                <span>Skin-Safe</span>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- Right: Asymmetric 5-Pillar Architectural Mosaic (3 Top + 2 Wide Signature Bottom) -->
+                    <div class="promise-grid">
+                        <article class="promise-card">
+                            <div class="promise-card-head">
+                                <div class="promise-icon-wrap"><i class="fa-solid fa-hands-holding-circle"></i></div>
+                                <span class="promise-num" aria-hidden="true">01</span>
+                            </div>
+                            <h3 class="promise-card-title">Hand-Set Gemstones</h3>
+                            <p class="promise-card-desc">Every Austrian CZ stone is individually hand-set for diamond-grade brilliance &amp; fire.</p>
+                        </article>
+
+                        <article class="promise-card">
+                            <div class="promise-card-head">
+                                <div class="promise-icon-wrap"><i class="fa-solid fa-droplet"></i></div>
+                                <span class="promise-num" aria-hidden="true">02</span>
+                            </div>
+                            <h3 class="promise-card-title">24K Gold &amp; Rhodium</h3>
+                            <p class="promise-card-desc">Multi-layer 24K gold &amp; rhodium plating sealed for enduring anti-tarnish lustre.</p>
+                        </article>
+
+                        <article class="promise-card">
+                            <div class="promise-card-head">
+                                <div class="promise-icon-wrap"><i class="fa-solid fa-shield-heart"></i></div>
+                                <span class="promise-num" aria-hidden="true">03</span>
+                            </div>
+                            <h3 class="promise-card-title">Skin-Safe Daily Wear</h3>
+                            <p class="promise-card-desc">100% hypoallergenic, nickel &amp; lead-free craftsmanship for effortless all-day comfort.</p>
+                        </article>
+
+                        <article class="promise-card promise-card-wide">
+                            <div class="promise-card-head">
+                                <div class="promise-icon-wrap"><i class="fa-solid fa-certificate"></i></div>
+                                <span class="promise-num" aria-hidden="true">04</span>
+                            </div>
+                            <div class="promise-card-copy">
+                                <h3 class="promise-card-title">5-Point Atelier Inspection</h3>
+                                <p class="promise-card-desc">Every clasp, prong, and stone setting passes five meticulous artisanal quality checks prior to dispatch.</p>
+                            </div>
+                        </article>
+
+                        <article class="promise-card promise-card-wide">
+                            <div class="promise-card-head">
+                                <div class="promise-icon-wrap"><i class="fa-solid fa-truck-fast"></i></div>
+                                <span class="promise-num" aria-hidden="true">05</span>
+                            </div>
+                            <div class="promise-card-copy">
+                                <h3 class="promise-card-title">Free Insured Express Shipping</h3>
+                                <p class="promise-card-desc">Complimentary express delivery across India, presented in our signature luxury velvet keepsake box.</p>
+                            </div>
+                        </article>
+                    </div>
+                </div>
+            </div>
+        </section>
+
+        <!-- TESTIMONIALS / CLIENT FEEDBACK SECTION -->
         <section class="testimonials-section" id="testimonials">
             <span id="reviews" style="display:block; position:relative; top:-100px; visibility:hidden;"></span>
             <div class="container">
@@ -1725,7 +965,7 @@
                             "I ordered the Royal CZ Choker for my sister's reception in Delhi. The craftsmanship exceeded every expectation — it catches stage lights with such fire. Absolutely breathtaking packaging too."
                         </p>
                         <div class="reviewer-meta">
-                            <img class="reviewer-avatar" src="/api/img/772124AQ10SD32516.jpg" alt="Ananya Sharma">
+                            <div class="reviewer-monogram-avatar" aria-hidden="true">AS</div>
                             <div class="reviewer-info">
                                 <h5>Ananya Sharma</h5>
                                 <span><i class="fa-solid fa-circle-check"></i> Verified Buyer • Mumbai</span>
@@ -1742,7 +982,7 @@
                             "I have sensitive skin and react to most fashion jewellery. The tennis bracelet from Sorèva has been on my wrist for two months without a hint of irritation or discoloration. Pure quality!"
                         </p>
                         <div class="reviewer-meta">
-                            <img class="reviewer-avatar" src="/api/img/773330AQ21CH20574.jpg" alt="Pooja Rao">
+                            <div class="reviewer-monogram-avatar" aria-hidden="true">PR</div>
                             <div class="reviewer-info">
                                 <h5>Pooja Rao</h5>
                                 <span><i class="fa-solid fa-circle-check"></i> Verified Buyer • Bangalore</span>
@@ -1759,79 +999,12 @@
                             "Ordered the Royal Heritage Jhumkas for Diwali gifting. The multi-currency payment was completely seamless and courier arrived in 48 hours. Five stars all the way."
                         </p>
                         <div class="reviewer-meta">
-                            <img class="reviewer-avatar" src="/api/img/774596AQ10CF23320.jpg" alt="Meera Patel">
+                            <div class="reviewer-monogram-avatar" aria-hidden="true">MP</div>
                             <div class="reviewer-info">
                                 <h5>Meera Patel</h5>
                                 <span><i class="fa-solid fa-circle-check"></i> Verified Buyer • Dubai</span>
                             </div>
                         </div>
-                    </div>
-                </div>
-            </div>
-        </section>
-
-        <!-- INSTAGRAM / SOCIAL REELS GALLERY -->
-        <section class="social-section" id="socialGallerySection">
-            <div class="container">
-                <div class="social-header-wrap">
-                    <div>
-                        <span class="section-tag"><i class="fa-brands fa-instagram" style="color: #e4405f; margin-right: 4px;"></i> Live Instagram Atelier</span>
-                        <h2 class="section-title">#Sorèva<em>Moments</em> Reels</h2>
-                        <p class="section-desc">Experience our handcrafted cubic zirconia jewellery in motion. Follow @soreva_jewels for daily royal drops.</p>
-                    </div>
-                    <div style="display: flex; gap: 12px; align-items: center;">
-                        <a href="https://www.instagram.com/soreva_jewels" target="_blank" rel="noopener" class="btn-insta-follow">
-                            <i class="fa-brands fa-instagram"></i> Follow @soreva_jewels
-                        </a>
-                    </div>
-                </div>
-
-                <!-- Live Instagram Video Reels Grid -->
-                <div class="reels-grid" id="socialGrid">
-                    <!-- Rendered dynamically by JavaScript with actual video reels -->
-                </div>
-            </div>
-        </section>
-    </main>
-
-    <!-- FOOTER -->
-    
-        <!-- SORÈVA PROMISE SECTION (COMPACT LUXURY REDESIGN) -->
-        <section class="promise-section" id="promiseSection">
-            <div class="container">
-                <div class="promise-header">
-                    <div class="promise-badge">
-                        <i class="fa-solid fa-gem"></i> Sorèva Assurance
-                    </div>
-                    <h2 class="promise-title">The Sorèva Promise</h2>
-                    <p class="promise-subtitle">Exceptional Craftsmanship • Timeless Beauty • Trusted Always</p>
-                </div>
-                
-                <div class="promise-grid">
-                    <div class="promise-card">
-                        <div class="promise-icon-wrap"><i class="fa-solid fa-hands-holding-circle"></i></div>
-                        <h3 class="promise-card-title">Hand-Set Gemstones</h3>
-                        <p class="promise-card-desc">Every Austrian CZ stone is individually hand-set for maximum brilliance & fire.</p>
-                    </div>
-                    <div class="promise-card">
-                        <div class="promise-icon-wrap"><i class="fa-solid fa-droplet"></i></div>
-                        <h3 class="promise-card-title">24K Gold & Rhodium</h3>
-                        <p class="promise-card-desc">Finished with multi-layer 24K gold & rhodium for enduring anti-tarnish shine.</p>
-                    </div>
-                    <div class="promise-card">
-                        <div class="promise-icon-wrap"><i class="fa-solid fa-shield-heart"></i></div>
-                        <h3 class="promise-card-title">Skin-Safe Daily Wear</h3>
-                        <p class="promise-card-desc">100% hypoallergenic, nickel & lead-free for sensitive everyday comfort.</p>
-                    </div>
-                    <div class="promise-card">
-                        <div class="promise-icon-wrap"><i class="fa-solid fa-certificate"></i></div>
-                        <h3 class="promise-card-title">5-Point Inspection</h3>
-                        <p class="promise-card-desc">Every Sorèva piece undergoes meticulous artisanal checks before dispatch.</p>
-                    </div>
-                    <div class="promise-card">
-                        <div class="promise-icon-wrap"><i class="fa-solid fa-truck-fast"></i></div>
-                        <h3 class="promise-card-title">Fast & Express Delivery</h3>
-                        <p class="promise-card-desc">Complimentary express shipping across India directly to your doorstep.</p>
                     </div>
                 </div>
             </div>
@@ -1898,15 +1071,16 @@
                 <div class="footer-col">
                     <h4>Join The Sorèva Circle</h4>
                     <p class="newsletter-desc">
-                        Subscribe for private seasonal sales, new collection drops, and receive <strong>15% OFF</strong> on your first order.
+                        First-time guests: enter your email &amp; WhatsApp number to receive a unique one-time <strong>10% OFF</strong> voucher.
                     </p>
-                    <form class="newsletter-form" onsubmit="handleNewsletterSubscribe(event)">
-                        <input type="email" class="newsletter-input" placeholder="Your email address" required>
-                        <button type="submit" class="newsletter-btn">Subscribe</button>
+                    <form class="newsletter-form newsletter-form-v109" onsubmit="handleNewsletterSubscribe(event)">
+                        <input type="email" class="newsletter-input newsletter-email-input" placeholder="Your email address" autocomplete="email" required>
+                        <input type="tel" class="newsletter-input newsletter-phone-input" placeholder="WhatsApp / Mobile number" autocomplete="tel" inputmode="tel" required>
+                        <button type="submit" class="newsletter-btn">Get 10% Voucher</button>
                     </form>
                     <div class="social-links">
                         <a href="https://www.instagram.com/soreva_jewels" target="_blank" rel="noopener" class="social-link-btn" title="Instagram"><i class="fa-brands fa-instagram"></i></a>
-                        <a href="https://www.facebook.com" target="_blank" rel="noopener" class="social-link-btn" title="Facebook"><i class="fa-brands fa-facebook-f"></i></a>
+                        <a href="https://www.facebook.com/profile.php?id=61590224566531" target="_blank" rel="noopener" class="social-link-btn" title="Facebook"><i class="fa-brands fa-facebook-f"></i></a>
                         <a href="https://youtube.com/@soreva_jewels" target="_blank" rel="noopener" class="social-link-btn" title="YouTube"><i class="fa-brands fa-youtube"></i></a>
                         <a href="https://wa.me/919741118940" target="_blank" rel="noopener" class="social-link-btn" title="WhatsApp"><i class="fa-brands fa-whatsapp"></i></a>
                     </div>
@@ -1946,7 +1120,7 @@
         </div>
 
         <div class="drawer-footer" id="wishlistDrawerFooter" style="padding: 20px 24px; border-top: 1px solid var(--border-color); background: #fff;">
-            <button type="button" class="btn-checkout" id="moveAllWishlistBtn" onclick="moveAllWishlistToBag()" style="cursor: pointer; width: 100%; display: flex; align-items: center; justify-content: center; gap: 10px; padding: 14px; font-weight: 700; background: var(--gold-accent); color: #241e1d; border: none; border-radius: var(--radius-sm); margin-bottom: 10px; transition: all 0.25s;">
+            <button type="button" class="btn-checkout" id="moveAllWishlistBtn" onclick="moveAllWishlistToBag()" style="cursor: pointer; width: 100%; display: flex; align-items: center; justify-content: center; gap: 10px; padding: 14px; font-weight: 700; background: var(--gold-accent); color: #111111; border: none; border-radius: var(--radius-sm); margin-bottom: 10px; transition: all 0.25s;">
                 <i class="fa-solid fa-cart-shopping"></i>
                 <span>Move All to Shopping Cart</span>
             </button>
@@ -1973,7 +1147,7 @@
         <!-- Free Shipping Progress Meter -->
         <div class="shipping-meter">
             <div class="shipping-meter-text" id="shippingMeterText">
-                <span>Free Express Shipping Progress</span>
+                <span>Complimentary Express Shipping</span>
             </div>
             <div class="progress-bar-bg">
                 <div class="progress-bar-fill" id="shippingProgressFill"></div>
@@ -1987,7 +1161,7 @@
 
         <div class="drawer-footer">
             <div class="coupon-box">
-                <input type="text" id="couponCodeInput" class="coupon-input" placeholder="Coupon Code (Try LAUNCH15)">
+                <input type="text" id="couponCodeInput" class="coupon-input" placeholder="Enter coupon code">
                 <button class="btn-apply-coupon" id="applyCouponBtn">Apply</button>
             </div>
 
@@ -2001,7 +1175,7 @@
             </div>
             <div class="cart-summary-row">
                 <span>Shipping</span>
-                <span style="color: #2e7d32;">Complimentary</span>
+                <span id="cartShippingAmount" style="color: #2e7d32;">FREE</span>
             </div>
             <div class="cart-summary-row total-row">
                 <span>Total</span>
@@ -2009,10 +1183,10 @@
             </div>
 
             <!-- Razorpay Payment Trust Badge -->
-            <div style="display: flex; align-items: center; justify-content: center; gap: 8px; margin: 12px 0 10px; font-size: 0.78rem; color: #c5a059; background: rgba(197,160,89,0.08); padding: 8px 12px; border-radius: 6px; border: 1px dashed rgba(197,160,89,0.3);">
+            <div style="display: flex; align-items: center; justify-content: center; gap: 8px; margin: 12px 0 10px; font-size: 0.78rem; color: #e5aeb8; background: rgba(229, 174, 184,0.08); padding: 8px 12px; border-radius: 6px; border: 1px dashed rgba(229, 174, 184,0.3);">
                 <i class="fa-solid fa-shield-halved" style="font-size: 0.95rem;"></i>
                 <span style="font-weight: 600;">Razorpay Secure Checkout</span>
-                <span style="color: rgba(251,248,245,0.7); font-size: 0.72rem;">(UPI, Cards, NetBanking)</span>
+                <span style="color: rgba(255, 255, 255,0.7); font-size: 0.72rem;">(UPI, Cards, NetBanking)</span>
             </div>
 
             <button class="btn-checkout" id="checkoutBtn" onclick="handleCheckoutClick()" style="cursor: pointer; width: 100%; display: flex; align-items: center; justify-content: center; gap: 10px; padding: 14px; font-weight: 700;">
@@ -2045,7 +1219,6 @@
                     
                     <div class="modal-price-wrap">
                         <span class="modal-price" id="modalPrice">₹0</span>
-                        <span class="original-price" id="modalOriginalPrice" style="font-size: 1.05rem;">₹0</span>
                     </div>
 
                     <p class="modal-desc" id="modalDescription"></p>
@@ -2064,7 +1237,7 @@
                         <button class="btn-add-cart" id="modalAddToCartBtn" type="button" onclick="handleModalAddToCart()" style="flex: 1; min-width: 130px; padding: 14px;">
                             <i class="fa-solid fa-cart-shopping"></i> Add to Cart
                         </button>
-                        <button class="btn-buy-now" id="modalBuyNowBtn" type="button" onclick="handleModalBuyNow()" style="flex: 1.2; min-width: 170px; padding: 14px; background: linear-gradient(135deg, #c5a059, #967537); color: #120e0d; border: none; border-radius: 8px; font-weight: 700; cursor: pointer; display: flex; align-items: center; justify-content: center; gap: 8px;">
+                        <button class="btn-buy-now" id="modalBuyNowBtn" type="button" onclick="handleModalBuyNow()" style="flex: 1.2; min-width: 170px; padding: 14px; background: linear-gradient(135deg, #e5aeb8, #c47c8c); color: #0b0b0d; border: none; border-radius: 8px; font-weight: 700; cursor: pointer; display: flex; align-items: center; justify-content: center; gap: 8px;">
                             <i class="fa-solid fa-shield-halved"></i> Buy Now
                         </button>
                         <button type="button" class="btn-wishlist-modal" id="modalWishlistBtn" onclick="handleModalWishlistClick()" title="Save to Favourites" aria-label="Save to Favourites">
@@ -2080,8 +1253,8 @@
     </div>
     <!-- CHECKOUT MODAL -->
     <div class="modal-backdrop" id="checkoutModalBackdrop" style="display: none; align-items: center; justify-content: center; z-index: 10000; position: fixed; inset: 0; background: rgba(0,0,0,0.75); backdrop-filter: blur(8px);">
-        <div class="checkout-modal" style="background: #1e1918; border: 1px solid rgba(197,160,89,0.35); border-radius: 16px; width: 92%; max-width: 820px; max-height: 90vh; overflow-y: auto; padding: 36px 32px; color: #fbf8f5; box-shadow: 0 25px 70px rgba(0,0,0,0.8), 0 0 30px rgba(197,160,89,0.2); position: relative;">
-            <button class="modal-close-btn" onclick="closeCheckoutModal()" aria-label="Close Checkout" style="position: absolute; top: 16px; right: 16px; background: transparent; border: none; color: #fbf8f5; font-size: 1.3rem; cursor: pointer;">
+        <div class="checkout-modal" style="background: #141416; border: 1px solid rgba(229, 174, 184,0.35); border-radius: 16px; width: 92%; max-width: 820px; max-height: 90vh; overflow-y: auto; padding: 36px 32px; color: #ffffff; box-shadow: 0 25px 70px rgba(0,0,0,0.8), 0 0 30px rgba(229, 174, 184,0.2); position: relative;">
+            <button class="modal-close-btn" onclick="closeCheckoutModal()" aria-label="Close Checkout" style="position: absolute; top: 16px; right: 16px; background: transparent; border: none; color: #ffffff; font-size: 1.3rem; cursor: pointer;">
                 <i class="fa-solid fa-xmark"></i>
             </button>
 
@@ -2089,175 +1262,175 @@
             <div id="checkoutFormView">
                 <div style="text-align: center; margin-bottom: 24px;">
                     <img src="assets/logo-white.png" alt="Sorèva" style="height: 38px; width: auto; object-fit: contain; margin-bottom: 8px;">
-                    <h2 style="font-family: 'Playfair Display', Georgia, serif; font-size: 1.6rem; color: #c5a059;">Boutique Atelier Checkout</h2>
-                    <p style="font-size: 0.88rem; color: rgba(251,248,245,0.7);">Enter your delivery details to reserve and finalize your handcrafted jewellery.</p>
+                    <h2 style="font-family: 'Playfair Display', Georgia, serif; font-size: 1.6rem; color: #e5aeb8;">Boutique Atelier Checkout</h2>
+                    <p style="font-size: 0.88rem; color: rgba(255, 255, 255,0.7);">Enter your delivery details to reserve and finalize your handcrafted jewellery.</p>
                 </div>
 
                 <div class="checkout-grid" style="display: grid; grid-template-columns: repeat(auto-fit, minmax(320px, 1fr)); gap: 24px;">
                     <!-- LEFT COLUMN: Client Details -->
                     <div>
-                        <h4 style="font-size: 0.88rem; text-transform: uppercase; letter-spacing: 1px; color: #c5a059; margin-bottom: 14px;">
+                        <h4 style="font-size: 0.88rem; text-transform: uppercase; letter-spacing: 1px; color: #e5aeb8; margin-bottom: 14px;">
                             <i class="fa-solid fa-location-dot"></i> Shipping Destination
                         </h4>
 
                         <form id="checkoutOrderForm" onsubmit="handlePlaceOrder(event)">
                             <div style="margin-bottom: 14px;">
-                                <label style="display: block; font-size: 0.82rem; margin-bottom: 5px; color: rgba(251,248,245,0.8);">Full Name *</label>
-                                <input type="text" id="chkCustName" required placeholder="" style="width: 100%; box-sizing: border-box; padding: 10px 14px; background: rgba(255,255,255,0.06); border: 1px solid rgba(197,160,89,0.3); border-radius: 8px; color: #fff; font-size: 0.9rem;">
+                                <label style="display: block; font-size: 0.82rem; margin-bottom: 5px; color: rgba(255, 255, 255,0.8);">Full Name *</label>
+                                <input type="text" id="chkCustName" name="name" autocomplete="name" required placeholder="" style="width: 100%; box-sizing: border-box; padding: 10px 14px; background: rgba(255,255,255,0.06); border: 1px solid rgba(229, 174, 184,0.3); border-radius: 8px; color: #fff; font-size: 0.9rem;">
                             </div>
 
                             <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin-bottom: 14px;">
                                 <div>
-                                    <label style="display: block; font-size: 0.82rem; margin-bottom: 5px; color: rgba(251,248,245,0.8);">Email *</label>
-                                    <input type="email" id="chkCustEmail" required placeholder="" style="width: 100%; box-sizing: border-box; padding: 10px 14px; background: rgba(255,255,255,0.06); border: 1px solid rgba(197,160,89,0.3); border-radius: 8px; color: #fff; font-size: 0.9rem;">
+                                    <label style="display: block; font-size: 0.82rem; margin-bottom: 5px; color: rgba(255, 255, 255,0.8);">Email *</label>
+                                    <input type="email" id="chkCustEmail" name="email" autocomplete="email" inputmode="email" required placeholder="" style="width: 100%; box-sizing: border-box; padding: 10px 14px; background: rgba(255,255,255,0.06); border: 1px solid rgba(229, 174, 184,0.3); border-radius: 8px; color: #fff; font-size: 0.9rem;">
                                 </div>
                                 <div>
-                                    <label style="display: block; font-size: 0.82rem; margin-bottom: 5px; color: rgba(251,248,245,0.8);">Phone Number *</label>
-                                    <input type="tel" id="chkCustPhone" required placeholder="" style="width: 100%; box-sizing: border-box; padding: 10px 14px; background: rgba(255,255,255,0.06); border: 1px solid rgba(197,160,89,0.3); border-radius: 8px; color: #fff; font-size: 0.9rem;">
+                                    <label style="display: block; font-size: 0.82rem; margin-bottom: 5px; color: rgba(255, 255, 255,0.8);">Phone Number *</label>
+                                    <input type="tel" id="chkCustPhone" name="phone" autocomplete="tel" inputmode="tel" required placeholder="" style="width: 100%; box-sizing: border-box; padding: 10px 14px; background: rgba(255,255,255,0.06); border: 1px solid rgba(229, 174, 184,0.3); border-radius: 8px; color: #fff; font-size: 0.9rem;">
                                 </div>
                             </div>
 
                                                         <!-- ADDRESS LINE 1: FLAT / BUILDING / STREET -->
                             <div style="margin-bottom: 12px;">
-                                <label for="chkCustAddress" style="display: block; font-size: 0.82rem; margin-bottom: 5px; color: rgba(251,248,245,0.85); font-weight: 500;">Flat, House No., Building, Apartment *</label>
-                                <input type="text" id="chkCustAddress" required placeholder="" style="width: 100%; box-sizing: border-box; padding: 10px 14px; background: rgba(255,255,255,0.06); border: 1px solid rgba(197,160,89,0.3); border-radius: 8px; color: #fff; font-size: 0.9rem;">
+                                <label for="chkCustAddress" style="display: block; font-size: 0.82rem; margin-bottom: 5px; color: rgba(255, 255, 255,0.85); font-weight: 500;">Flat, House No., Building, Apartment *</label>
+                                <input type="text" id="chkCustAddress" name="address-line1" autocomplete="address-line1" required placeholder="" style="width: 100%; box-sizing: border-box; padding: 10px 14px; background: rgba(255,255,255,0.06); border: 1px solid rgba(229, 174, 184,0.3); border-radius: 8px; color: #fff; font-size: 0.9rem;">
                             </div>
 
                             <!-- ADDRESS LINE 2: AREA / LANDMARK / SECTOR -->
                             <div style="margin-bottom: 12px;">
-                                <label for="chkCustAddressLine2" style="display: block; font-size: 0.82rem; margin-bottom: 5px; color: rgba(251,248,245,0.85); font-weight: 500;">Area, Street, Landmark / Sector (Optional)</label>
-                                <input type="text" id="chkCustAddressLine2" placeholder="" style="width: 100%; box-sizing: border-box; padding: 10px 14px; background: rgba(255,255,255,0.06); border: 1px solid rgba(197,160,89,0.3); border-radius: 8px; color: #fff; font-size: 0.9rem;">
+                                <label for="chkCustAddressLine2" style="display: block; font-size: 0.82rem; margin-bottom: 5px; color: rgba(255, 255, 255,0.85); font-weight: 500;">Area, Street, Landmark / Sector (Optional)</label>
+                                <input type="text" id="chkCustAddressLine2" name="address-line2" autocomplete="address-line2" placeholder="" style="width: 100%; box-sizing: border-box; padding: 10px 14px; background: rgba(255,255,255,0.06); border: 1px solid rgba(229, 174, 184,0.3); border-radius: 8px; color: #fff; font-size: 0.9rem;">
                             </div>
 
                             <!-- PIN CODE & CITY -->
                             <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin-bottom: 12px;">
                                 <div>
-                                    <label for="chkCustPincode" style="display: block; font-size: 0.82rem; margin-bottom: 5px; color: rgba(251,248,245,0.85); font-weight: 500;">Postal / PIN Code *</label>
-                                    <input type="text" id="chkCustPincode" required placeholder="" maxlength="10" oninput="handlePincodeLookup(this.value)" style="width: 100%; box-sizing: border-box; padding: 10px 14px; background: rgba(255,255,255,0.06); border: 1px solid rgba(197,160,89,0.3); border-radius: 8px; color: #fff; font-size: 0.9rem;">
+                                    <label for="chkCustPincode" style="display: block; font-size: 0.82rem; margin-bottom: 5px; color: rgba(255, 255, 255,0.85); font-weight: 500;">Postal / PIN Code *</label>
+                                    <input type="text" id="chkCustPincode" name="postal-code" autocomplete="postal-code" inputmode="numeric" required placeholder="" maxlength="10" oninput="handlePincodeLookup(this.value)" style="width: 100%; box-sizing: border-box; padding: 10px 14px; background: rgba(255,255,255,0.06); border: 1px solid rgba(229, 174, 184,0.3); border-radius: 8px; color: #fff; font-size: 0.9rem;">
                                 </div>
                                 <div>
-                                    <label for="chkCustCity" style="display: block; font-size: 0.82rem; margin-bottom: 5px; color: rgba(251,248,245,0.85); font-weight: 500;">Town / City *</label>
-                                    <input type="text" id="chkCustCity" required placeholder="" style="width: 100%; box-sizing: border-box; padding: 10px 14px; background: rgba(255,255,255,0.06); border: 1px solid rgba(197,160,89,0.3); border-radius: 8px; color: #fff; font-size: 0.9rem;">
+                                    <label for="chkCustCity" style="display: block; font-size: 0.82rem; margin-bottom: 5px; color: rgba(255, 255, 255,0.85); font-weight: 500;">Town / City *</label>
+                                    <input type="text" id="chkCustCity" name="city" autocomplete="address-level2" required placeholder="" style="width: 100%; box-sizing: border-box; padding: 10px 14px; background: rgba(255,255,255,0.06); border: 1px solid rgba(229, 174, 184,0.3); border-radius: 8px; color: #fff; font-size: 0.9rem;">
                                 </div>
                             </div>
 
                             <!-- STATE & COUNTRY -->
                             <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin-bottom: 12px;">
                                 <div>
-                                    <label for="chkCustState" style="display: block; font-size: 0.82rem; margin-bottom: 5px; color: rgba(251,248,245,0.85); font-weight: 500;">State *</label>
-                                    <input type="text" id="chkCustState" required placeholder="" style="width: 100%; box-sizing: border-box; padding: 10px 14px; background: rgba(255,255,255,0.06); border: 1px solid rgba(197,160,89,0.3); border-radius: 8px; color: #fff; font-size: 0.9rem;">
+                                    <label for="chkCustState" style="display: block; font-size: 0.82rem; margin-bottom: 5px; color: rgba(255, 255, 255,0.85); font-weight: 500;">State *</label>
+                                    <input type="text" id="chkCustState" name="state" autocomplete="address-level1" required placeholder="" style="width: 100%; box-sizing: border-box; padding: 10px 14px; background: rgba(255,255,255,0.06); border: 1px solid rgba(229, 174, 184,0.3); border-radius: 8px; color: #fff; font-size: 0.9rem;">
                                 </div>
                                 <div>
-                                    <label for="chkCustCountry" style="display: block; font-size: 0.82rem; margin-bottom: 5px; color: rgba(251,248,245,0.85); font-weight: 500;">Country</label>
-                                    <select id="chkCustCountry" required onchange="handleCheckoutCountryChange(this.value)" style="width: 100%; box-sizing: border-box; padding: 10px 14px; background: rgba(255,255,255,0.06); border: 1px solid rgba(197,160,89,0.3); border-radius: 8px; color: #c5a059; font-weight: 600; font-size: 0.9rem; cursor: pointer;">
-                                        <option value="India" selected style="background: #1c1614; color: #fff;">India</option>
-                                        <option value="United Arab Emirates" style="background: #1c1614; color: #fff;">United Arab Emirates</option>
-                                        <option value="United States" style="background: #1c1614; color: #fff;">United States</option>
-                                        <option value="United Kingdom" style="background: #1c1614; color: #fff;">United Kingdom</option>
-                                        <option value="Canada" style="background: #1c1614; color: #fff;">Canada</option>
-                                        <option value="Australia" style="background: #1c1614; color: #fff;">Australia</option>
-                                        <option value="Singapore" style="background: #1c1614; color: #fff;">Singapore</option>
-                                        <option value="Malaysia" style="background: #1c1614; color: #fff;">Malaysia</option>
-                                        <option value="Germany" style="background: #1c1614; color: #fff;">Germany</option>
-                                        <option value="France" style="background: #1c1614; color: #fff;">France</option>
-                                        <option value="Saudi Arabia" style="background: #1c1614; color: #fff;">Saudi Arabia</option>
-                                        <option value="Qatar" style="background: #1c1614; color: #fff;">Qatar</option>
-                                        <option value="Kuwait" style="background: #1c1614; color: #fff;">Kuwait</option>
-                                        <option value="Oman" style="background: #1c1614; color: #fff;">Oman</option>
-                                        <option value="Bahrain" style="background: #1c1614; color: #fff;">Bahrain</option>
-                                        <option value="New Zealand" style="background: #1c1614; color: #fff;">New Zealand</option>
-                                        <option value="South Africa" style="background: #1c1614; color: #fff;">South Africa</option>
-                                        <option value="Mauritius" style="background: #1c1614; color: #fff;">Mauritius</option>
-                                        <option value="Nepal" style="background: #1c1614; color: #fff;">Nepal</option>
-                                        <option value="Sri Lanka" style="background: #1c1614; color: #fff;">Sri Lanka</option>
-                                        <option value="Bangladesh" style="background: #1c1614; color: #fff;">Bangladesh</option>
-                                        <option value="Italy" style="background: #1c1614; color: #fff;">Italy</option>
-                                        <option value="Spain" style="background: #1c1614; color: #fff;">Spain</option>
-                                        <option value="Netherlands" style="background: #1c1614; color: #fff;">Netherlands</option>
-                                        <option value="Switzerland" style="background: #1c1614; color: #fff;">Switzerland</option>
-                                        <option value="Belgium" style="background: #1c1614; color: #fff;">Belgium</option>
-                                        <option value="Sweden" style="background: #1c1614; color: #fff;">Sweden</option>
-                                        <option value="Norway" style="background: #1c1614; color: #fff;">Norway</option>
-                                        <option value="Denmark" style="background: #1c1614; color: #fff;">Denmark</option>
-                                        <option value="Ireland" style="background: #1c1614; color: #fff;">Ireland</option>
-                                        <option value="Austria" style="background: #1c1614; color: #fff;">Austria</option>
-                                        <option value="Portugal" style="background: #1c1614; color: #fff;">Portugal</option>
-                                        <option value="Greece" style="background: #1c1614; color: #fff;">Greece</option>
-                                        <option value="Poland" style="background: #1c1614; color: #fff;">Poland</option>
-                                        <option value="Japan" style="background: #1c1614; color: #fff;">Japan</option>
-                                        <option value="South Korea" style="background: #1c1614; color: #fff;">South Korea</option>
-                                        <option value="Hong Kong" style="background: #1c1614; color: #fff;">Hong Kong</option>
-                                        <option value="Thailand" style="background: #1c1614; color: #fff;">Thailand</option>
-                                        <option value="Indonesia" style="background: #1c1614; color: #fff;">Indonesia</option>
-                                        <option value="Philippines" style="background: #1c1614; color: #fff;">Philippines</option>
-                                        <option value="Vietnam" style="background: #1c1614; color: #fff;">Vietnam</option>
-                                        <option value="Maldives" style="background: #1c1614; color: #fff;">Maldives</option>
-                                        <option value="Kenya" style="background: #1c1614; color: #fff;">Kenya</option>
-                                        <option value="Nigeria" style="background: #1c1614; color: #fff;">Nigeria</option>
-                                        <option value="Egypt" style="background: #1c1614; color: #fff;">Egypt</option>
-                                        <option value="Brazil" style="background: #1c1614; color: #fff;">Brazil</option>
-                                        <option value="Mexico" style="background: #1c1614; color: #fff;">Mexico</option>
-                                        <option value="Other" style="background: #1c1614; color: #fff;">Other</option>
+                                    <label for="chkCustCountry" style="display: block; font-size: 0.82rem; margin-bottom: 5px; color: rgba(255, 255, 255,0.85); font-weight: 500;">Country</label>
+                                    <select id="chkCustCountry" name="country" autocomplete="country-name" required onchange="handleCheckoutCountryChange(this.value)" style="width: 100%; box-sizing: border-box; padding: 10px 14px; background: rgba(255,255,255,0.06); border: 1px solid rgba(229, 174, 184,0.3); border-radius: 8px; color: #e5aeb8; font-weight: 600; font-size: 0.9rem; cursor: pointer;">
+                                        <option value="India" selected style="background: #141416; color: #fff;">India</option>
+                                        <option value="United Arab Emirates" style="background: #141416; color: #fff;">United Arab Emirates</option>
+                                        <option value="United States" style="background: #141416; color: #fff;">United States</option>
+                                        <option value="United Kingdom" style="background: #141416; color: #fff;">United Kingdom</option>
+                                        <option value="Canada" style="background: #141416; color: #fff;">Canada</option>
+                                        <option value="Australia" style="background: #141416; color: #fff;">Australia</option>
+                                        <option value="Singapore" style="background: #141416; color: #fff;">Singapore</option>
+                                        <option value="Malaysia" style="background: #141416; color: #fff;">Malaysia</option>
+                                        <option value="Germany" style="background: #141416; color: #fff;">Germany</option>
+                                        <option value="France" style="background: #141416; color: #fff;">France</option>
+                                        <option value="Saudi Arabia" style="background: #141416; color: #fff;">Saudi Arabia</option>
+                                        <option value="Qatar" style="background: #141416; color: #fff;">Qatar</option>
+                                        <option value="Kuwait" style="background: #141416; color: #fff;">Kuwait</option>
+                                        <option value="Oman" style="background: #141416; color: #fff;">Oman</option>
+                                        <option value="Bahrain" style="background: #141416; color: #fff;">Bahrain</option>
+                                        <option value="New Zealand" style="background: #141416; color: #fff;">New Zealand</option>
+                                        <option value="South Africa" style="background: #141416; color: #fff;">South Africa</option>
+                                        <option value="Mauritius" style="background: #141416; color: #fff;">Mauritius</option>
+                                        <option value="Nepal" style="background: #141416; color: #fff;">Nepal</option>
+                                        <option value="Sri Lanka" style="background: #141416; color: #fff;">Sri Lanka</option>
+                                        <option value="Bangladesh" style="background: #141416; color: #fff;">Bangladesh</option>
+                                        <option value="Italy" style="background: #141416; color: #fff;">Italy</option>
+                                        <option value="Spain" style="background: #141416; color: #fff;">Spain</option>
+                                        <option value="Netherlands" style="background: #141416; color: #fff;">Netherlands</option>
+                                        <option value="Switzerland" style="background: #141416; color: #fff;">Switzerland</option>
+                                        <option value="Belgium" style="background: #141416; color: #fff;">Belgium</option>
+                                        <option value="Sweden" style="background: #141416; color: #fff;">Sweden</option>
+                                        <option value="Norway" style="background: #141416; color: #fff;">Norway</option>
+                                        <option value="Denmark" style="background: #141416; color: #fff;">Denmark</option>
+                                        <option value="Ireland" style="background: #141416; color: #fff;">Ireland</option>
+                                        <option value="Austria" style="background: #141416; color: #fff;">Austria</option>
+                                        <option value="Portugal" style="background: #141416; color: #fff;">Portugal</option>
+                                        <option value="Greece" style="background: #141416; color: #fff;">Greece</option>
+                                        <option value="Poland" style="background: #141416; color: #fff;">Poland</option>
+                                        <option value="Japan" style="background: #141416; color: #fff;">Japan</option>
+                                        <option value="South Korea" style="background: #141416; color: #fff;">South Korea</option>
+                                        <option value="Hong Kong" style="background: #141416; color: #fff;">Hong Kong</option>
+                                        <option value="Thailand" style="background: #141416; color: #fff;">Thailand</option>
+                                        <option value="Indonesia" style="background: #141416; color: #fff;">Indonesia</option>
+                                        <option value="Philippines" style="background: #141416; color: #fff;">Philippines</option>
+                                        <option value="Vietnam" style="background: #141416; color: #fff;">Vietnam</option>
+                                        <option value="Maldives" style="background: #141416; color: #fff;">Maldives</option>
+                                        <option value="Kenya" style="background: #141416; color: #fff;">Kenya</option>
+                                        <option value="Nigeria" style="background: #141416; color: #fff;">Nigeria</option>
+                                        <option value="Egypt" style="background: #141416; color: #fff;">Egypt</option>
+                                        <option value="Brazil" style="background: #141416; color: #fff;">Brazil</option>
+                                        <option value="Mexico" style="background: #141416; color: #fff;">Mexico</option>
+                                        <option value="Other" style="background: #141416; color: #fff;">Other</option>
                                     </select>
                                 </div>
                             </div>
 
                             <!-- COMMERCIAL / B2B GST CUSTOMER OPTION -->
-                            <div id="chkCommercialOrderSection" style="margin-bottom: 14px; background: rgba(197,160,89,0.08); border: 1px dashed rgba(197,160,89,0.4); border-radius: 10px; padding: 12px 14px;">
+                            <div id="chkCommercialOrderSection" style="margin-bottom: 14px; background: rgba(229, 174, 184,0.08); border: 1px dashed rgba(229, 174, 184,0.4); border-radius: 10px; padding: 12px 14px;">
                                 <label for="chkIsCommercialOrder" style="display: flex; align-items: center; gap: 10px; cursor: pointer; user-select: none; margin: 0;">
-                                    <input type="checkbox" id="chkIsCommercialOrder" onchange="toggleCheckoutGstFields(this.checked)" style="width: 17px; height: 17px; accent-color: #c5a059; cursor: pointer;">
-                                    <span style="font-size: 0.86rem; font-weight: 600; color: #dfbd7c;">
-                                        <i class="fa-solid fa-building-columns" style="margin-right: 5px; color: #c5a059;"></i> Commercial / Business Order (Add Customer GSTIN for Input Tax Credit)
+                                    <input type="checkbox" id="chkIsCommercialOrder" onchange="toggleCheckoutGstFields(this.checked)" style="width: 17px; height: 17px; accent-color: #e5aeb8; cursor: pointer;">
+                                    <span style="font-size: 0.86rem; font-weight: 600; color: #f4cdd5;">
+                                        <i class="fa-solid fa-building-columns" style="margin-right: 5px; color: #e5aeb8;"></i> Commercial / Business Order (Add Customer GSTIN for Input Tax Credit)
                                     </span>
                                 </label>
-                                <div id="chkCommercialGstWrap" style="display: none; margin-top: 12px; padding-top: 12px; border-top: 1px solid rgba(197,160,89,0.22);">
+                                <div id="chkCommercialGstWrap" style="display: none; margin-top: 12px; padding-top: 12px; border-top: 1px solid rgba(229, 174, 184,0.22);">
                                     <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-bottom: 10px;">
                                         <div>
-                                            <label for="chkCustGstin" style="display: block; font-size: 0.78rem; margin-bottom: 4px; color: rgba(251,248,245,0.85); font-weight: 500;">Customer 15-Digit GSTIN *</label>
-                                            <input type="text" id="chkCustGstin" maxlength="15" placeholder="" oninput="handleCustGstinInput(this)" style="width: 100%; box-sizing: border-box; padding: 9px 12px; background: rgba(0,0,0,0.35); border: 1px solid rgba(197,160,89,0.4); border-radius: 7px; color: #fff; font-size: 0.86rem; text-transform: uppercase; font-family: monospace; letter-spacing: 0.5px;">
+                                            <label for="chkCustGstin" style="display: block; font-size: 0.78rem; margin-bottom: 4px; color: rgba(255, 255, 255,0.85); font-weight: 500;">Customer 15-Digit GSTIN *</label>
+                                            <input type="text" id="chkCustGstin" maxlength="15" placeholder="" oninput="handleCustGstinInput(this)" style="width: 100%; box-sizing: border-box; padding: 9px 12px; background: rgba(0,0,0,0.35); border: 1px solid rgba(229, 174, 184,0.4); border-radius: 7px; color: #fff; font-size: 0.86rem; text-transform: uppercase; font-family: monospace; letter-spacing: 0.5px;">
                                         </div>
                                         <div>
-                                            <label for="chkCompanyName" style="display: block; font-size: 0.78rem; margin-bottom: 4px; color: rgba(251,248,245,0.85); font-weight: 500;">Business / Trade Name *</label>
-                                            <input type="text" id="chkCompanyName" placeholder="" style="width: 100%; box-sizing: border-box; padding: 9px 12px; background: rgba(0,0,0,0.35); border: 1px solid rgba(197,160,89,0.4); border-radius: 7px; color: #fff; font-size: 0.86rem;">
+                                            <label for="chkCompanyName" style="display: block; font-size: 0.78rem; margin-bottom: 4px; color: rgba(255, 255, 255,0.85); font-weight: 500;">Business / Trade Name *</label>
+                                            <input type="text" id="chkCompanyName" name="organization" autocomplete="organization" placeholder="" style="width: 100%; box-sizing: border-box; padding: 9px 12px; background: rgba(0,0,0,0.35); border: 1px solid rgba(229, 174, 184,0.4); border-radius: 7px; color: #fff; font-size: 0.86rem;">
                                         </div>
                                     </div>
                                     <div>
-                                        <label for="chkBillingAddress" style="display: block; font-size: 0.78rem; margin-bottom: 4px; color: rgba(251,248,245,0.8); font-weight: 500;">Registered GST Billing Address (Optional — leave blank if same as shipping)</label>
-                                        <input type="text" id="chkBillingAddress" placeholder="" style="width: 100%; box-sizing: border-box; padding: 9px 12px; background: rgba(0,0,0,0.35); border: 1px solid rgba(197,160,89,0.3); border-radius: 7px; color: #fff; font-size: 0.84rem;">
+                                        <label for="chkBillingAddress" style="display: block; font-size: 0.78rem; margin-bottom: 4px; color: rgba(255, 255, 255,0.8); font-weight: 500;">Registered GST Billing Address (Optional — leave blank if same as shipping)</label>
+                                        <input type="text" id="chkBillingAddress" placeholder="" style="width: 100%; box-sizing: border-box; padding: 9px 12px; background: rgba(0,0,0,0.35); border: 1px solid rgba(229, 174, 184,0.3); border-radius: 7px; color: #fff; font-size: 0.84rem;">
                                     </div>
-                                    <div id="chkGstinLiveHint" style="font-size: 0.74rem; color: rgba(251,248,245,0.65); margin-top: 6px;">
-                                        <i class="fa-solid fa-circle-info" style="color: #c5a059;"></i> Your GSTIN &amp; Business Name will be printed on the HSN 711319 Tax Invoice for B2B GSTR-1 / ITC filing.
+                                    <div id="chkGstinLiveHint" style="font-size: 0.74rem; color: rgba(255, 255, 255,0.65); margin-top: 6px;">
+                                        <i class="fa-solid fa-circle-info" style="color: #e5aeb8;"></i> Your GSTIN &amp; Business Name will be printed on the HSN 711319 Tax Invoice for B2B GSTR-1 / ITC filing.
                                     </div>
                                 </div>
                             </div>
 
                             <!-- LUXURY RAZORPAY PAYMENT SELECTION -->
                             <div style="margin-bottom: 18px;">
-                                <label style="display: block; font-size: 0.82rem; margin-bottom: 8px; color: rgba(251,248,245,0.85); font-weight: 600;">Payment Method *</label>
-                                <div id="lblPayRazorpay" style="display: flex; align-items: flex-start; gap: 12px; padding: 16px; background: rgba(197,160,89,0.12); border: 1px solid #c5a059; border-radius: 10px;">
+                                <label style="display: block; font-size: 0.82rem; margin-bottom: 8px; color: rgba(255, 255, 255,0.85); font-weight: 600;">Payment Method *</label>
+                                <div id="lblPayRazorpay" style="display: flex; align-items: flex-start; gap: 12px; padding: 16px; background: rgba(229, 174, 184,0.12); border: 1px solid #e5aeb8; border-radius: 10px;">
                                     <div style="flex: 1;">
                                         <div style="display: flex; align-items: center; justify-content: space-between; gap: 8px;">
-                                            <span style="font-weight: 700; color: #fbf8f5; font-size: 0.94rem;">
-                                                <i class="fa-solid fa-shield-halved" style="color: #c5a059; margin-right: 6px;"></i> Razorpay Secure Checkout
+                                            <span style="font-weight: 700; color: #ffffff; font-size: 0.94rem;">
+                                                <i class="fa-solid fa-shield-halved" style="color: #e5aeb8; margin-right: 6px;"></i> Razorpay Secure Checkout
                                             </span>
                                             <span style="background: rgba(46,125,50,0.25); color: #81c784; border: 1px solid rgba(76,175,80,0.4); font-size: 0.68rem; font-weight: 700; padding: 2px 8px; border-radius: 10px; text-transform: uppercase; letter-spacing: 0.5px;">100% Secure & Encrypted</span>
                                         </div>
-                                        <p style="margin: 6px 0 10px; font-size: 0.82rem; color: rgba(251,248,245,0.75); line-height: 1.4;">
+                                        <p style="margin: 6px 0 10px; font-size: 0.82rem; color: rgba(255, 255, 255,0.75); line-height: 1.4;">
                                             Instant confirmation via UPI (Google Pay, PhonePe, Paytm), Credit / Debit Cards, Net Banking & Wallets.
                                         </p>
                                         <div style="display: flex; gap: 6px; align-items: center; flex-wrap: wrap;">
-                                            <span style="background: rgba(255,255,255,0.08); padding: 3px 8px; border-radius: 4px; font-size: 0.72rem; color: #c5a059; font-weight: 600;">UPI</span>
-                                            <span style="background: rgba(255,255,255,0.08); padding: 3px 8px; border-radius: 4px; font-size: 0.72rem; color: #c5a059; font-weight: 600;">GPay</span>
-                                            <span style="background: rgba(255,255,255,0.08); padding: 3px 8px; border-radius: 4px; font-size: 0.72rem; color: #c5a059; font-weight: 600;">PhonePe</span>
-                                            <span style="background: rgba(255,255,255,0.08); padding: 3px 8px; border-radius: 4px; font-size: 0.72rem; color: #c5a059; font-weight: 600;">Cards</span>
-                                            <span style="background: rgba(255,255,255,0.08); padding: 3px 8px; border-radius: 4px; font-size: 0.72rem; color: #c5a059; font-weight: 600;">NetBanking</span>
+                                            <span style="background: rgba(255,255,255,0.08); padding: 3px 8px; border-radius: 4px; font-size: 0.72rem; color: #e5aeb8; font-weight: 600;">UPI</span>
+                                            <span style="background: rgba(255,255,255,0.08); padding: 3px 8px; border-radius: 4px; font-size: 0.72rem; color: #e5aeb8; font-weight: 600;">GPay</span>
+                                            <span style="background: rgba(255,255,255,0.08); padding: 3px 8px; border-radius: 4px; font-size: 0.72rem; color: #e5aeb8; font-weight: 600;">PhonePe</span>
+                                            <span style="background: rgba(255,255,255,0.08); padding: 3px 8px; border-radius: 4px; font-size: 0.72rem; color: #e5aeb8; font-weight: 600;">Cards</span>
+                                            <span style="background: rgba(255,255,255,0.08); padding: 3px 8px; border-radius: 4px; font-size: 0.72rem; color: #e5aeb8; font-weight: 600;">NetBanking</span>
                                         </div>
                                     </div>
                                 </div>
                                 <input type="hidden" id="chkPaymentMethod" value="Razorpay">
                             </div>
 
-                                                        <button type="submit" id="btnSubmitOrder" style="width: 100%; background: linear-gradient(135deg, #c5a059, #967537); border: none; padding: 14px; border-radius: 8px; color: #120e0d; font-weight: 700; font-size: 1rem; cursor: pointer; display: flex; align-items: center; justify-content: center; gap: 10px; transition: transform 0.2s;">
+                                                        <button type="submit" id="btnSubmitOrder" style="width: 100%; background: linear-gradient(135deg, #e5aeb8, #c47c8c); border: none; padding: 14px; border-radius: 8px; color: #0b0b0d; font-weight: 700; font-size: 1rem; cursor: pointer; display: flex; align-items: center; justify-content: center; gap: 10px; transition: transform 0.2s;">
                                 <i id="btnSubmitOrderIcon" class="fa-solid fa-shield-halved"></i>
                                 <span id="btnSubmitOrderText">Pay Securely via Razorpay</span>
                             </button>
@@ -2265,9 +1438,9 @@
                     </div>
 
                     <!-- RIGHT COLUMN: Order Summary -->
-                    <div style="background: rgba(0,0,0,0.25); border: 1px solid rgba(197,160,89,0.2); border-radius: 12px; padding: 20px; display: flex; flex-direction: column; justify-content: space-between;">
+                    <div style="background: rgba(0,0,0,0.25); border: 1px solid rgba(229, 174, 184,0.2); border-radius: 12px; padding: 20px; display: flex; flex-direction: column; justify-content: space-between;">
                         <div>
-                            <h4 style="font-size: 0.88rem; text-transform: uppercase; letter-spacing: 1px; color: #c5a059; margin-bottom: 14px;">
+                            <h4 style="font-size: 0.88rem; text-transform: uppercase; letter-spacing: 1px; color: #e5aeb8; margin-bottom: 14px;">
                                 <i class="fa-solid fa-cart-shopping"></i> Order Summary
                             </h4>
                             <div id="chkItemsList" style="max-height: 220px; overflow-y: auto; margin-bottom: 16px;">
@@ -2275,10 +1448,10 @@
                             </div>
 
                             <!-- CHECKOUT PROMO COUPON CODE SECTION -->
-                            <div id="chkCouponContainer" style="margin-bottom: 16px; border-top: 1px dashed rgba(197,160,89,0.25); padding-top: 14px;">
+                            <div id="chkCouponContainer" style="margin-bottom: 16px; border-top: 1px dashed rgba(229, 174, 184,0.25); padding-top: 14px;">
                                 <div id="chkCouponInputWrap" style="display: flex; gap: 8px;">
-                                    <input type="text" id="chkCouponCodeInput" placeholder="" style="flex: 1; min-width: 0; background: rgba(0,0,0,0.4); border: 1px solid rgba(197,160,89,0.35); border-radius: 6px; padding: 10px 12px; color: #fff; font-size: 0.85rem; text-transform: uppercase; font-family: inherit; outline: none; transition: border-color 0.2s;" onkeydown="if(event.key==='Enter'){event.preventDefault();handleCheckoutApplyCoupon();}" onfocus="this.style.borderColor='#c5a059';" onblur="this.style.borderColor='rgba(197,160,89,0.35)';">
-                                    <button type="button" id="chkApplyCouponBtn" onclick="handleCheckoutApplyCoupon()" style="background: linear-gradient(135deg, #c5a059, #967537); color: #120e0d; border: none; border-radius: 6px; padding: 0 16px; font-weight: 700; font-size: 0.82rem; cursor: pointer; text-transform: uppercase; letter-spacing: 0.5px; transition: transform 0.15s, opacity 0.15s; white-space: nowrap;" onmouseover="this.style.transform='translateY(-1px)';" onmouseout="this.style.transform='none';">
+                                    <input type="text" id="chkCouponCodeInput" placeholder="" style="flex: 1; min-width: 0; background: rgba(0,0,0,0.4); border: 1px solid rgba(229, 174, 184,0.35); border-radius: 6px; padding: 10px 12px; color: #fff; font-size: 0.85rem; text-transform: uppercase; font-family: inherit; outline: none; transition: border-color 0.2s;" onkeydown="if(event.key==='Enter'){event.preventDefault();handleCheckoutApplyCoupon();}" onfocus="this.style.borderColor='#e5aeb8';" onblur="this.style.borderColor='rgba(229, 174, 184,0.35)';">
+                                    <button type="button" id="chkApplyCouponBtn" onclick="handleCheckoutApplyCoupon()" style="background: linear-gradient(135deg, #e5aeb8, #c47c8c); color: #0b0b0d; border: none; border-radius: 6px; padding: 0 16px; font-weight: 700; font-size: 0.82rem; cursor: pointer; text-transform: uppercase; letter-spacing: 0.5px; transition: transform 0.15s, opacity 0.15s; white-space: nowrap;" onmouseover="this.style.transform='translateY(-1px)';" onmouseout="this.style.transform='none';">
                                         Apply
                                     </button>
                                 </div>
@@ -2287,7 +1460,7 @@
                                         <i class="fa-solid fa-tags"></i>
                                         <span>Coupon <strong id="chkAppliedCouponCodeText" style="letter-spacing: 0.5px;"></strong> applied (<span id="chkAppliedCouponPercentText"></span>% off)</span>
                                     </div>
-                                    <button type="button" onclick="handleCheckoutRemoveCoupon()" title="Remove coupon" style="background: none; border: none; color: rgba(251,248,245,0.6); cursor: pointer; font-size: 0.9rem; padding: 2px 6px; border-radius: 4px; transition: color 0.15s;" onmouseover="this.style.color='#ff6b6b'" onmouseout="this.style.color='rgba(251,248,245,0.6)'">
+                                    <button type="button" onclick="handleCheckoutRemoveCoupon()" title="Remove coupon" style="background: none; border: none; color: rgba(255, 255, 255,0.6); cursor: pointer; font-size: 0.9rem; padding: 2px 6px; border-radius: 4px; transition: color 0.15s;" onmouseover="this.style.color='#ff6b6b'" onmouseout="this.style.color='rgba(255, 255, 255,0.6)'">
                                         <i class="fa-solid fa-xmark"></i>
                                     </button>
                                 </div>
@@ -2295,8 +1468,8 @@
                             </div>
                         </div>
 
-                        <div style="border-top: 1px solid rgba(197,160,89,0.2); padding-top: 14px;">
-                            <div style="display: flex; justify-content: space-between; margin-bottom: 6px; font-size: 0.9rem; color: rgba(251,248,245,0.7);">
+                        <div style="border-top: 1px solid rgba(229, 174, 184,0.2); padding-top: 14px;">
+                            <div style="display: flex; justify-content: space-between; margin-bottom: 6px; font-size: 0.9rem; color: rgba(255, 255, 255,0.7);">
                                 <span>Subtotal</span>
                                 <span id="chkSubtotal">₹0</span>
                             </div>
@@ -2304,7 +1477,7 @@
                                 <span>Promo Discount</span>
                                 <span id="chkDiscount">₹0</span>
                             </div>
-                            <div id="chkGstRow" style="display: flex; justify-content: space-between; margin-bottom: 6px; font-size: 0.9rem; color: rgba(251,248,245,0.75);">
+                            <div id="chkGstRow" style="display: flex; justify-content: space-between; margin-bottom: 6px; font-size: 0.9rem; color: rgba(255, 255, 255,0.75);">
                                 <span id="chkGstLabel">Applicable GST (3%)</span>
                                 <span id="chkGstAmount">₹0</span>
                             </div>
@@ -2312,8 +1485,8 @@
                                 <span id="chkShippingLabel">Complimentary Shipping (India)</span>
                                 <span id="chkShippingAmount">Free</span>
                             </div>
-                            <div id="chkIntlShippingNotice" style="display: none; margin-bottom: 10px; padding: 8px 10px; background: rgba(197,160,89,0.1); border: 1px solid rgba(197,160,89,0.32); border-radius: 7px; font-size: 0.76rem; color: rgba(251,248,245,0.88); line-height: 1.45;"></div>
-                            <div style="display: flex; justify-content: space-between; font-size: 1.25rem; font-weight: 700; color: #dfbd7c; border-top: 1px dashed rgba(197,160,89,0.3); padding-top: 10px;">
+                            <div id="chkIntlShippingNotice" style="display: none; margin-bottom: 10px; padding: 8px 10px; background: rgba(229, 174, 184,0.1); border: 1px solid rgba(229, 174, 184,0.32); border-radius: 7px; font-size: 0.76rem; color: rgba(255, 255, 255,0.88); line-height: 1.45;"></div>
+                            <div style="display: flex; justify-content: space-between; font-size: 1.25rem; font-weight: 700; color: #f4cdd5; border-top: 1px dashed rgba(229, 174, 184,0.3); padding-top: 10px;">
                                 <span>Grand Total</span>
                                 <span id="chkGrandTotal">₹0</span>
                             </div>
@@ -2327,34 +1500,34 @@
                 <div style="width: 72px; height: 72px; background: rgba(76,175,80,0.15); border: 2px solid #4caf50; border-radius: 50%; display: inline-flex; align-items: center; justify-content: center; color: #81c784; font-size: 2rem; margin-bottom: 18px;">
                     <i class="fa-solid fa-check"></i>
                 </div>
-                <h2 style="font-family: 'Playfair Display', Georgia, serif; font-size: 1.9rem; color: #dfbd7c; margin-bottom: 8px;">Order Confirmed</h2>
-                <p style="font-size: 1rem; color: rgba(251,248,245,0.85); margin-bottom: 20px;">
+                <h2 style="font-family: 'Playfair Display', Georgia, serif; font-size: 1.9rem; color: #f4cdd5; margin-bottom: 8px;">Order Confirmed</h2>
+                <p style="font-size: 1rem; color: rgba(255, 255, 255,0.85); margin-bottom: 20px;">
                     Thank you, <strong id="successCustName" style="color: #fff;"></strong>! Your bespoke jewellery order has been received and routed into our atelier queue.
                 </p>
 
-                <div style="background: rgba(197,160,89,0.12); border: 1px solid #c5a059; border-radius: 12px; max-width: 440px; margin: 0 auto 24px; padding: 18px 24px; text-align: left;">
+                <div style="background: rgba(229, 174, 184,0.12); border: 1px solid #e5aeb8; border-radius: 12px; max-width: 440px; margin: 0 auto 24px; padding: 18px 24px; text-align: left;">
                     <div style="display: flex; justify-content: space-between; margin-bottom: 8px;">
-                        <span style="color: rgba(251,248,245,0.7); font-size: 0.88rem;">Order Number</span>
-                        <strong style="font-family: monospace; font-size: 1.05rem; color: #c5a059;" id="successOrderNum">SRV-2026-1085</strong>
+                        <span style="color: rgba(255, 255, 255,0.7); font-size: 0.88rem;">Order Number</span>
+                        <strong style="font-family: monospace; font-size: 1.05rem; color: #e5aeb8;" id="successOrderNum">SRV-2026-1085</strong>
                     </div>
                     <div style="display: flex; justify-content: space-between; margin-bottom: 8px;">
-                        <span style="color: rgba(251,248,245,0.7); font-size: 0.88rem;">Tax Invoice (GST HSN 7113)</span>
+                        <span style="color: rgba(255, 255, 255,0.7); font-size: 0.88rem;">Tax Invoice (GST HSN 7113)</span>
                         <strong style="font-family: monospace; font-size: 0.95rem; color: #81c784;" id="successInvoiceNum">INV-2026-1085</strong>
                     </div>
                     <div style="display: flex; justify-content: space-between; margin-bottom: 8px;">
-                        <span style="color: rgba(251,248,245,0.7); font-size: 0.88rem;">Payment Method</span>
+                        <span style="color: rgba(255, 255, 255,0.7); font-size: 0.88rem;">Payment Method</span>
                         <strong style="color: #81c784;" id="successPaymentMethod">Razorpay (Verified)</strong>
                     </div>
                     <div id="successPaymentIdRow" style="display: flex; justify-content: space-between; margin-bottom: 8px;">
-                        <span style="color: rgba(251,248,245,0.7); font-size: 0.88rem;">Razorpay Payment ID</span>
-                        <strong style="font-family: monospace; font-size: 0.88rem; color: #c5a059;" id="successPaymentId">—</strong>
+                        <span style="color: rgba(255, 255, 255,0.7); font-size: 0.88rem;">Razorpay Payment ID</span>
+                        <strong style="font-family: monospace; font-size: 0.88rem; color: #e5aeb8;" id="successPaymentId">—</strong>
                     </div>
                     <div style="display: flex; justify-content: space-between; margin-bottom: 8px;">
-                        <span style="color: rgba(251,248,245,0.7); font-size: 0.88rem;">Total Charged</span>
+                        <span style="color: rgba(255, 255, 255,0.7); font-size: 0.88rem;">Total Charged</span>
                         <strong style="color: #fff;" id="successTotalAmt">₹3,499</strong>
                     </div>
                     <div style="display: flex; justify-content: space-between;">
-                        <span style="color: rgba(251,248,245,0.7); font-size: 0.88rem;">Estimated Delivery</span>
+                        <span style="color: rgba(255, 255, 255,0.7); font-size: 0.88rem;">Estimated Delivery</span>
                         <strong style="color: #81c784;">3 - 5 Business Days</strong>
                     </div>
                 </div>
@@ -2368,13 +1541,13 @@
                     <a id="successWhatsappBtn" href="#" target="_blank" rel="noopener" class="btn-primary" style="padding: 12px 20px; background: #25D366; color: #0b141a; border: 1px solid #25D366; border-radius: 6px; font-weight: 700; text-decoration: none; display: inline-flex; align-items: center; gap: 8px;">
                         <i class="fa-brands fa-whatsapp"></i> WhatsApp Confirmation
                     </a>
-                    <a id="successInvoiceBtn" href="#" target="_blank" class="btn-primary" style="padding: 12px 20px; background: transparent; color: #dfbd7c; border: 1px solid #c5a059; border-radius: 6px; font-weight: 600; text-decoration: none; display: inline-flex; align-items: center; gap: 8px;">
+                    <a id="successInvoiceBtn" href="#" target="_blank" class="btn-primary" style="padding: 12px 20px; background: transparent; color: #f4cdd5; border: 1px solid #e5aeb8; border-radius: 6px; font-weight: 600; text-decoration: none; display: inline-flex; align-items: center; gap: 8px;">
                         <i class="fa-solid fa-file-invoice-dollar"></i> View &amp; Print Tax Invoice
                     </a>
-                    <button type="button" class="btn-primary" onclick="closeCheckoutModal(); openCustomerOrdersModal();" style="padding: 12px 20px; background: rgba(197,160,89,0.16); color: #f5f2eb; border: 1px solid rgba(197,160,89,0.45); border-radius: 6px; font-weight: 600; cursor: pointer; display: inline-flex; align-items: center; gap: 8px;">
+                    <button type="button" class="btn-primary" onclick="closeCheckoutModal(); openCustomerOrdersModal();" style="padding: 12px 20px; background: rgba(229, 174, 184,0.16); color: #f5f5f7; border: 1px solid rgba(229, 174, 184,0.45); border-radius: 6px; font-weight: 600; cursor: pointer; display: inline-flex; align-items: center; gap: 8px;">
                         <i class="fa-solid fa-receipt"></i> My Orders &amp; Invoices
                     </button>
-                    <button class="btn-primary" onclick="closeCheckoutModal()" style="padding: 12px 24px; background: #c5a059; color: #120e0d; border: none; border-radius: 6px; font-weight: 600; cursor: pointer;">
+                    <button class="btn-primary" onclick="closeCheckoutModal()" style="padding: 12px 24px; background: #e5aeb8; color: #0b0b0d; border: none; border-radius: 6px; font-weight: 600; cursor: pointer;">
                         <i class="fa-solid fa-gem"></i> Continue Shopping
                     </button>
                 </div>
@@ -2396,18 +1569,18 @@
 
             <!-- Title Header -->
             <div class="festive-popup-header">
-                <h3 class="festive-popup-title-1" id="festivePopupTitle1">Big Diwali Sale 🪔</h3>
-                <h2 class="festive-popup-title-2" id="festivePopupTitle2">Flat <strong>20% Off Everything!</strong></h2>
+                <h3 class="festive-popup-title-1" id="festivePopupTitle1">Sorèva VIP Privilege ✨</h3>
+                <h2 class="festive-popup-title-2" id="festivePopupTitle2">Flat <strong>15% Off Everything!</strong></h2>
             </div>
 
             <!-- Center Festive Banner Image -->
             <div class="festive-popup-media">
-                <img id="festivePopupImg" src="assets/festive-offer-banner.webp" alt="Big Diwali Sale Offer" loading="eager">
+                <img id="festivePopupImg" src="assets/festive-offer-banner.webp" alt="Sorèva VIP Privilege Offer" loading="lazy" decoding="async">
             </div>
 
             <!-- Subtitle Description -->
             <p class="festive-popup-desc" id="festivePopupDesc">
-                Sign up &amp; be the first to shop 500+ new festive-ready styles with ready to ship.
+                Join the Sorèva Circle &amp; receive your exclusive welcome privilege across 13,000+ handcrafted designs.
             </p>
 
             <!-- Form State -->
@@ -2430,12 +1603,12 @@
                 <div class="festive-success-sparkle">✨</div>
                 <h4 class="festive-success-title">Coupon Sent to Your Email!</h4>
                 <p class="festive-success-desc">
-                    We've emailed your exclusive discount coupon to <strong id="festiveSuccessEmailText" style="color: #ffd700;">you</strong> from <strong>support@soreva.in</strong>.
+                    We've emailed your exclusive discount coupon to <strong id="festiveSuccessEmailText" style="color: #f4cdd5;">you</strong> from <strong>support@soreva.in</strong>.
                 </p>
                 <div class="festive-code-pill">
                     <span class="festive-code-label">YOUR EXCLUSIVE VOUCHER</span>
-                    <strong class="festive-code-val" id="festiveSuccessCodeBadge">DIWALI20</strong>
-                    <span class="festive-code-discount" id="festiveSuccessDiscountText">Flat 20% Off Everything</span>
+                    <strong class="festive-code-val" id="festiveSuccessCodeBadge">LAUNCH15</strong>
+                    <span class="festive-code-discount" id="festiveSuccessDiscountText">Flat 15% Off Everything</span>
                 </div>
                 <button type="button" class="festive-popup-shop-btn" onclick="handleFestiveShopNow()">
                     <i class="fa-solid fa-gem"></i> Copy Code &amp; Shop Now
@@ -2480,7 +1653,7 @@
                     <div class="auth-form-group">
                         <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 6px;">
                             <label class="auth-form-label" for="loginPassword" style="margin-bottom: 0;">Password</label>
-                            <a id="forgotPasswordLink" href="javascript:void(0)" onclick="switchAuthTab('reset')" style="font-size: 0.78rem; color: #b58d3d; font-weight: 600; text-decoration: underline;">Forgot Password?</a>
+                            <a id="forgotPasswordLink" href="javascript:void(0)" onclick="switchAuthTab('reset')" style="font-size: 0.78rem; color: #c97f8f; font-weight: 600; text-decoration: underline;">Forgot Password?</a>
                         </div>
                         <div class="auth-input-wrapper">
                             <i class="fa-solid fa-lock auth-input-icon"></i>
@@ -2549,7 +1722,7 @@
         </div>
     </div>
 
-    <script src="app.js?v=intl_shipping_v30"></script>
+    <script src="app.js?v=luxury_v109"></script>
 
     </body>
 </html>

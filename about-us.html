@@ -1,7 +1,7 @@
 <!DOCTYPE html>
 <html lang="en">
 <head>
-    <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
+    <meta http-equiv="Cache-Control" content="no-cache">
     <meta http-equiv="Pragma" content="no-cache">
     <meta http-equiv="Expires" content="0">
     <meta charset="UTF-8">
@@ -45,13 +45,15 @@
     <link href="https://fonts.googleapis.com/css2?family=Playfair+Display:ital,wght@0,400;0,500;0,600;0,700;1,400;1,600&family=Plus+Jakarta+Sans:wght@300;400;500;600;700&display=swap" rel="stylesheet">
 
     <!-- Font Awesome 6 -->
-    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css">
+    <link rel="preconnect" href="https://cdnjs.cloudflare.com" crossorigin>
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css" media="print" onload="this.media='all'">
+    <noscript><link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css"></noscript>
 
     <!-- Favicon -->
     <link rel="icon" href="data:image/svg+xml,<svg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 100 100%22><text y=%22.9em%22 font-size=%2290%22>💎</text></svg>">
 
     <!-- Custom Stylesheet (Theme Core) -->
-    <link rel="stylesheet" href="styles.css?v=fast_v19">
+    <link rel="stylesheet" href="styles.css?v=luxury_v82">
 
     <!-- Meta Pixel Code -->
     <script>
@@ -68,7 +70,7 @@
     fbq('track', 'PageView', {}, { eventID: window._sorevaPageViewEventId });
     </script>
     <noscript>
-     <img height="1" width="1" 
+     <img height="1" width="1" alt="" 
     src="https://www.facebook.com/tr?id=1388392636055405&ev=PageView
     &noscript=1"/>
     </noscript>
@@ -77,7 +79,7 @@
     <style>
         /* ==========================================================================
            SORÈVA LUXURY THEME ABOUT US STYLING
-           Palette: Espresso (#38302e), Soft Cream (#fbf8f5), Champagne Gold (#c5a059)
+           Palette: Espresso (#111111), Soft Cream (#ffffff), Champagne Gold (#e5aeb8)
            ========================================================================== */
 
         body {
@@ -88,13 +90,13 @@
 
         /* HERO HEADER (Luxury Espresso & Ambient Champagne Glow) */
         .about-hero-section {
-            background: linear-gradient(180deg, #27201e 0%, var(--theme-color) 55%, #2e2624 100%);
+            background: linear-gradient(180deg, #1c1c1f 0%, var(--theme-color) 55%, #232326 100%);
             color: var(--text-color);
             padding: 95px 0 85px;
             position: relative;
             overflow: hidden;
             text-align: center;
-            border-bottom: 1px solid rgba(197, 160, 89, 0.25);
+            border-bottom: 1px solid rgba(229, 174, 184, 0.25);
         }
 
         .about-hero-ambient {
@@ -104,7 +106,7 @@
             transform: translate(-50%, -50%);
             width: min(740px, 94vw);
             height: min(400px, 70vw);
-            background: radial-gradient(ellipse at center, rgba(197, 160, 89, 0.24) 0%, rgba(223, 189, 124, 0.07) 50%, transparent 75%);
+            background: radial-gradient(ellipse at center, rgba(229, 174, 184, 0.24) 0%, rgba(244, 205, 213, 0.07) 50%, transparent 75%);
             filter: blur(55px);
             pointer-events: none;
         }
@@ -114,14 +116,14 @@
             align-items: center;
             gap: 8px;
             font-size: 0.82rem;
-            color: rgba(251, 248, 245, 0.65);
+            color: rgba(255, 255, 255, 0.65);
             margin-bottom: 18px;
             position: relative;
             z-index: 2;
         }
 
         .about-breadcrumbs a {
-            color: rgba(251, 248, 245, 0.8);
+            color: rgba(255, 255, 255, 0.8);
             transition: color var(--transition-fast);
         }
 
@@ -130,7 +132,7 @@
         }
 
         .about-breadcrumbs span.sep {
-            color: rgba(197, 160, 89, 0.6);
+            color: rgba(229, 174, 184, 0.6);
             font-size: 0.75rem;
         }
 
@@ -138,8 +140,8 @@
             display: inline-flex;
             align-items: center;
             gap: 8px;
-            background: rgba(197, 160, 89, 0.12);
-            border: 1px solid rgba(197, 160, 89, 0.35);
+            background: rgba(229, 174, 184, 0.12);
+            border: 1px solid rgba(229, 174, 184, 0.35);
             padding: 6px 22px;
             border-radius: var(--radius-full);
             font-size: 0.78rem;
@@ -172,7 +174,7 @@
         .about-hero-subtitle {
             max-width: 720px;
             margin: 0 auto;
-            color: rgba(251, 248, 245, 0.9);
+            color: rgba(255, 255, 255, 0.9);
             font-size: 1.15rem;
             line-height: 1.8;
             font-weight: 300;
@@ -185,7 +187,7 @@
         .about-hero-meta {
             margin-top: 24px;
             font-size: 0.84rem;
-            color: rgba(197, 160, 89, 0.95);
+            color: rgba(229, 174, 184, 0.95);
             letter-spacing: 1px;
             position: relative;
             z-index: 2;
@@ -195,7 +197,7 @@
             background: rgba(0, 0, 0, 0.2);
             padding: 8px 24px;
             border-radius: var(--radius-full);
-            border: 1px solid rgba(197, 160, 89, 0.25);
+            border: 1px solid rgba(229, 174, 184, 0.25);
         }
 
         /* BRAND HIGHLIGHTS STRIP */
@@ -203,7 +205,7 @@
             background: #ffffff;
             border-bottom: 1px solid var(--border-color);
             padding: 18px 0;
-            box-shadow: 0 2px 8px rgba(56, 48, 46, 0.02);
+            box-shadow: 0 2px 8px rgba(17, 17, 17, 0.02);
         }
 
         .about-highlights-grid {
@@ -309,12 +311,12 @@
         /* FOUNDERS SPOTLIGHT CARD (Featured Co-Founders) */
         .founders-card {
             background: linear-gradient(135deg, #ffffff 0%, var(--bg-ivory) 100%);
-            border: 1px solid rgba(197, 160, 89, 0.4);
+            border: 1px solid rgba(229, 174, 184, 0.4);
             border-radius: var(--radius-lg);
             overflow: hidden;
             display: grid;
             grid-template-columns: 1.15fr 1.35fr;
-            box-shadow: 0 12px 35px rgba(56, 48, 46, 0.08);
+            box-shadow: 0 12px 35px rgba(17, 17, 17, 0.08);
             margin-bottom: 60px;
             transition: all var(--transition-smooth);
             position: relative;
@@ -327,7 +329,7 @@
         }
 
         .founders-visual-side {
-            background: linear-gradient(145deg, #27201e 0%, var(--theme-color) 60%, #1f1917 100%);
+            background: linear-gradient(145deg, #1c1c1f 0%, var(--theme-color) 60%, #18181b 100%);
             color: #ffffff;
             padding: 50px 42px;
             display: flex;
@@ -336,14 +338,14 @@
             align-items: center;
             text-align: center;
             position: relative;
-            border-right: 1px solid rgba(197, 160, 89, 0.3);
+            border-right: 1px solid rgba(229, 174, 184, 0.3);
         }
 
         .founders-visual-side::before {
             content: "";
             position: absolute;
             inset: 0;
-            background: radial-gradient(circle at center, rgba(197, 160, 89, 0.15) 0%, transparent 70%);
+            background: radial-gradient(circle at center, rgba(229, 174, 184, 0.15) 0%, transparent 70%);
             pointer-events: none;
         }
 
@@ -352,7 +354,7 @@
             height: 84px;
             border-radius: 50%;
             border: 2px solid var(--gold-accent);
-            background: rgba(197, 160, 89, 0.1);
+            background: rgba(229, 174, 184, 0.1);
             display: flex;
             align-items: center;
             justify-content: center;
@@ -406,11 +408,11 @@
 
         .founders-mini-pill {
             background: rgba(255, 255, 255, 0.08);
-            border: 1px solid rgba(197, 160, 89, 0.35);
+            border: 1px solid rgba(229, 174, 184, 0.35);
             padding: 5px 14px;
             border-radius: var(--radius-full);
             font-size: 0.74rem;
-            color: #dcd4ce;
+            color: #d8d8de;
             font-weight: 600;
         }
 
@@ -606,7 +608,7 @@
             border-color: var(--gold-accent);
             background: #ffffff;
             transform: translateY(-3px);
-            box-shadow: 0 6px 20px rgba(197, 160, 89, 0.12);
+            box-shadow: 0 6px 20px rgba(229, 174, 184, 0.12);
         }
 
         .craft-item-icon {
@@ -614,7 +616,7 @@
             height: 52px;
             border-radius: 50%;
             background: var(--gold-light);
-            border: 1px solid rgba(197, 160, 89, 0.35);
+            border: 1px solid rgba(229, 174, 184, 0.35);
             display: flex;
             align-items: center;
             justify-content: center;
@@ -648,15 +650,15 @@
             position: relative;
             overflow: hidden;
             text-align: center;
-            box-shadow: 0 12px 35px rgba(56, 48, 46, 0.15);
-            border: 1px solid rgba(197, 160, 89, 0.25);
+            box-shadow: 0 12px 35px rgba(17, 17, 17, 0.15);
+            border: 1px solid rgba(229, 174, 184, 0.25);
         }
 
         .about-quote-banner::before {
             content: "";
             position: absolute;
             inset: 0;
-            background: radial-gradient(circle at top right, rgba(197, 160, 89, 0.18) 0%, transparent 60%);
+            background: radial-gradient(circle at top right, rgba(229, 174, 184, 0.18) 0%, transparent 60%);
             pointer-events: none;
         }
 
@@ -697,7 +699,7 @@
         .about-quote-banner blockquote {
             max-width: 780px;
             margin: 0 auto 20px;
-            color: rgba(251, 248, 245, 0.9);
+            color: rgba(255, 255, 255, 0.9);
             font-size: 1.08rem;
             line-height: 1.85;
             font-style: italic;
@@ -763,7 +765,7 @@
 
         .btn-luxury-primary {
             background-color: var(--gold-accent);
-            color: #241e1d;
+            color: #111111;
             font-size: 0.92rem;
             font-weight: 700;
             letter-spacing: 0.8px;
@@ -774,16 +776,16 @@
             gap: 10px;
             text-decoration: none;
             transition: all var(--transition-fast);
-            box-shadow: 0 4px 16px rgba(197, 160, 89, 0.3);
+            box-shadow: 0 4px 16px rgba(229, 174, 184, 0.3);
             border: none;
             cursor: pointer;
         }
 
         .btn-luxury-primary:hover {
-            background-color: #d8b874;
+            background-color: #eec0c9;
             transform: translateY(-2px);
-            box-shadow: 0 6px 20px rgba(197, 160, 89, 0.4);
-            color: #241e1d;
+            box-shadow: 0 6px 20px rgba(229, 174, 184, 0.4);
+            color: #111111;
         }
 
         .btn-luxury-secondary {
@@ -820,7 +822,7 @@
             }
             .founders-visual-side {
                 border-right: none;
-                border-bottom: 1px solid rgba(197, 160, 89, 0.3);
+                border-bottom: 1px solid rgba(229, 174, 184, 0.3);
                 padding: 40px 24px;
             }
             .about-chapters-grid {
@@ -850,7 +852,6 @@
             }
         }
     </style>
-<script src="https://checkout.razorpay.com/v1/checkout.js"></script>
 </head>
 <body>
     <!-- PROLOGUE ENTRY BACKDROP -->
@@ -859,7 +860,7 @@
     <!-- ANNOUNCEMENT BANNER -->
     <aside class="announcement-bar" role="region" aria-label="Announcement">
         <div class="announcement-track" id="announcementTrack">
-            <span class="announcement-item"><i class="fa-solid fa-sparkles"></i> <strong>LAUNCH15</strong> — Celebrate our launch with 15% OFF across all creations</span>
+            <span class="announcement-item"><i class="fa-solid fa-star"></i> <strong>BLACKFRIDAYSALE</strong> — Enjoy 20% OFF across all Sorèva creations</span>
             <span class="announcement-separator">•</span>
             <span class="announcement-item"><i class="fa-solid fa-truck-fast"></i> Worldwide Shipping Available</span>
             <span class="announcement-separator">•</span>
@@ -1047,7 +1048,7 @@
                 “Luxury is a feeling — not a price tag.”
             </p>
             <div class="about-hero-meta">
-                <span><i class="fa-solid fa-sparkles"></i> Founded by Sonal Belchada &amp; Shruthi Shivakumar</span>
+                <span><i class="fa-solid fa-star"></i> Founded by Sonal Belchada &amp; Shruthi Shivakumar</span>
                 <span>•</span>
                 <span>Bengaluru, India</span>
             </div>
@@ -1335,7 +1336,7 @@
                 <div class="footer-col">
                     <h4>Join The Sorèva Circle</h4>
                     <p class="newsletter-desc">
-                        Subscribe for private seasonal sales, new collection drops, and receive <strong>15% OFF</strong> on your first order.
+                        Subscribe for private seasonal sales, new collection drops, and receive <strong>10% OFF</strong> on your first order.
                     </p>
                     <form class="newsletter-form" onsubmit="event.preventDefault(); if(window.showToast) window.showToast('Thank you for subscribing to Sorèva!'); else alert('Thank you for subscribing to Sorèva!'); this.reset();">
                         <input type="email" class="newsletter-input" placeholder="Your email address" required>
@@ -1343,7 +1344,7 @@
                     </form>
                     <div class="social-links">
                         <a href="https://www.instagram.com/soreva_jewels" target="_blank" rel="noopener" class="social-link-btn" title="Instagram"><i class="fa-brands fa-instagram"></i></a>
-                        <a href="https://facebook.com" target="_blank" rel="noopener" class="social-link-btn" title="Facebook"><i class="fa-brands fa-facebook-f"></i></a>
+                        <a href="https://www.facebook.com/profile.php?id=61590224566531" target="_blank" rel="noopener" class="social-link-btn" title="Facebook"><i class="fa-brands fa-facebook-f"></i></a>
                         <a href="https://youtube.com/@soreva_jewels" target="_blank" rel="noopener" class="social-link-btn" title="YouTube"><i class="fa-brands fa-youtube"></i></a>
                         <a href="https://wa.me/919741118940" target="_blank" rel="noopener" class="social-link-btn" title="WhatsApp"><i class="fa-brands fa-whatsapp"></i></a>
                     </div>
@@ -1383,7 +1384,7 @@
         </div>
 
         <div class="drawer-footer" id="wishlistDrawerFooter" style="padding: 20px 24px; border-top: 1px solid var(--border-color); background: #fff;">
-            <button type="button" class="btn-checkout" id="moveAllWishlistBtn" onclick="moveAllWishlistToBag()" style="cursor: pointer; width: 100%; display: flex; align-items: center; justify-content: center; gap: 10px; padding: 14px; font-weight: 700; background: var(--gold-accent); color: #241e1d; border: none; border-radius: var(--radius-sm); margin-bottom: 10px; transition: all 0.25s;">
+            <button type="button" class="btn-checkout" id="moveAllWishlistBtn" onclick="moveAllWishlistToBag()" style="cursor: pointer; width: 100%; display: flex; align-items: center; justify-content: center; gap: 10px; padding: 14px; font-weight: 700; background: var(--gold-accent); color: #111111; border: none; border-radius: var(--radius-sm); margin-bottom: 10px; transition: all 0.25s;">
                 <i class="fa-solid fa-cart-shopping"></i>
                 <span>Move All to Shopping Cart</span>
             </button>
@@ -1410,7 +1411,7 @@
         <!-- Free Shipping Progress Meter -->
         <div class="shipping-meter">
             <div class="shipping-meter-text" id="shippingMeterText">
-                <span>Free Express Shipping Progress</span>
+                <span>Complimentary Express Shipping</span>
             </div>
             <div class="progress-bar-bg">
                 <div class="progress-bar-fill" id="shippingProgressFill"></div>
@@ -1424,7 +1425,7 @@
 
         <div class="drawer-footer">
             <div class="coupon-box">
-                <input type="text" id="couponCodeInput" class="coupon-input" placeholder="Coupon Code (Try LAUNCH15)">
+                <input type="text" id="couponCodeInput" class="coupon-input" placeholder="Enter coupon code">
                 <button class="btn-apply-coupon" id="applyCouponBtn">Apply</button>
             </div>
 
@@ -1438,7 +1439,7 @@
             </div>
             <div class="cart-summary-row">
                 <span>Shipping</span>
-                <span style="color: #2e7d32;">Complimentary</span>
+                <span id="cartShippingAmount" style="color: #2e7d32;">FREE</span>
             </div>
             <div class="cart-summary-row total-row">
                 <span>Total</span>
@@ -1491,7 +1492,7 @@
                     <div class="auth-form-group">
                         <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 6px;">
                             <label class="auth-form-label" for="loginPassword" style="margin-bottom: 0;">Password</label>
-                            <a id="forgotPasswordLink" href="javascript:void(0)" onclick="switchAuthTab('reset')" style="font-size: 0.78rem; color: #b58d3d; font-weight: 600; text-decoration: underline;">Forgot Password?</a>
+                            <a id="forgotPasswordLink" href="javascript:void(0)" onclick="switchAuthTab('reset')" style="font-size: 0.78rem; color: #c97f8f; font-weight: 600; text-decoration: underline;">Forgot Password?</a>
                         </div>
                         <div class="auth-input-wrapper">
                             <i class="fa-solid fa-lock auth-input-icon"></i>
@@ -1560,12 +1561,12 @@
         </div>
     </div>
 
-    <script src="app.js?v=intl_shipping_v30"></script>
+    <script src="app.js?v=luxury_v82"></script>
 
     <!-- CHECKOUT MODAL BACKDROP -->
     <div class="modal-backdrop" id="checkoutModalBackdrop" style="display: none; align-items: center; justify-content: center; z-index: 10000; position: fixed; inset: 0; background: rgba(0,0,0,0.75); backdrop-filter: blur(8px);">
-        <div class="checkout-modal" style="background: #1e1918; border: 1px solid rgba(197,160,89,0.35); border-radius: 16px; width: 92%; max-width: 820px; max-height: 90vh; overflow-y: auto; padding: 36px 32px; color: #fbf8f5; box-shadow: 0 25px 70px rgba(0,0,0,0.8), 0 0 30px rgba(197,160,89,0.2); position: relative;">
-            <button class="modal-close-btn" onclick="closeCheckoutModal()" aria-label="Close Checkout" style="position: absolute; top: 16px; right: 16px; background: transparent; border: none; color: #fbf8f5; font-size: 1.3rem; cursor: pointer;">
+        <div class="checkout-modal" style="background: #141416; border: 1px solid rgba(229, 174, 184,0.35); border-radius: 16px; width: 92%; max-width: 820px; max-height: 90vh; overflow-y: auto; padding: 36px 32px; color: #ffffff; box-shadow: 0 25px 70px rgba(0,0,0,0.8), 0 0 30px rgba(229, 174, 184,0.2); position: relative;">
+            <button class="modal-close-btn" onclick="closeCheckoutModal()" aria-label="Close Checkout" style="position: absolute; top: 16px; right: 16px; background: transparent; border: none; color: #ffffff; font-size: 1.3rem; cursor: pointer;">
                 <i class="fa-solid fa-xmark"></i>
             </button>
 
@@ -1573,175 +1574,175 @@
             <div id="checkoutFormView">
                 <div style="text-align: center; margin-bottom: 24px;">
                     <img src="assets/logo-white.png" alt="Sorèva" style="height: 38px; width: auto; object-fit: contain; margin-bottom: 8px;">
-                    <h2 style="font-family: 'Playfair Display', Georgia, serif; font-size: 1.6rem; color: #c5a059;">Boutique Atelier Checkout</h2>
-                    <p style="font-size: 0.88rem; color: rgba(251,248,245,0.7);">Enter your delivery details to reserve and finalize your handcrafted jewellery.</p>
+                    <h2 style="font-family: 'Playfair Display', Georgia, serif; font-size: 1.6rem; color: #e5aeb8;">Boutique Atelier Checkout</h2>
+                    <p style="font-size: 0.88rem; color: rgba(255, 255, 255,0.7);">Enter your delivery details to reserve and finalize your handcrafted jewellery.</p>
                 </div>
 
                 <div class="checkout-grid" style="display: grid; grid-template-columns: repeat(auto-fit, minmax(320px, 1fr)); gap: 24px;">
                     <!-- LEFT COLUMN: Client Details -->
                     <div>
-                        <h4 style="font-size: 0.88rem; text-transform: uppercase; letter-spacing: 1px; color: #c5a059; margin-bottom: 14px;">
+                        <h4 style="font-size: 0.88rem; text-transform: uppercase; letter-spacing: 1px; color: #e5aeb8; margin-bottom: 14px;">
                             <i class="fa-solid fa-location-dot"></i> Shipping Destination
                         </h4>
 
                         <form id="checkoutOrderForm" onsubmit="handlePlaceOrder(event)">
                             <div style="margin-bottom: 14px;">
-                                <label style="display: block; font-size: 0.82rem; margin-bottom: 5px; color: rgba(251,248,245,0.8);">Full Name *</label>
-                                <input type="text" id="chkCustName" required placeholder="" style="width: 100%; box-sizing: border-box; padding: 10px 14px; background: rgba(255,255,255,0.06); border: 1px solid rgba(197,160,89,0.3); border-radius: 8px; color: #fff; font-size: 0.9rem;">
+                                <label style="display: block; font-size: 0.82rem; margin-bottom: 5px; color: rgba(255, 255, 255,0.8);">Full Name *</label>
+                                <input type="text" id="chkCustName" name="name" autocomplete="name" required placeholder="" style="width: 100%; box-sizing: border-box; padding: 10px 14px; background: rgba(255,255,255,0.06); border: 1px solid rgba(229, 174, 184,0.3); border-radius: 8px; color: #fff; font-size: 0.9rem;">
                             </div>
 
                             <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin-bottom: 14px;">
                                 <div>
-                                    <label style="display: block; font-size: 0.82rem; margin-bottom: 5px; color: rgba(251,248,245,0.8);">Email *</label>
-                                    <input type="email" id="chkCustEmail" required placeholder="" style="width: 100%; box-sizing: border-box; padding: 10px 14px; background: rgba(255,255,255,0.06); border: 1px solid rgba(197,160,89,0.3); border-radius: 8px; color: #fff; font-size: 0.9rem;">
+                                    <label style="display: block; font-size: 0.82rem; margin-bottom: 5px; color: rgba(255, 255, 255,0.8);">Email *</label>
+                                    <input type="email" id="chkCustEmail" name="email" autocomplete="email" inputmode="email" required placeholder="" style="width: 100%; box-sizing: border-box; padding: 10px 14px; background: rgba(255,255,255,0.06); border: 1px solid rgba(229, 174, 184,0.3); border-radius: 8px; color: #fff; font-size: 0.9rem;">
                                 </div>
                                 <div>
-                                    <label style="display: block; font-size: 0.82rem; margin-bottom: 5px; color: rgba(251,248,245,0.8);">Phone Number *</label>
-                                    <input type="tel" id="chkCustPhone" required placeholder="" style="width: 100%; box-sizing: border-box; padding: 10px 14px; background: rgba(255,255,255,0.06); border: 1px solid rgba(197,160,89,0.3); border-radius: 8px; color: #fff; font-size: 0.9rem;">
+                                    <label style="display: block; font-size: 0.82rem; margin-bottom: 5px; color: rgba(255, 255, 255,0.8);">Phone Number *</label>
+                                    <input type="tel" id="chkCustPhone" name="phone" autocomplete="tel" inputmode="tel" required placeholder="" style="width: 100%; box-sizing: border-box; padding: 10px 14px; background: rgba(255,255,255,0.06); border: 1px solid rgba(229, 174, 184,0.3); border-radius: 8px; color: #fff; font-size: 0.9rem;">
                                 </div>
                             </div>
 
                                                         <!-- ADDRESS LINE 1: FLAT / BUILDING / STREET -->
                             <div style="margin-bottom: 12px;">
-                                <label for="chkCustAddress" style="display: block; font-size: 0.82rem; margin-bottom: 5px; color: rgba(251,248,245,0.85); font-weight: 500;">Flat, House No., Building, Apartment *</label>
-                                <input type="text" id="chkCustAddress" required placeholder="" style="width: 100%; box-sizing: border-box; padding: 10px 14px; background: rgba(255,255,255,0.06); border: 1px solid rgba(197,160,89,0.3); border-radius: 8px; color: #fff; font-size: 0.9rem;">
+                                <label for="chkCustAddress" style="display: block; font-size: 0.82rem; margin-bottom: 5px; color: rgba(255, 255, 255,0.85); font-weight: 500;">Flat, House No., Building, Apartment *</label>
+                                <input type="text" id="chkCustAddress" name="address-line1" autocomplete="address-line1" required placeholder="" style="width: 100%; box-sizing: border-box; padding: 10px 14px; background: rgba(255,255,255,0.06); border: 1px solid rgba(229, 174, 184,0.3); border-radius: 8px; color: #fff; font-size: 0.9rem;">
                             </div>
 
                             <!-- ADDRESS LINE 2: AREA / LANDMARK / SECTOR -->
                             <div style="margin-bottom: 12px;">
-                                <label for="chkCustAddressLine2" style="display: block; font-size: 0.82rem; margin-bottom: 5px; color: rgba(251,248,245,0.85); font-weight: 500;">Area, Street, Landmark / Sector (Optional)</label>
-                                <input type="text" id="chkCustAddressLine2" placeholder="" style="width: 100%; box-sizing: border-box; padding: 10px 14px; background: rgba(255,255,255,0.06); border: 1px solid rgba(197,160,89,0.3); border-radius: 8px; color: #fff; font-size: 0.9rem;">
+                                <label for="chkCustAddressLine2" style="display: block; font-size: 0.82rem; margin-bottom: 5px; color: rgba(255, 255, 255,0.85); font-weight: 500;">Area, Street, Landmark / Sector (Optional)</label>
+                                <input type="text" id="chkCustAddressLine2" name="address-line2" autocomplete="address-line2" placeholder="" style="width: 100%; box-sizing: border-box; padding: 10px 14px; background: rgba(255,255,255,0.06); border: 1px solid rgba(229, 174, 184,0.3); border-radius: 8px; color: #fff; font-size: 0.9rem;">
                             </div>
 
                             <!-- PIN CODE & CITY -->
                             <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin-bottom: 12px;">
                                 <div>
-                                    <label for="chkCustPincode" style="display: block; font-size: 0.82rem; margin-bottom: 5px; color: rgba(251,248,245,0.85); font-weight: 500;">Postal / PIN Code *</label>
-                                    <input type="text" id="chkCustPincode" required placeholder="" maxlength="10" oninput="handlePincodeLookup(this.value)" style="width: 100%; box-sizing: border-box; padding: 10px 14px; background: rgba(255,255,255,0.06); border: 1px solid rgba(197,160,89,0.3); border-radius: 8px; color: #fff; font-size: 0.9rem;">
+                                    <label for="chkCustPincode" style="display: block; font-size: 0.82rem; margin-bottom: 5px; color: rgba(255, 255, 255,0.85); font-weight: 500;">Postal / PIN Code *</label>
+                                    <input type="text" id="chkCustPincode" name="postal-code" autocomplete="postal-code" inputmode="numeric" required placeholder="" maxlength="10" oninput="handlePincodeLookup(this.value)" style="width: 100%; box-sizing: border-box; padding: 10px 14px; background: rgba(255,255,255,0.06); border: 1px solid rgba(229, 174, 184,0.3); border-radius: 8px; color: #fff; font-size: 0.9rem;">
                                 </div>
                                 <div>
-                                    <label for="chkCustCity" style="display: block; font-size: 0.82rem; margin-bottom: 5px; color: rgba(251,248,245,0.85); font-weight: 500;">Town / City *</label>
-                                    <input type="text" id="chkCustCity" required placeholder="" style="width: 100%; box-sizing: border-box; padding: 10px 14px; background: rgba(255,255,255,0.06); border: 1px solid rgba(197,160,89,0.3); border-radius: 8px; color: #fff; font-size: 0.9rem;">
+                                    <label for="chkCustCity" style="display: block; font-size: 0.82rem; margin-bottom: 5px; color: rgba(255, 255, 255,0.85); font-weight: 500;">Town / City *</label>
+                                    <input type="text" id="chkCustCity" name="city" autocomplete="address-level2" required placeholder="" style="width: 100%; box-sizing: border-box; padding: 10px 14px; background: rgba(255,255,255,0.06); border: 1px solid rgba(229, 174, 184,0.3); border-radius: 8px; color: #fff; font-size: 0.9rem;">
                                 </div>
                             </div>
 
                             <!-- STATE & COUNTRY -->
                             <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin-bottom: 12px;">
                                 <div>
-                                    <label for="chkCustState" style="display: block; font-size: 0.82rem; margin-bottom: 5px; color: rgba(251,248,245,0.85); font-weight: 500;">State *</label>
-                                    <input type="text" id="chkCustState" required placeholder="" style="width: 100%; box-sizing: border-box; padding: 10px 14px; background: rgba(255,255,255,0.06); border: 1px solid rgba(197,160,89,0.3); border-radius: 8px; color: #fff; font-size: 0.9rem;">
+                                    <label for="chkCustState" style="display: block; font-size: 0.82rem; margin-bottom: 5px; color: rgba(255, 255, 255,0.85); font-weight: 500;">State *</label>
+                                    <input type="text" id="chkCustState" name="state" autocomplete="address-level1" required placeholder="" style="width: 100%; box-sizing: border-box; padding: 10px 14px; background: rgba(255,255,255,0.06); border: 1px solid rgba(229, 174, 184,0.3); border-radius: 8px; color: #fff; font-size: 0.9rem;">
                                 </div>
                                 <div>
-                                    <label for="chkCustCountry" style="display: block; font-size: 0.82rem; margin-bottom: 5px; color: rgba(251,248,245,0.85); font-weight: 500;">Country</label>
-                                    <select id="chkCustCountry" required onchange="handleCheckoutCountryChange(this.value)" style="width: 100%; box-sizing: border-box; padding: 10px 14px; background: rgba(255,255,255,0.06); border: 1px solid rgba(197,160,89,0.3); border-radius: 8px; color: #c5a059; font-weight: 600; font-size: 0.9rem; cursor: pointer;">
-                                        <option value="India" selected style="background: #1c1614; color: #fff;">India</option>
-                                        <option value="United Arab Emirates" style="background: #1c1614; color: #fff;">United Arab Emirates</option>
-                                        <option value="United States" style="background: #1c1614; color: #fff;">United States</option>
-                                        <option value="United Kingdom" style="background: #1c1614; color: #fff;">United Kingdom</option>
-                                        <option value="Canada" style="background: #1c1614; color: #fff;">Canada</option>
-                                        <option value="Australia" style="background: #1c1614; color: #fff;">Australia</option>
-                                        <option value="Singapore" style="background: #1c1614; color: #fff;">Singapore</option>
-                                        <option value="Malaysia" style="background: #1c1614; color: #fff;">Malaysia</option>
-                                        <option value="Germany" style="background: #1c1614; color: #fff;">Germany</option>
-                                        <option value="France" style="background: #1c1614; color: #fff;">France</option>
-                                        <option value="Saudi Arabia" style="background: #1c1614; color: #fff;">Saudi Arabia</option>
-                                        <option value="Qatar" style="background: #1c1614; color: #fff;">Qatar</option>
-                                        <option value="Kuwait" style="background: #1c1614; color: #fff;">Kuwait</option>
-                                        <option value="Oman" style="background: #1c1614; color: #fff;">Oman</option>
-                                        <option value="Bahrain" style="background: #1c1614; color: #fff;">Bahrain</option>
-                                        <option value="New Zealand" style="background: #1c1614; color: #fff;">New Zealand</option>
-                                        <option value="South Africa" style="background: #1c1614; color: #fff;">South Africa</option>
-                                        <option value="Mauritius" style="background: #1c1614; color: #fff;">Mauritius</option>
-                                        <option value="Nepal" style="background: #1c1614; color: #fff;">Nepal</option>
-                                        <option value="Sri Lanka" style="background: #1c1614; color: #fff;">Sri Lanka</option>
-                                        <option value="Bangladesh" style="background: #1c1614; color: #fff;">Bangladesh</option>
-                                        <option value="Italy" style="background: #1c1614; color: #fff;">Italy</option>
-                                        <option value="Spain" style="background: #1c1614; color: #fff;">Spain</option>
-                                        <option value="Netherlands" style="background: #1c1614; color: #fff;">Netherlands</option>
-                                        <option value="Switzerland" style="background: #1c1614; color: #fff;">Switzerland</option>
-                                        <option value="Belgium" style="background: #1c1614; color: #fff;">Belgium</option>
-                                        <option value="Sweden" style="background: #1c1614; color: #fff;">Sweden</option>
-                                        <option value="Norway" style="background: #1c1614; color: #fff;">Norway</option>
-                                        <option value="Denmark" style="background: #1c1614; color: #fff;">Denmark</option>
-                                        <option value="Ireland" style="background: #1c1614; color: #fff;">Ireland</option>
-                                        <option value="Austria" style="background: #1c1614; color: #fff;">Austria</option>
-                                        <option value="Portugal" style="background: #1c1614; color: #fff;">Portugal</option>
-                                        <option value="Greece" style="background: #1c1614; color: #fff;">Greece</option>
-                                        <option value="Poland" style="background: #1c1614; color: #fff;">Poland</option>
-                                        <option value="Japan" style="background: #1c1614; color: #fff;">Japan</option>
-                                        <option value="South Korea" style="background: #1c1614; color: #fff;">South Korea</option>
-                                        <option value="Hong Kong" style="background: #1c1614; color: #fff;">Hong Kong</option>
-                                        <option value="Thailand" style="background: #1c1614; color: #fff;">Thailand</option>
-                                        <option value="Indonesia" style="background: #1c1614; color: #fff;">Indonesia</option>
-                                        <option value="Philippines" style="background: #1c1614; color: #fff;">Philippines</option>
-                                        <option value="Vietnam" style="background: #1c1614; color: #fff;">Vietnam</option>
-                                        <option value="Maldives" style="background: #1c1614; color: #fff;">Maldives</option>
-                                        <option value="Kenya" style="background: #1c1614; color: #fff;">Kenya</option>
-                                        <option value="Nigeria" style="background: #1c1614; color: #fff;">Nigeria</option>
-                                        <option value="Egypt" style="background: #1c1614; color: #fff;">Egypt</option>
-                                        <option value="Brazil" style="background: #1c1614; color: #fff;">Brazil</option>
-                                        <option value="Mexico" style="background: #1c1614; color: #fff;">Mexico</option>
-                                        <option value="Other" style="background: #1c1614; color: #fff;">Other</option>
+                                    <label for="chkCustCountry" style="display: block; font-size: 0.82rem; margin-bottom: 5px; color: rgba(255, 255, 255,0.85); font-weight: 500;">Country</label>
+                                    <select id="chkCustCountry" name="country" autocomplete="country-name" required onchange="handleCheckoutCountryChange(this.value)" style="width: 100%; box-sizing: border-box; padding: 10px 14px; background: rgba(255,255,255,0.06); border: 1px solid rgba(229, 174, 184,0.3); border-radius: 8px; color: #e5aeb8; font-weight: 600; font-size: 0.9rem; cursor: pointer;">
+                                        <option value="India" selected style="background: #141416; color: #fff;">India</option>
+                                        <option value="United Arab Emirates" style="background: #141416; color: #fff;">United Arab Emirates</option>
+                                        <option value="United States" style="background: #141416; color: #fff;">United States</option>
+                                        <option value="United Kingdom" style="background: #141416; color: #fff;">United Kingdom</option>
+                                        <option value="Canada" style="background: #141416; color: #fff;">Canada</option>
+                                        <option value="Australia" style="background: #141416; color: #fff;">Australia</option>
+                                        <option value="Singapore" style="background: #141416; color: #fff;">Singapore</option>
+                                        <option value="Malaysia" style="background: #141416; color: #fff;">Malaysia</option>
+                                        <option value="Germany" style="background: #141416; color: #fff;">Germany</option>
+                                        <option value="France" style="background: #141416; color: #fff;">France</option>
+                                        <option value="Saudi Arabia" style="background: #141416; color: #fff;">Saudi Arabia</option>
+                                        <option value="Qatar" style="background: #141416; color: #fff;">Qatar</option>
+                                        <option value="Kuwait" style="background: #141416; color: #fff;">Kuwait</option>
+                                        <option value="Oman" style="background: #141416; color: #fff;">Oman</option>
+                                        <option value="Bahrain" style="background: #141416; color: #fff;">Bahrain</option>
+                                        <option value="New Zealand" style="background: #141416; color: #fff;">New Zealand</option>
+                                        <option value="South Africa" style="background: #141416; color: #fff;">South Africa</option>
+                                        <option value="Mauritius" style="background: #141416; color: #fff;">Mauritius</option>
+                                        <option value="Nepal" style="background: #141416; color: #fff;">Nepal</option>
+                                        <option value="Sri Lanka" style="background: #141416; color: #fff;">Sri Lanka</option>
+                                        <option value="Bangladesh" style="background: #141416; color: #fff;">Bangladesh</option>
+                                        <option value="Italy" style="background: #141416; color: #fff;">Italy</option>
+                                        <option value="Spain" style="background: #141416; color: #fff;">Spain</option>
+                                        <option value="Netherlands" style="background: #141416; color: #fff;">Netherlands</option>
+                                        <option value="Switzerland" style="background: #141416; color: #fff;">Switzerland</option>
+                                        <option value="Belgium" style="background: #141416; color: #fff;">Belgium</option>
+                                        <option value="Sweden" style="background: #141416; color: #fff;">Sweden</option>
+                                        <option value="Norway" style="background: #141416; color: #fff;">Norway</option>
+                                        <option value="Denmark" style="background: #141416; color: #fff;">Denmark</option>
+                                        <option value="Ireland" style="background: #141416; color: #fff;">Ireland</option>
+                                        <option value="Austria" style="background: #141416; color: #fff;">Austria</option>
+                                        <option value="Portugal" style="background: #141416; color: #fff;">Portugal</option>
+                                        <option value="Greece" style="background: #141416; color: #fff;">Greece</option>
+                                        <option value="Poland" style="background: #141416; color: #fff;">Poland</option>
+                                        <option value="Japan" style="background: #141416; color: #fff;">Japan</option>
+                                        <option value="South Korea" style="background: #141416; color: #fff;">South Korea</option>
+                                        <option value="Hong Kong" style="background: #141416; color: #fff;">Hong Kong</option>
+                                        <option value="Thailand" style="background: #141416; color: #fff;">Thailand</option>
+                                        <option value="Indonesia" style="background: #141416; color: #fff;">Indonesia</option>
+                                        <option value="Philippines" style="background: #141416; color: #fff;">Philippines</option>
+                                        <option value="Vietnam" style="background: #141416; color: #fff;">Vietnam</option>
+                                        <option value="Maldives" style="background: #141416; color: #fff;">Maldives</option>
+                                        <option value="Kenya" style="background: #141416; color: #fff;">Kenya</option>
+                                        <option value="Nigeria" style="background: #141416; color: #fff;">Nigeria</option>
+                                        <option value="Egypt" style="background: #141416; color: #fff;">Egypt</option>
+                                        <option value="Brazil" style="background: #141416; color: #fff;">Brazil</option>
+                                        <option value="Mexico" style="background: #141416; color: #fff;">Mexico</option>
+                                        <option value="Other" style="background: #141416; color: #fff;">Other</option>
                                     </select>
                                 </div>
                             </div>
 
                             <!-- COMMERCIAL / B2B GST CUSTOMER OPTION -->
-                            <div id="chkCommercialOrderSection" style="margin-bottom: 14px; background: rgba(197,160,89,0.08); border: 1px dashed rgba(197,160,89,0.4); border-radius: 10px; padding: 12px 14px;">
+                            <div id="chkCommercialOrderSection" style="margin-bottom: 14px; background: rgba(229, 174, 184,0.08); border: 1px dashed rgba(229, 174, 184,0.4); border-radius: 10px; padding: 12px 14px;">
                                 <label for="chkIsCommercialOrder" style="display: flex; align-items: center; gap: 10px; cursor: pointer; user-select: none; margin: 0;">
-                                    <input type="checkbox" id="chkIsCommercialOrder" onchange="toggleCheckoutGstFields(this.checked)" style="width: 17px; height: 17px; accent-color: #c5a059; cursor: pointer;">
-                                    <span style="font-size: 0.86rem; font-weight: 600; color: #dfbd7c;">
-                                        <i class="fa-solid fa-building-columns" style="margin-right: 5px; color: #c5a059;"></i> Commercial / Business Order (Add Customer GSTIN for Input Tax Credit)
+                                    <input type="checkbox" id="chkIsCommercialOrder" onchange="toggleCheckoutGstFields(this.checked)" style="width: 17px; height: 17px; accent-color: #e5aeb8; cursor: pointer;">
+                                    <span style="font-size: 0.86rem; font-weight: 600; color: #f4cdd5;">
+                                        <i class="fa-solid fa-building-columns" style="margin-right: 5px; color: #e5aeb8;"></i> Commercial / Business Order (Add Customer GSTIN for Input Tax Credit)
                                     </span>
                                 </label>
-                                <div id="chkCommercialGstWrap" style="display: none; margin-top: 12px; padding-top: 12px; border-top: 1px solid rgba(197,160,89,0.22);">
+                                <div id="chkCommercialGstWrap" style="display: none; margin-top: 12px; padding-top: 12px; border-top: 1px solid rgba(229, 174, 184,0.22);">
                                     <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-bottom: 10px;">
                                         <div>
-                                            <label for="chkCustGstin" style="display: block; font-size: 0.78rem; margin-bottom: 4px; color: rgba(251,248,245,0.85); font-weight: 500;">Customer 15-Digit GSTIN *</label>
-                                            <input type="text" id="chkCustGstin" maxlength="15" placeholder="" oninput="handleCustGstinInput(this)" style="width: 100%; box-sizing: border-box; padding: 9px 12px; background: rgba(0,0,0,0.35); border: 1px solid rgba(197,160,89,0.4); border-radius: 7px; color: #fff; font-size: 0.86rem; text-transform: uppercase; font-family: monospace; letter-spacing: 0.5px;">
+                                            <label for="chkCustGstin" style="display: block; font-size: 0.78rem; margin-bottom: 4px; color: rgba(255, 255, 255,0.85); font-weight: 500;">Customer 15-Digit GSTIN *</label>
+                                            <input type="text" id="chkCustGstin" maxlength="15" placeholder="" oninput="handleCustGstinInput(this)" style="width: 100%; box-sizing: border-box; padding: 9px 12px; background: rgba(0,0,0,0.35); border: 1px solid rgba(229, 174, 184,0.4); border-radius: 7px; color: #fff; font-size: 0.86rem; text-transform: uppercase; font-family: monospace; letter-spacing: 0.5px;">
                                         </div>
                                         <div>
-                                            <label for="chkCompanyName" style="display: block; font-size: 0.78rem; margin-bottom: 4px; color: rgba(251,248,245,0.85); font-weight: 500;">Business / Trade Name *</label>
-                                            <input type="text" id="chkCompanyName" placeholder="" style="width: 100%; box-sizing: border-box; padding: 9px 12px; background: rgba(0,0,0,0.35); border: 1px solid rgba(197,160,89,0.4); border-radius: 7px; color: #fff; font-size: 0.86rem;">
+                                            <label for="chkCompanyName" style="display: block; font-size: 0.78rem; margin-bottom: 4px; color: rgba(255, 255, 255,0.85); font-weight: 500;">Business / Trade Name *</label>
+                                            <input type="text" id="chkCompanyName" name="organization" autocomplete="organization" placeholder="" style="width: 100%; box-sizing: border-box; padding: 9px 12px; background: rgba(0,0,0,0.35); border: 1px solid rgba(229, 174, 184,0.4); border-radius: 7px; color: #fff; font-size: 0.86rem;">
                                         </div>
                                     </div>
                                     <div>
-                                        <label for="chkBillingAddress" style="display: block; font-size: 0.78rem; margin-bottom: 4px; color: rgba(251,248,245,0.8); font-weight: 500;">Registered GST Billing Address (Optional — leave blank if same as shipping)</label>
-                                        <input type="text" id="chkBillingAddress" placeholder="" style="width: 100%; box-sizing: border-box; padding: 9px 12px; background: rgba(0,0,0,0.35); border: 1px solid rgba(197,160,89,0.3); border-radius: 7px; color: #fff; font-size: 0.84rem;">
+                                        <label for="chkBillingAddress" style="display: block; font-size: 0.78rem; margin-bottom: 4px; color: rgba(255, 255, 255,0.8); font-weight: 500;">Registered GST Billing Address (Optional — leave blank if same as shipping)</label>
+                                        <input type="text" id="chkBillingAddress" placeholder="" style="width: 100%; box-sizing: border-box; padding: 9px 12px; background: rgba(0,0,0,0.35); border: 1px solid rgba(229, 174, 184,0.3); border-radius: 7px; color: #fff; font-size: 0.84rem;">
                                     </div>
-                                    <div id="chkGstinLiveHint" style="font-size: 0.74rem; color: rgba(251,248,245,0.65); margin-top: 6px;">
-                                        <i class="fa-solid fa-circle-info" style="color: #c5a059;"></i> Your GSTIN &amp; Business Name will be printed on the HSN 711319 Tax Invoice for B2B GSTR-1 / ITC filing.
+                                    <div id="chkGstinLiveHint" style="font-size: 0.74rem; color: rgba(255, 255, 255,0.65); margin-top: 6px;">
+                                        <i class="fa-solid fa-circle-info" style="color: #e5aeb8;"></i> Your GSTIN &amp; Business Name will be printed on the HSN 711319 Tax Invoice for B2B GSTR-1 / ITC filing.
                                     </div>
                                 </div>
                             </div>
 
                             <!-- LUXURY RAZORPAY PAYMENT SELECTION -->
                             <div style="margin-bottom: 18px;">
-                                <label style="display: block; font-size: 0.82rem; margin-bottom: 8px; color: rgba(251,248,245,0.85); font-weight: 600;">Payment Method *</label>
-                                <div id="lblPayRazorpay" style="display: flex; align-items: flex-start; gap: 12px; padding: 16px; background: rgba(197,160,89,0.12); border: 1px solid #c5a059; border-radius: 10px;">
+                                <label style="display: block; font-size: 0.82rem; margin-bottom: 8px; color: rgba(255, 255, 255,0.85); font-weight: 600;">Payment Method *</label>
+                                <div id="lblPayRazorpay" style="display: flex; align-items: flex-start; gap: 12px; padding: 16px; background: rgba(229, 174, 184,0.12); border: 1px solid #e5aeb8; border-radius: 10px;">
                                     <div style="flex: 1;">
                                         <div style="display: flex; align-items: center; justify-content: space-between; gap: 8px;">
-                                            <span style="font-weight: 700; color: #fbf8f5; font-size: 0.94rem;">
-                                                <i class="fa-solid fa-shield-halved" style="color: #c5a059; margin-right: 6px;"></i> Razorpay Secure Checkout
+                                            <span style="font-weight: 700; color: #ffffff; font-size: 0.94rem;">
+                                                <i class="fa-solid fa-shield-halved" style="color: #e5aeb8; margin-right: 6px;"></i> Razorpay Secure Checkout
                                             </span>
                                             <span style="background: rgba(46,125,50,0.25); color: #81c784; border: 1px solid rgba(76,175,80,0.4); font-size: 0.68rem; font-weight: 700; padding: 2px 8px; border-radius: 10px; text-transform: uppercase; letter-spacing: 0.5px;">100% Secure & Encrypted</span>
                                         </div>
-                                        <p style="margin: 6px 0 10px; font-size: 0.82rem; color: rgba(251,248,245,0.75); line-height: 1.4;">
+                                        <p style="margin: 6px 0 10px; font-size: 0.82rem; color: rgba(255, 255, 255,0.75); line-height: 1.4;">
                                             Instant confirmation via UPI (Google Pay, PhonePe, Paytm), Credit / Debit Cards, Net Banking & Wallets.
                                         </p>
                                         <div style="display: flex; gap: 6px; align-items: center; flex-wrap: wrap;">
-                                            <span style="background: rgba(255,255,255,0.08); padding: 3px 8px; border-radius: 4px; font-size: 0.72rem; color: #c5a059; font-weight: 600;">UPI</span>
-                                            <span style="background: rgba(255,255,255,0.08); padding: 3px 8px; border-radius: 4px; font-size: 0.72rem; color: #c5a059; font-weight: 600;">GPay</span>
-                                            <span style="background: rgba(255,255,255,0.08); padding: 3px 8px; border-radius: 4px; font-size: 0.72rem; color: #c5a059; font-weight: 600;">PhonePe</span>
-                                            <span style="background: rgba(255,255,255,0.08); padding: 3px 8px; border-radius: 4px; font-size: 0.72rem; color: #c5a059; font-weight: 600;">Cards</span>
-                                            <span style="background: rgba(255,255,255,0.08); padding: 3px 8px; border-radius: 4px; font-size: 0.72rem; color: #c5a059; font-weight: 600;">NetBanking</span>
+                                            <span style="background: rgba(255,255,255,0.08); padding: 3px 8px; border-radius: 4px; font-size: 0.72rem; color: #e5aeb8; font-weight: 600;">UPI</span>
+                                            <span style="background: rgba(255,255,255,0.08); padding: 3px 8px; border-radius: 4px; font-size: 0.72rem; color: #e5aeb8; font-weight: 600;">GPay</span>
+                                            <span style="background: rgba(255,255,255,0.08); padding: 3px 8px; border-radius: 4px; font-size: 0.72rem; color: #e5aeb8; font-weight: 600;">PhonePe</span>
+                                            <span style="background: rgba(255,255,255,0.08); padding: 3px 8px; border-radius: 4px; font-size: 0.72rem; color: #e5aeb8; font-weight: 600;">Cards</span>
+                                            <span style="background: rgba(255,255,255,0.08); padding: 3px 8px; border-radius: 4px; font-size: 0.72rem; color: #e5aeb8; font-weight: 600;">NetBanking</span>
                                         </div>
                                     </div>
                                 </div>
                                 <input type="hidden" id="chkPaymentMethod" value="Razorpay">
                             </div>
 
-                                                        <button type="submit" id="btnSubmitOrder" style="width: 100%; background: linear-gradient(135deg, #c5a059, #967537); border: none; padding: 14px; border-radius: 8px; color: #120e0d; font-weight: 700; font-size: 1rem; cursor: pointer; display: flex; align-items: center; justify-content: center; gap: 10px; transition: transform 0.2s;">
+                                                        <button type="submit" id="btnSubmitOrder" style="width: 100%; background: linear-gradient(135deg, #e5aeb8, #c47c8c); border: none; padding: 14px; border-radius: 8px; color: #0b0b0d; font-weight: 700; font-size: 1rem; cursor: pointer; display: flex; align-items: center; justify-content: center; gap: 10px; transition: transform 0.2s;">
                                 <i id="btnSubmitOrderIcon" class="fa-solid fa-shield-halved"></i>
                                 <span id="btnSubmitOrderText">Pay Securely via Razorpay</span>
                             </button>
@@ -1749,9 +1750,9 @@
                     </div>
 
                     <!-- RIGHT COLUMN: Order Summary -->
-                    <div style="background: rgba(0,0,0,0.25); border: 1px solid rgba(197,160,89,0.2); border-radius: 12px; padding: 20px; display: flex; flex-direction: column; justify-content: space-between;">
+                    <div style="background: rgba(0,0,0,0.25); border: 1px solid rgba(229, 174, 184,0.2); border-radius: 12px; padding: 20px; display: flex; flex-direction: column; justify-content: space-between;">
                         <div>
-                            <h4 style="font-size: 0.88rem; text-transform: uppercase; letter-spacing: 1px; color: #c5a059; margin-bottom: 14px;">
+                            <h4 style="font-size: 0.88rem; text-transform: uppercase; letter-spacing: 1px; color: #e5aeb8; margin-bottom: 14px;">
                                 <i class="fa-solid fa-cart-shopping"></i> Order Summary
                             </h4>
                             <div id="chkItemsList" style="max-height: 220px; overflow-y: auto; margin-bottom: 16px;">
@@ -1759,10 +1760,10 @@
                             </div>
 
                             <!-- CHECKOUT PROMO COUPON CODE SECTION -->
-                            <div id="chkCouponContainer" style="margin-bottom: 16px; border-top: 1px dashed rgba(197,160,89,0.25); padding-top: 14px;">
+                            <div id="chkCouponContainer" style="margin-bottom: 16px; border-top: 1px dashed rgba(229, 174, 184,0.25); padding-top: 14px;">
                                 <div id="chkCouponInputWrap" style="display: flex; gap: 8px;">
-                                    <input type="text" id="chkCouponCodeInput" placeholder="" style="flex: 1; min-width: 0; background: rgba(0,0,0,0.4); border: 1px solid rgba(197,160,89,0.35); border-radius: 6px; padding: 10px 12px; color: #fff; font-size: 0.85rem; text-transform: uppercase; font-family: inherit; outline: none; transition: border-color 0.2s;" onkeydown="if(event.key==='Enter'){event.preventDefault();handleCheckoutApplyCoupon();}" onfocus="this.style.borderColor='#c5a059';" onblur="this.style.borderColor='rgba(197,160,89,0.35)';">
-                                    <button type="button" id="chkApplyCouponBtn" onclick="handleCheckoutApplyCoupon()" style="background: linear-gradient(135deg, #c5a059, #967537); color: #120e0d; border: none; border-radius: 6px; padding: 0 16px; font-weight: 700; font-size: 0.82rem; cursor: pointer; text-transform: uppercase; letter-spacing: 0.5px; transition: transform 0.15s, opacity 0.15s; white-space: nowrap;" onmouseover="this.style.transform='translateY(-1px)';" onmouseout="this.style.transform='none';">
+                                    <input type="text" id="chkCouponCodeInput" placeholder="" style="flex: 1; min-width: 0; background: rgba(0,0,0,0.4); border: 1px solid rgba(229, 174, 184,0.35); border-radius: 6px; padding: 10px 12px; color: #fff; font-size: 0.85rem; text-transform: uppercase; font-family: inherit; outline: none; transition: border-color 0.2s;" onkeydown="if(event.key==='Enter'){event.preventDefault();handleCheckoutApplyCoupon();}" onfocus="this.style.borderColor='#e5aeb8';" onblur="this.style.borderColor='rgba(229, 174, 184,0.35)';">
+                                    <button type="button" id="chkApplyCouponBtn" onclick="handleCheckoutApplyCoupon()" style="background: linear-gradient(135deg, #e5aeb8, #c47c8c); color: #0b0b0d; border: none; border-radius: 6px; padding: 0 16px; font-weight: 700; font-size: 0.82rem; cursor: pointer; text-transform: uppercase; letter-spacing: 0.5px; transition: transform 0.15s, opacity 0.15s; white-space: nowrap;" onmouseover="this.style.transform='translateY(-1px)';" onmouseout="this.style.transform='none';">
                                         Apply
                                     </button>
                                 </div>
@@ -1771,7 +1772,7 @@
                                         <i class="fa-solid fa-tags"></i>
                                         <span>Coupon <strong id="chkAppliedCouponCodeText" style="letter-spacing: 0.5px;"></strong> applied (<span id="chkAppliedCouponPercentText"></span>% off)</span>
                                     </div>
-                                    <button type="button" onclick="handleCheckoutRemoveCoupon()" title="Remove coupon" style="background: none; border: none; color: rgba(251,248,245,0.6); cursor: pointer; font-size: 0.9rem; padding: 2px 6px; border-radius: 4px; transition: color 0.15s;" onmouseover="this.style.color='#ff6b6b'" onmouseout="this.style.color='rgba(251,248,245,0.6)'">
+                                    <button type="button" onclick="handleCheckoutRemoveCoupon()" title="Remove coupon" style="background: none; border: none; color: rgba(255, 255, 255,0.6); cursor: pointer; font-size: 0.9rem; padding: 2px 6px; border-radius: 4px; transition: color 0.15s;" onmouseover="this.style.color='#ff6b6b'" onmouseout="this.style.color='rgba(255, 255, 255,0.6)'">
                                         <i class="fa-solid fa-xmark"></i>
                                     </button>
                                 </div>
@@ -1779,8 +1780,8 @@
                             </div>
                         </div>
 
-                        <div style="border-top: 1px solid rgba(197,160,89,0.2); padding-top: 14px;">
-                            <div style="display: flex; justify-content: space-between; margin-bottom: 6px; font-size: 0.9rem; color: rgba(251,248,245,0.7);">
+                        <div style="border-top: 1px solid rgba(229, 174, 184,0.2); padding-top: 14px;">
+                            <div style="display: flex; justify-content: space-between; margin-bottom: 6px; font-size: 0.9rem; color: rgba(255, 255, 255,0.7);">
                                 <span>Subtotal</span>
                                 <span id="chkSubtotal">₹0</span>
                             </div>
@@ -1788,7 +1789,7 @@
                                 <span>Promo Discount</span>
                                 <span id="chkDiscount">₹0</span>
                             </div>
-                            <div id="chkGstRow" style="display: flex; justify-content: space-between; margin-bottom: 6px; font-size: 0.9rem; color: rgba(251,248,245,0.75);">
+                            <div id="chkGstRow" style="display: flex; justify-content: space-between; margin-bottom: 6px; font-size: 0.9rem; color: rgba(255, 255, 255,0.75);">
                                 <span id="chkGstLabel">Applicable GST (3%)</span>
                                 <span id="chkGstAmount">₹0</span>
                             </div>
@@ -1796,8 +1797,8 @@
                                 <span id="chkShippingLabel">Complimentary Shipping (India)</span>
                                 <span id="chkShippingAmount">Free</span>
                             </div>
-                            <div id="chkIntlShippingNotice" style="display: none; margin-bottom: 10px; padding: 8px 10px; background: rgba(197,160,89,0.1); border: 1px solid rgba(197,160,89,0.32); border-radius: 7px; font-size: 0.76rem; color: rgba(251,248,245,0.88); line-height: 1.45;"></div>
-                            <div style="display: flex; justify-content: space-between; font-size: 1.25rem; font-weight: 700; color: #dfbd7c; border-top: 1px dashed rgba(197,160,89,0.3); padding-top: 10px;">
+                            <div id="chkIntlShippingNotice" style="display: none; margin-bottom: 10px; padding: 8px 10px; background: rgba(229, 174, 184,0.1); border: 1px solid rgba(229, 174, 184,0.32); border-radius: 7px; font-size: 0.76rem; color: rgba(255, 255, 255,0.88); line-height: 1.45;"></div>
+                            <div style="display: flex; justify-content: space-between; font-size: 1.25rem; font-weight: 700; color: #f4cdd5; border-top: 1px dashed rgba(229, 174, 184,0.3); padding-top: 10px;">
                                 <span>Grand Total</span>
                                 <span id="chkGrandTotal">₹0</span>
                             </div>
@@ -1811,36 +1812,36 @@
                 <div style="width: 72px; height: 72px; background: rgba(76,175,80,0.15); border: 2px solid #4caf50; border-radius: 50%; display: inline-flex; align-items: center; justify-content: center; color: #81c784; font-size: 2rem; margin-bottom: 18px;">
                     <i class="fa-solid fa-check"></i>
                 </div>
-                <h2 style="font-family: 'Playfair Display', Georgia, serif; font-size: 1.9rem; color: #dfbd7c; margin-bottom: 8px;">Order Confirmed</h2>
-                <p style="font-size: 1rem; color: rgba(251,248,245,0.85); margin-bottom: 20px;">
+                <h2 style="font-family: 'Playfair Display', Georgia, serif; font-size: 1.9rem; color: #f4cdd5; margin-bottom: 8px;">Order Confirmed</h2>
+                <p style="font-size: 1rem; color: rgba(255, 255, 255,0.85); margin-bottom: 20px;">
                     Thank you, <strong id="successCustName" style="color: #fff;"></strong>! Your bespoke jewellery order has been received and routed into our atelier queue.
                 </p>
 
-                <div style="background: rgba(197,160,89,0.12); border: 1px solid #c5a059; border-radius: 12px; max-width: 440px; margin: 0 auto 24px; padding: 18px 24px; text-align: left;">
+                <div style="background: rgba(229, 174, 184,0.12); border: 1px solid #e5aeb8; border-radius: 12px; max-width: 440px; margin: 0 auto 24px; padding: 18px 24px; text-align: left;">
                     <div style="display: flex; justify-content: space-between; margin-bottom: 8px;">
-                        <span style="color: rgba(251,248,245,0.7); font-size: 0.88rem;">Order Number</span>
-                        <strong style="font-family: monospace; font-size: 1.05rem; color: #c5a059;" id="successOrderNum">SRV-2026-1085</strong>
+                        <span style="color: rgba(255, 255, 255,0.7); font-size: 0.88rem;">Order Number</span>
+                        <strong style="font-family: monospace; font-size: 1.05rem; color: #e5aeb8;" id="successOrderNum">SRV-2026-1085</strong>
                     </div>
                                         <div style="display: flex; justify-content: space-between; margin-bottom: 8px;">
-                        <span style="color: rgba(251,248,245,0.7); font-size: 0.88rem;">Payment Method</span>
+                        <span style="color: rgba(255, 255, 255,0.7); font-size: 0.88rem;">Payment Method</span>
                         <strong style="color: #81c784;" id="successPaymentMethod">Razorpay (Verified)</strong>
                     </div>
                     <div id="successPaymentIdRow" style="display: flex; justify-content: space-between; margin-bottom: 8px;">
-                        <span style="color: rgba(251,248,245,0.7); font-size: 0.88rem;">Razorpay Payment ID</span>
-                        <strong style="font-family: monospace; font-size: 0.88rem; color: #c5a059;" id="successPaymentId">—</strong>
+                        <span style="color: rgba(255, 255, 255,0.7); font-size: 0.88rem;">Razorpay Payment ID</span>
+                        <strong style="font-family: monospace; font-size: 0.88rem; color: #e5aeb8;" id="successPaymentId">—</strong>
                     </div>
                     <div style="display: flex; justify-content: space-between; margin-bottom: 8px;">
-                        <span style="color: rgba(251,248,245,0.7); font-size: 0.88rem;">Total Charged</span>
+                        <span style="color: rgba(255, 255, 255,0.7); font-size: 0.88rem;">Total Charged</span>
                         <strong style="color: #fff;" id="successTotalAmt">₹3,499</strong>
                     </div>
                     <div style="display: flex; justify-content: space-between;">
-                        <span style="color: rgba(251,248,245,0.7); font-size: 0.88rem;">Estimated Delivery</span>
+                        <span style="color: rgba(255, 255, 255,0.7); font-size: 0.88rem;">Estimated Delivery</span>
                         <strong style="color: #81c784;">3 - 5 Business Days</strong>
                     </div>
                 </div>
 
                 <div style="display: flex; gap: 14px; justify-content: center;">
-                    <button class="btn-primary" onclick="closeCheckoutModal()" style="padding: 12px 28px; background: #c5a059; color: #120e0d; border: none; border-radius: 6px; font-weight: 600; cursor: pointer;">
+                    <button class="btn-primary" onclick="closeCheckoutModal()" style="padding: 12px 28px; background: #e5aeb8; color: #0b0b0d; border: none; border-radius: 6px; font-weight: 600; cursor: pointer;">
                         <i class="fa-solid fa-gem"></i> Continue Shopping
                     </button>
                 </div>

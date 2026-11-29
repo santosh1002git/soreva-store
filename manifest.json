@@ -1,0 +1,16 @@
+{
+  "name": "Sorèva Luxury Jewellery",
+  "short_name": "Sorèva",
+  "description": "Handcrafted Austrian Cubic Zirconia luxury jewellery by Sorèva.",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#ffffff",
+  "theme_color": "#111111",
+  "icons": [
+    {
+      "src": "/assets/logo-black.png",
+      "sizes": "512x512",
+      "type": "image/png"
+    }
+  ]
+}

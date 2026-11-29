@@ -1,3 +1,57 @@
+// [SORÈVA ADMIN AUTH FETCH INTERCEPTOR & 401 AUTO-RECOVERY (v103)]
+(function() {
+    if (typeof window === 'undefined' || !window.fetch || window.__sorevaAdminFetchWrapped) return;
+    window.__sorevaAdminFetchWrapped = true;
+    window.__sorevaAdmin401Handled = false;
+
+    window.__handleExpiredAdminSession = function(reason) {
+        if (window.__sorevaAdmin401Handled) return;
+        window.__sorevaAdmin401Handled = true;
+        try {
+            sessionStorage.removeItem('soreva_admin_authenticated');
+            sessionStorage.removeItem('soreva_admin_token');
+        } catch (e) {}
+        const loginWrapper = document.getElementById('loginWrapper');
+        const adminLayout = document.getElementById('adminLayout');
+        const errorBox = document.getElementById('loginErrorBox');
+        const pwInput = document.getElementById('adminPassword');
+        if (adminLayout) adminLayout.style.display = 'none';
+        if (loginWrapper) loginWrapper.style.display = 'flex';
+        if (errorBox && reason) {
+            errorBox.textContent = reason;
+            errorBox.style.display = 'block';
+        }
+        if (pwInput) {
+            try { pwInput.focus(); } catch (e) {}
+        }
+    };
+
+    const _origFetch = window.fetch.bind(window);
+    window.fetch = function(input, init) {
+        try {
+            const url = (typeof input === 'string') ? input : (input && input.url ? input.url : '');
+            if (url && (url.startsWith('/api/') || url.startsWith(window.location.origin + '/api/'))) {
+                const opts = Object.assign({ credentials: 'same-origin' }, init || {});
+                const hdrs = new Headers(opts.headers || (typeof input !== 'string' && input && input.headers ? input.headers : undefined));
+                const tok = sessionStorage.getItem('soreva_admin_token') || '';
+                if (tok && !hdrs.has('X-Admin-Token')) {
+                    hdrs.set('X-Admin-Token', tok);
+                }
+                opts.headers = hdrs;
+                return _origFetch(input, opts).then(resp => {
+                    if (resp && resp.status === 401 && !url.includes('/api/admin/login') && !url.includes('/api/admin/logout')) {
+                        if (typeof window.__handleExpiredAdminSession === 'function') {
+                            window.__handleExpiredAdminSession('Your admin session expired. Please sign in again to continue.');
+                        }
+                    }
+                    return resp;
+                });
+            }
+        } catch (e) {}
+        return _origFetch(input, init);
+    };
+})();
+
 /* ==========================================================================
    SORÈVA LUXURY JEWELLERY - ADMIN CONTROL ENGINE
    Provides authentication, data synchronization, and complete CRUD operations
@@ -143,19 +197,33 @@ async function sha256(message) {
     return sha256Sync(message);
 }
 
-// Session Check
-function checkAdminSession() {
+// Session Check (v103: validates live server session before unlocking dashboard)
+async function checkAdminSession(skipServerVerify) {
     const isAuth = sessionStorage.getItem('soreva_admin_authenticated');
     const loginWrapper = document.getElementById('loginWrapper');
     const adminLayout = document.getElementById('adminLayout');
 
     if (isAuth === 'true') {
-        loginWrapper.style.display = 'none';
-        adminLayout.style.display = 'flex';
+        if (!skipServerVerify) {
+            try {
+                const probe = await fetch('/api/database/info', { cache: 'no-store' });
+                if (!probe.ok) {
+                    if (typeof window.__handleExpiredAdminSession === 'function') {
+                        window.__handleExpiredAdminSession('Your previous admin session expired after a security update. Please sign in again.');
+                    }
+                    return;
+                }
+            } catch (err) {
+                console.warn('[Admin Session Probe]', err);
+            }
+        }
+        window.__sorevaAdmin401Handled = false;
+        if (loginWrapper) loginWrapper.style.display = 'none';
+        if (adminLayout) adminLayout.style.display = 'flex';
         loadStoreData();
     } else {
-        loginWrapper.style.display = 'flex';
-        adminLayout.style.display = 'none';
+        if (loginWrapper) loginWrapper.style.display = 'flex';
+        if (adminLayout) adminLayout.style.display = 'none';
     }
 }
 
@@ -203,32 +271,21 @@ async function handleAdminLogin(e) {
                 const res = await resp.json();
                 if (res.success) {
                     authenticated = true;
+                    if (res.token) {
+                        sessionStorage.setItem('soreva_admin_token', res.token);
+                    }
                 }
             }
         } catch (err) {
             console.warn('[Admin Server API Notice]', err);
         }
 
-        // Client-side hash verification fallback if offline or backend error
-        if (!authenticated && inputHash) {
-            const cached = localStorage.getItem('soreva_store_data');
-            let targetHash = DEFAULT_PASSWORD_HASH;
-            if (cached) {
-                try {
-                    const parsedData = JSON.parse(cached);
-                    if (parsedData && parsedData.settings && parsedData.settings.adminPasswordHash) {
-                        targetHash = parsedData.settings.adminPasswordHash;
-                    }
-                } catch (e) {}
-            }
-            if (inputHash === targetHash) {
-                authenticated = true;
-            }
-        }
+        // Offline client-side auth fallback removed for security (server verification required)
 
         if (authenticated) {
+            window.__sorevaAdmin401Handled = false;
             sessionStorage.setItem('soreva_admin_authenticated', 'true');
-            checkAdminSession();
+            checkAdminSession(true);
             showToast("Welcome to Sorèva Admin Suite!");
         } else {
             errorBox.textContent = "Incorrect administrator password. Please try again.";
@@ -249,6 +306,8 @@ window.handleAdminLogin = handleAdminLogin;
 function handleAdminLogout() {
     if (confirm("Are you sure you want to log out of the admin session?")) {
         sessionStorage.removeItem('soreva_admin_authenticated');
+        sessionStorage.removeItem('soreva_admin_token');
+        fetch('/api/admin/logout', { method: 'POST', credentials: 'same-origin' }).catch(() => {});
         checkAdminSession();
         showToast("Logged out successfully");
     }
@@ -368,6 +427,12 @@ function flushAllFormsToStoreData() {
         if (!isNaN(num) && num >= 0) storeData.settings.freeShippingThresholdINR = num;
     }
 
+    const quickDomFee = document.getElementById('quickDomesticShippingFeeInput');
+    if (quickDomFee && quickDomFee.value !== '') {
+        const num = parseInt(quickDomFee.value, 10);
+        if (!isNaN(num) && num >= 0) storeData.settings.domesticShippingFeeINR = num;
+    }
+
     const quickDiscount = document.getElementById('quickLaunchDiscountInput');
     if (quickDiscount && quickDiscount.value !== '') {
         const num = parseInt(quickDiscount.value, 10);
@@ -381,6 +446,40 @@ function flushAllFormsToStoreData() {
     if (quickSpeed && quickSpeed.value !== '') {
         const sec = parseFloat(quickSpeed.value);
         if (!isNaN(sec) && sec >= 1) storeData.settings.tickerSpeedMs = Math.round(sec * 1000);
+    }
+
+    // 1.5. Floating Bottom-Right Coupon Popup Settings (only flush once UI has synced from server)
+    const floatPopupCheck = document.getElementById('floatingCouponPopupEnabled');
+    if (floatPopupCheck && floatPopupCheck.dataset.synced === '1') {
+        if (!storeData.settings.floatingCouponPopup || typeof storeData.settings.floatingCouponPopup !== 'object') {
+            storeData.settings.floatingCouponPopup = {};
+        }
+        storeData.settings.floatingCouponPopup.enabled = !!floatPopupCheck.checked;
+        const tEl = document.getElementById('floatingCouponPopupTitle');
+        const sEl = document.getElementById('floatingCouponPopupSubtitle');
+        const dEl = document.getElementById('floatingCouponPopupDelay');
+        if (tEl && tEl.value.trim()) storeData.settings.floatingCouponPopup.title = tEl.value.trim();
+        if (sEl && sEl.value.trim()) storeData.settings.floatingCouponPopup.subtitle = sEl.value.trim();
+        if (dEl && dEl.value !== '') {
+            const delayNum = parseInt(dEl.value, 10);
+            if (!isNaN(delayNum) && delayNum >= 0) storeData.settings.floatingCouponPopup.autoOpenDelaySec = delayNum;
+        }
+        const tmEnEl = document.getElementById('floatingCouponTimerEnabled');
+        const tmModeEl = document.getElementById('floatingCouponTimerMode');
+        const tmLblEl = document.getElementById('floatingCouponTimerLabel');
+        const tmMinEl = document.getElementById('floatingCouponTimerMinutes');
+        const tmEndEl = document.getElementById('floatingCouponTimerEndAt');
+        if (tmEnEl) storeData.settings.floatingCouponPopup.timerEnabled = !!tmEnEl.checked;
+        if (tmModeEl && tmModeEl.value) storeData.settings.floatingCouponPopup.timerMode = tmModeEl.value;
+        if (tmLblEl && tmLblEl.value.trim()) storeData.settings.floatingCouponPopup.timerLabel = tmLblEl.value.trim();
+        if (tmMinEl && tmMinEl.value !== '') {
+            const mNum = parseInt(tmMinEl.value, 10);
+            if (!isNaN(mNum) && mNum >= 1) storeData.settings.floatingCouponPopup.timerMinutes = mNum;
+        }
+        if (tmEndEl) {
+            const syncedEnd = (typeof syncCampaignEndAtHidden === 'function') ? syncCampaignEndAtHidden() : (tmEndEl.value || '');
+            storeData.settings.floatingCouponPopup.timerEndAt = syncedEnd || '';
+        }
     }
 
     // 2. Boutique Settings Panel (panel-settings)
@@ -579,6 +678,8 @@ async function saveAllStoreData(silent = false) {
             await saveRazorpaySettings(false);
         } else if (activeTabId === 'panel-meta-pixel' && typeof saveMetaPixelSettings === 'function') {
             await saveMetaPixelSettings(false);
+        } else if (activeTabId === 'panel-google-seo' && typeof saveGoogleSeoSettings === 'function') {
+            await saveGoogleSeoSettings(false);
         } else if (activeTabId === 'panel-instagram' && typeof saveInstagramSettings === 'function') {
             await saveInstagramSettings();
         }
@@ -665,6 +766,7 @@ function switchTab(tabName) {
         reports: "Jewellery E-Commerce Reports & India GST Filing Center",
         inventory: "Stock & Inventory Control",
         customers: "Customer Directory & CRM",
+        'abandoned-carts': "Abandoned Carts & Offer Recovery",
         database: "PocketBase & SQLite Database Hub",
         hero: "Hero Slider Looks",
         products: "Product Catalog Management",
@@ -680,6 +782,7 @@ function switchTab(tabName) {
         instagram: "#SorèvaMoments Social Feed",
         payments: "Razorpay Payment Gateway",
         'meta-pixel': "Meta Ads & Pixel Campaign Engine",
+        'google-seo': "Google SEO, Search Console & Rich Indexing",
         notifications: "Automated Order Notifications (Email & WhatsApp)",
         settings: "Boutique Settings & Security"
     };
@@ -691,6 +794,7 @@ function switchTab(tabName) {
     if (tabName === 'hero') fetchLatestHeroSlides(true);
     if (tabName === 'orders') fetchOrders();
     if (tabName === 'reports' && typeof loadAdminReportsData === 'function') loadAdminReportsData();
+    if (tabName === 'website-visits' && typeof loadWebsiteVisitsAnalytics === 'function') loadWebsiteVisitsAnalytics();
     if (tabName === 'inventory') fetchInventory();
     if (tabName === 'products') {
         if (typeof fetchInventory === 'function') fetchInventory();
@@ -698,10 +802,12 @@ function switchTab(tabName) {
         updateBadgeCounts();
     }
     if (tabName === 'customers') fetchCustomers();
+    if (tabName === 'abandoned-carts' && typeof loadAbandonedCarts === 'function') loadAbandonedCarts();
     if (tabName === 'database') fetchDatabaseInfo();
     if (tabName === 'instagram') { renderInstagramGrid(); loadInstagramSettingsForm(); }
     if (tabName === 'settings' || tabName === 'payments') loadRazorpaySettings();
     if (tabName === 'meta-pixel' && typeof loadMetaPixelSettings === 'function') loadMetaPixelSettings();
+    if (tabName === 'google-seo' && typeof loadGoogleSeoWorkspace === 'function') loadGoogleSeoWorkspace();
     if (tabName === 'notifications') loadNotificationSettings();
     if (tabName === 'welcome-popup') loadPopupOfferSettings();
     if (tabName === 'newsletter') loadNewsletterSettings();
@@ -810,12 +916,24 @@ function updateBadgeCounts() {
 // ==========================================
 function renderOverview() {
     if (typeof loadMetaPixelSettings === 'function') loadMetaPixelSettings(false);
+    if (typeof loadAbandonedCarts === 'function') loadAbandonedCarts(false, true);
+    if (typeof loadWebsiteVisitsAnalytics === 'function') loadWebsiteVisitsAnalytics(false, true);
     const settings = storeData.settings || {};
     const shippingInput = document.getElementById('quickShippingInput');
+    const domFeeInput = document.getElementById('quickDomesticShippingFeeInput');
     const launchDiscountInput = document.getElementById('quickLaunchDiscountInput');
     const tickerSpeedInput = document.getElementById('quickTickerSpeedInput');
 
-    if (shippingInput) shippingInput.value = settings.freeShippingThresholdINR || 2499;
+    if (shippingInput) {
+        shippingInput.value = (settings.freeShippingThresholdINR !== undefined && settings.freeShippingThresholdINR !== null)
+            ? settings.freeShippingThresholdINR
+            : 500;
+    }
+    if (domFeeInput) {
+        domFeeInput.value = (settings.domesticShippingFeeINR !== undefined && settings.domesticShippingFeeINR !== null)
+            ? settings.domesticShippingFeeINR
+            : 149;
+    }
 
     const launchCoupon = (storeData.coupons || []).find(c => c.code === 'LAUNCH15');
     if (launchDiscountInput && launchCoupon) launchDiscountInput.value = launchCoupon.discountPercent;
@@ -826,9 +944,20 @@ function renderOverview() {
 function updateShippingThreshold(val) {
     const num = parseInt(val, 10);
     if (!isNaN(num) && num >= 0) {
+        if (!storeData.settings) storeData.settings = {};
         storeData.settings.freeShippingThresholdINR = num;
         saveAllStoreData(true);
         showToast(`Free shipping threshold set to ₹${num.toLocaleString('en-IN')}`);
+    }
+}
+
+function updateDomesticShippingFee(val) {
+    const num = parseInt(val, 10);
+    if (!isNaN(num) && num >= 0) {
+        if (!storeData.settings) storeData.settings = {};
+        storeData.settings.domesticShippingFeeINR = num;
+        saveAllStoreData(true);
+        showToast(`Domestic shipping fee (below threshold) set to ₹${num.toLocaleString('en-IN')}`);
     }
 }
 
@@ -1602,6 +1731,9 @@ function renderProductsTable(filterText = '', filterCat = 'all', filterBadge = '
                     <button class="btn-icon" onclick="openProductImagesQuickModal('${p.id}')" title="Manage Images & Visibility (Upload, Show/Hide)" style="color: var(--gold-light); background: rgba(197, 160, 89, 0.16); border: 1px solid rgba(197, 160, 89, 0.4);">
                         <i class="fa-solid fa-photo-film"></i>
                     </button>
+                    <button class="btn-icon" onclick="openImageCropStudioForProduct('${p.id}')" title="${p.imageFrame ? 'Custom Image Framing Active — Click to Adjust/Crop' : 'Crop & Reframe Product Display Image'}" style="color: ${p.imageFrame ? '#4ade80' : '#f4cdd5'}; background: ${p.imageFrame ? 'rgba(74, 222, 128, 0.14)' : 'rgba(229, 174, 184, 0.14)'}; border: 1px solid ${p.imageFrame ? 'rgba(74, 222, 128, 0.45)' : 'rgba(229, 174, 184, 0.4)'};">
+                        <i class="fa-solid fa-crop-simple"></i>
+                    </button>
                     <button class="btn-icon" onclick="toggleProductDisable('${p.id}')" title="${isOutOfStock ? 'Enable Product' : 'Disable Product'}">
                         <i class="fa-solid ${isOutOfStock ? 'fa-eye' : 'fa-eye-slash'}"></i>
                     </button>
@@ -2324,6 +2456,9 @@ function renderProductImagesManagerGrid(context = 'modal') {
                         </button>
                     </div>
                     <div style="display: flex; gap: 4px;">
+                        <button type="button" class="card-action-icon-btn" onclick="openImageCropStudioForItem('${item.id}', '${context}')" title="Crop & Reframe Display Alignment" style="color: #f4cdd5; border-color: rgba(229,174,184,0.4);">
+                            <i class="fa-solid fa-crop-simple"></i>
+                        </button>
                         <button type="button" class="card-action-icon-btn" onclick="inspectImageDetails('${(item.url || '').replace(/'/g, "\\'")}', 'prodPrimaryPreview', 'Image Specs')" title="Inspect Specs & Resolution">
                             <i class="fa-solid fa-expand"></i>
                         </button>
@@ -2941,28 +3076,188 @@ async function deleteProduct(id) {
 // ==========================================
 // 4. CATEGORIES MANAGER
 // ==========================================
+const ADMIN_DEFAULT_DISABLED_SUBCATEGORIES = ['Aurous Collection', 'Traditional Necklaces'];
+const ADMIN_COLLECTION_CATALOG = [
+    { parent: 'necklace', parentLabel: 'Necklaces', name: 'Collar Necklaces' },
+    { parent: 'necklace', parentLabel: 'Necklaces', name: 'Classic Necklaces' },
+    { parent: 'necklace', parentLabel: 'Necklaces', name: 'Bridal Necklaces' },
+    { parent: 'necklace', parentLabel: 'Necklaces', name: 'Aurous Collection' },
+    { parent: 'necklace', parentLabel: 'Necklaces', name: 'Traditional Necklaces' },
+    { parent: 'earrings', parentLabel: 'Earrings', name: 'Big Size Earrings' },
+    { parent: 'earrings', parentLabel: 'Earrings', name: 'Medium Earrings' },
+    { parent: 'earrings', parentLabel: 'Earrings', name: 'Small Earrings' },
+    { parent: 'earrings', parentLabel: 'Earrings', name: 'Tops & Studs' },
+    { parent: 'earrings', parentLabel: 'Earrings', name: 'Jhumka Earrings' },
+    { parent: 'wristwear', parentLabel: 'Wristwear', name: 'CZ Bangles' },
+    { parent: 'wristwear', parentLabel: 'Wristwear', name: 'CZ Bracelets' },
+    { parent: 'wristwear', parentLabel: 'Wristwear', name: 'Bracelets & Rings Combo' },
+    { parent: 'rings', parentLabel: 'Finger Rings', name: 'CZ Finger Rings' },
+    { parent: 'pendants', parentLabel: 'Pendants', name: 'CZ Pendant Sets' },
+    { parent: 'pendants', parentLabel: 'Pendants', name: 'Pendants with Medium Chain' },
+    { parent: 'pendants', parentLabel: 'Pendants', name: 'Pendants with Broad Chain' },
+    { parent: 'pendants', parentLabel: 'Pendants', name: 'CZ Mangalsutra' }
+];
+
+function _adminNormKey(v) {
+    const s = String(v || '').trim().toLowerCase();
+    const map = { necklaces: 'necklace', 'traditional sets': 'traditional necklaces', 'traditional-necklaces': 'traditional necklaces', 'aurous-collection': 'aurous collection' };
+    return map[s] || s;
+}
+
+function getAdminDisabledCategoryLists() {
+    const st = (storeData && storeData.settings) ? storeData.settings : {};
+    const cats = Array.isArray(st.disabledCategories) ? st.disabledCategories : [];
+    const subs = Array.isArray(st.disabledSubCategories) ? st.disabledSubCategories : ADMIN_DEFAULT_DISABLED_SUBCATEGORIES.slice();
+    return { cats, subs };
+}
+
 function renderCategoriesGrid() {
     const grid = document.getElementById('categoriesAdminGrid');
     if (!grid) return;
+    const { cats: disCats } = getAdminDisabledCategoryLists();
+    const disCatSet = new Set(disCats.map(_adminNormKey));
 
-    grid.innerHTML = (storeData.categories || []).map((cat, idx) => `
-        <div class="category-admin-card">
-            <img src="${cat.image}" alt="${cat.name}" onerror="this.onerror=null;this.src='https://images.unsplash.com/photo-1599643478518-a784e5dc4c8f?auto=format&fit=crop&w=600&q=80'">
+    grid.innerHTML = (storeData.categories || []).map((cat, idx) => {
+        const slug = cat.slug || String(cat.name || '').toLowerCase();
+        const isDisabled = Boolean(cat.disabled) || disCatSet.has(_adminNormKey(slug));
+        return `
+        <div class="category-admin-card" style="${isDisabled ? 'opacity: 0.68; border-color: rgba(239, 68, 68, 0.45);' : ''}">
+            <div style="position: relative;">
+                <img src="${cat.image}" alt="${cat.name}" onerror="this.onerror=null;this.src='https://images.unsplash.com/photo-1599643478518-a784e5dc4c8f?auto=format&fit=crop&w=600&q=80'">
+                <span style="position: absolute; top: 10px; left: 10px; padding: 3px 10px; border-radius: 999px; font-size: 0.68rem; font-weight: 700; letter-spacing: 0.6px; text-transform: uppercase; background: ${isDisabled ? 'rgba(220, 38, 38, 0.9)' : 'rgba(16, 185, 129, 0.9)'}; color: #fff;">
+                    ${isDisabled ? 'Disabled' : 'Active'}
+                </span>
+            </div>
             <div class="category-card-body">
                 <h4>${cat.name}</h4>
-                <span>${cat.countLabel}</span>
-                <div style="margin-top: 12px; display: flex; gap: 8px; justify-content: flex-end;">
-                    <button class="btn-admin-outline btn-sm" onclick="openCategoryEditModal(${idx})" title="Edit category details and image">
-                        <i class="fa-regular fa-pen-to-square"></i> Edit
+                <span>${cat.countLabel || ''}</span>
+                <div style="margin-top: 12px; display: flex; gap: 6px; justify-content: space-between; align-items: center; flex-wrap: wrap;">
+                    <button type="button" class="btn-admin-outline btn-sm" onclick="toggleCategoryVisibility('category', '${slug.replace(/'/g, "\\'")}', ${!isDisabled})" style="${isDisabled ? 'border-color: rgba(16,185,129,0.5); color: #6ee7b7;' : 'border-color: rgba(239,68,68,0.45); color: #fca5a5;'}" title="${isDisabled ? 'Enable this category across storefront' : 'Disable this category and its products across storefront'}">
+                        <i class="fa-solid ${isDisabled ? 'fa-eye' : 'fa-eye-slash'}"></i> ${isDisabled ? 'Enable' : 'Disable'}
                     </button>
-                    <button class="btn-icon btn-delete btn-sm" onclick="deleteCategoryItem(${idx})" title="Delete Category" style="color: #ff6b6b; border: 1px solid rgba(255, 107, 107, 0.3); border-radius: 4px; padding: 4px 8px;">
-                        <i class="fa-solid fa-trash-can"></i>
-                    </button>
+                    <div style="display: flex; gap: 6px;">
+                        <button class="btn-admin-outline btn-sm" onclick="openCategoryEditModal(${idx})" title="Edit category details and image">
+                            <i class="fa-regular fa-pen-to-square"></i> Edit
+                        </button>
+                        <button class="btn-icon btn-delete btn-sm" onclick="deleteCategoryItem(${idx})" title="Delete Category" style="color: #ff6b6b; border: 1px solid rgba(255, 107, 107, 0.3); border-radius: 4px; padding: 4px 8px;">
+                            <i class="fa-solid fa-trash-can"></i>
+                        </button>
+                    </div>
                 </div>
             </div>
         </div>
-    `).join('');
+        `;
+    }).join('');
+
+    renderSubCategoriesVisibilityPanel();
 }
+
+function renderSubCategoriesVisibilityPanel() {
+    const grid = document.getElementById('subCategoriesVisibilityGrid');
+    const badge = document.getElementById('disabledCollectionsSummaryBadge');
+    if (!grid) return;
+
+    const { cats: disCats, subs: disSubs } = getAdminDisabledCategoryLists();
+    const disSubSet = new Set(disSubs.map(_adminNormKey));
+    const disCatSet = new Set(disCats.map(_adminNormKey));
+
+    // Count active & disabled products per subcategory from storeData.products
+    const counts = {};
+    const extraSubs = [];
+    const knownSet = new Set(ADMIN_COLLECTION_CATALOG.map(c => _adminNormKey(c.name)));
+    (storeData.products || []).forEach(p => {
+        if (!p || !p.subCategory) return;
+        const sk = _adminNormKey(p.subCategory);
+        if (!counts[sk]) counts[sk] = { total: 0, active: 0, disabled: 0 };
+        counts[sk].total++;
+        const isOff = Boolean(p.disabled) || p.active === 0 || p.active === false || String(p.stockStatus || '').toLowerCase() === 'disabled';
+        if (isOff) counts[sk].disabled++;
+        else counts[sk].active++;
+        if (!knownSet.has(sk)) {
+            knownSet.add(sk);
+            extraSubs.push({ parent: _adminNormKey(p.category), parentLabel: p.category || 'Other', name: p.subCategory });
+        }
+    });
+
+    const allRows = ADMIN_COLLECTION_CATALOG.concat(extraSubs);
+    const totalDis = disCats.length + disSubs.length;
+    if (badge) {
+        badge.textContent = totalDis === 0 ? 'All Collections Active' : `${disSubs.length} Collection${disSubs.length === 1 ? '' : 's'} Disabled`;
+        badge.style.background = totalDis === 0 ? 'rgba(16, 185, 129, 0.14)' : 'rgba(239, 68, 68, 0.14)';
+        badge.style.color = totalDis === 0 ? '#6ee7b7' : '#fca5a5';
+    }
+
+    grid.innerHTML = allRows.map(item => {
+        const sk = _adminNormKey(item.name);
+        const parentDis = disCatSet.has(_adminNormKey(item.parent));
+        const isDisabled = disSubSet.has(sk) || parentDis;
+        const st = counts[sk] || { total: 0, active: 0, disabled: 0 };
+        const safeName = item.name.replace(/'/g, "\\'");
+        return `
+            <div style="display: flex; justify-content: space-between; align-items: center; gap: 12px; padding: 12px 14px; border-radius: 10px; background: ${isDisabled ? 'rgba(239, 68, 68, 0.08)' : 'rgba(255, 255, 255, 0.03)'}; border: 1px solid ${isDisabled ? 'rgba(239, 68, 68, 0.35)' : 'rgba(255, 255, 255, 0.08)'};">
+                <div style="min-width: 0;">
+                    <div style="font-size: 0.68rem; text-transform: uppercase; letter-spacing: 1px; color: var(--gold); font-weight: 700;">${item.parentLabel}</div>
+                    <div style="font-size: 0.9rem; font-weight: 600; color: #fff; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;">${item.name}</div>
+                    <div style="font-size: 0.72rem; color: var(--admin-muted); margin-top: 2px;">
+                        ${st.total} pcs · <span style="color: ${isDisabled ? '#fca5a5' : '#6ee7b7'}; font-weight: 600;">${isDisabled ? `${st.disabled} disabled` : `${st.active} active`}</span>
+                    </div>
+                </div>
+                <button type="button" class="btn-admin-outline btn-sm" onclick="toggleCategoryVisibility('subcategory', '${safeName}', ${!disSubSet.has(sk)})" ${parentDis ? 'disabled title="Parent category is disabled"' : ''} style="white-space: nowrap; ${isDisabled ? 'border-color: rgba(16,185,129,0.5); color: #6ee7b7;' : 'border-color: rgba(239,68,68,0.45); color: #fca5a5;'}">
+                    <i class="fa-solid ${isDisabled ? 'fa-eye' : 'fa-eye-slash'}"></i> ${isDisabled ? 'Enable' : 'Disable'}
+                </button>
+            </div>
+        `;
+    }).join('');
+}
+
+async function toggleCategoryVisibility(type, key, disableFlag) {
+    const verb = disableFlag ? 'DISABLE' : 'ENABLE';
+    if (!confirm(`${verb} "${key}" across the storefront and ${disableFlag ? 'disable all its products (and keep them disabled during stock refreshes)' : 're-enable its products'}?`)) {
+        return;
+    }
+    try {
+        const resp = await fetch('/api/admin/category/visibility', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ type, key, disabled: disableFlag, syncProducts: true })
+        });
+        const res = await resp.json();
+        if (!resp.ok || !res.success) {
+            showToast('Error: ' + (res.error || 'Could not update category visibility'));
+            return;
+        }
+        if (!storeData.settings) storeData.settings = {};
+        storeData.settings.disabledCategories = res.disabledCategories || [];
+        storeData.settings.disabledSubCategories = res.disabledSubCategories || [];
+        if (type === 'category' && Array.isArray(storeData.categories)) {
+            const nk = _adminNormKey(key);
+            storeData.categories.forEach(c => {
+                if (_adminNormKey(c.slug || c.name) === nk) c.disabled = Boolean(disableFlag);
+            });
+        }
+        // Sync local storeData.products counts immediately
+        const nk = _adminNormKey(key);
+        (storeData.products || []).forEach(p => {
+            if (!p) return;
+            const match = type === 'category' ? (_adminNormKey(p.category) === nk) : (_adminNormKey(p.subCategory) === nk);
+            if (!match) return;
+            if (disableFlag) {
+                if (!p.disabled && p.active !== 0 && p.active !== false) p.disabledByCategory = true;
+                p.disabled = 1; p.active = 0; p.stockStatus = 'Disabled';
+            } else if (p.disabledByCategory || String(p.stockStatus || '').toLowerCase() === 'disabled') {
+                p.disabled = 0; p.active = 1; p.stockStatus = 'In Stock';
+                delete p.disabledByCategory;
+            }
+        });
+        renderCategoriesGrid();
+        if (typeof renderProductsTable === 'function') renderProductsTable();
+        showToast(res.message || `"${key}" updated!`);
+    } catch (e) {
+        showToast('Failed to update category visibility: ' + e.message);
+    }
+}
+window.toggleCategoryVisibility = toggleCategoryVisibility;
+window.renderSubCategoriesVisibilityPanel = renderSubCategoriesVisibilityPanel;
 
 function editCategoryPrompt(idx) {
     const cat = storeData.categories[idx];
@@ -3044,32 +3339,266 @@ function deleteAnnouncement(idx) {
 // ==========================================
 // 6. DISCOUNT COUPONS
 // ==========================================
+function syncCampaignEndAtHidden() {
+    const dVal = (document.getElementById('floatingCouponTimerEndDate')?.value || '').trim();
+    const tVal = (document.getElementById('floatingCouponTimerEndTime')?.value || '23:59').trim() || '23:59';
+    const hiddenEl = document.getElementById('floatingCouponTimerEndAt');
+    if (hiddenEl) {
+        hiddenEl.value = dVal ? `${dVal}T${tVal}` : '';
+    }
+    return hiddenEl ? hiddenEl.value : '';
+}
+window.syncCampaignEndAtHidden = syncCampaignEndAtHidden;
+
+function setCampaignEndPreset(daysFromToday) {
+    const dt = new Date();
+    dt.setDate(dt.getDate() + (parseInt(daysFromToday, 10) || 0));
+    const pad2 = n => String(n).padStart(2, '0');
+    const dateStr = `${dt.getFullYear()}-${pad2(dt.getMonth() + 1)}-${pad2(dt.getDate())}`;
+    const dEl = document.getElementById('floatingCouponTimerEndDate');
+    const tEl = document.getElementById('floatingCouponTimerEndTime');
+    if (dEl) dEl.value = dateStr;
+    if (tEl) tEl.value = '23:59';
+    syncCampaignEndAtHidden();
+    if (typeof showToast === 'function') {
+        showToast(`Campaign end set to ${dateStr} 23:59 IST — click "Save Popup Settings" to apply.`);
+    }
+}
+window.setCampaignEndPreset = setCampaignEndPreset;
+
+function toggleFloatingCouponTimerUI() {
+    const enabled = !!(document.getElementById('floatingCouponTimerEnabled') && document.getElementById('floatingCouponTimerEnabled').checked);
+    const mode = document.getElementById('floatingCouponTimerMode')?.value || 'session_minutes';
+    const fieldsWrap = document.getElementById('floatingCouponTimerFields');
+    const minWrap = document.getElementById('floatingCouponTimerMinutesWrap');
+    const endWrap = document.getElementById('floatingCouponTimerEndAtWrap');
+    if (fieldsWrap) fieldsWrap.style.opacity = enabled ? '1' : '0.45';
+    if (minWrap) minWrap.style.display = (mode === 'session_minutes') ? 'block' : 'none';
+    if (endWrap) {
+        endWrap.style.display = (mode === 'fixed_datetime') ? 'block' : 'none';
+        if (mode === 'fixed_datetime') {
+            const dEl = document.getElementById('floatingCouponTimerEndDate');
+            const tEl = document.getElementById('floatingCouponTimerEndTime');
+            if (dEl && !dEl.value) {
+                const dt = new Date();
+                dt.setDate(dt.getDate() + 3);
+                const pad2 = n => String(n).padStart(2, '0');
+                dEl.value = `${dt.getFullYear()}-${pad2(dt.getMonth() + 1)}-${pad2(dt.getDate())}`;
+                if (tEl && !tEl.value) tEl.value = '23:59';
+                syncCampaignEndAtHidden();
+            }
+        }
+    }
+}
+window.toggleFloatingCouponTimerUI = toggleFloatingCouponTimerUI;
+
+function syncFloatingCouponPopupUI() {
+    if (!storeData) return;
+    if (!storeData.settings) storeData.settings = {};
+    const cfg = (storeData.settings.floatingCouponPopup && typeof storeData.settings.floatingCouponPopup === 'object')
+        ? storeData.settings.floatingCouponPopup
+        : {
+            enabled: false,
+            title: 'Exclusive Sorèva Offers',
+            subtitle: 'Tap any code below to apply instantly to your bag',
+            autoOpenDelaySec: 3,
+            timerEnabled: false,
+            timerMode: 'session_minutes',
+            timerLabel: 'Wedding Season Flash Offer ends in',
+            timerMinutes: 10,
+            timerEndAt: ''
+        };
+
+    const enabledEl = document.getElementById('floatingCouponPopupEnabled');
+    const titleEl = document.getElementById('floatingCouponPopupTitle');
+    const subtitleEl = document.getElementById('floatingCouponPopupSubtitle');
+    const delayEl = document.getElementById('floatingCouponPopupDelay');
+    const timerEnabledEl = document.getElementById('floatingCouponTimerEnabled');
+    const timerModeEl = document.getElementById('floatingCouponTimerMode');
+    const timerLabelEl = document.getElementById('floatingCouponTimerLabel');
+    const timerMinEl = document.getElementById('floatingCouponTimerMinutes');
+    const timerEndEl = document.getElementById('floatingCouponTimerEndAt');
+    const badgeEl = document.getElementById('floatingCouponPopupStatusBadge');
+    const hintEl = document.getElementById('floatingCouponPopupSelectionHint');
+
+    if (enabledEl) {
+        enabledEl.checked = !!cfg.enabled;
+        enabledEl.dataset.synced = '1';
+    }
+    if (titleEl) titleEl.value = cfg.title || 'Exclusive Sorèva Offers';
+    if (subtitleEl) subtitleEl.value = cfg.subtitle || 'Tap any code below to apply instantly to your bag';
+    if (delayEl) delayEl.value = (cfg.autoOpenDelaySec !== undefined && cfg.autoOpenDelaySec !== null) ? cfg.autoOpenDelaySec : 3;
+    if (timerEnabledEl) timerEnabledEl.checked = !!cfg.timerEnabled;
+    if (timerModeEl) timerModeEl.value = cfg.timerMode || 'session_minutes';
+    if (timerLabelEl) timerLabelEl.value = cfg.timerLabel || 'Wedding Season Flash Offer ends in';
+    if (timerMinEl) timerMinEl.value = (cfg.timerMinutes !== undefined && cfg.timerMinutes !== null) ? cfg.timerMinutes : 10;
+    if (timerEndEl) {
+        const rawEnd = String(cfg.timerEndAt || '').trim();
+        timerEndEl.value = rawEnd;
+        const dEl = document.getElementById('floatingCouponTimerEndDate');
+        const tEl = document.getElementById('floatingCouponTimerEndTime');
+        if (rawEnd && rawEnd.includes('T')) {
+            const parts = rawEnd.split('T');
+            if (dEl) dEl.value = parts[0].slice(0, 10);
+            if (tEl) tEl.value = (parts[1] || '23:59').slice(0, 5);
+        } else if (rawEnd && /^\d{4}-\d{2}-\d{2}/.test(rawEnd)) {
+            if (dEl) dEl.value = rawEnd.slice(0, 10);
+            if (tEl) tEl.value = '23:59';
+        } else {
+            if (dEl) dEl.value = '';
+            if (tEl) tEl.value = '23:59';
+        }
+    }
+    toggleFloatingCouponTimerUI();
+
+    const popupCoupons = (storeData.coupons || []).filter(c => c && c.active && c.showInPopup);
+    if (badgeEl) {
+        if (cfg.enabled && popupCoupons.length > 0) {
+            badgeEl.textContent = `LIVE ON WEBSITE (${popupCoupons.length})`;
+            badgeEl.style.background = 'rgba(46, 125, 50, 0.25)';
+            badgeEl.style.color = '#81c784';
+            badgeEl.style.border = '1px solid rgba(129, 199, 132, 0.45)';
+        } else if (cfg.enabled && popupCoupons.length === 0) {
+            badgeEl.textContent = 'ENABLED — SELECT A COUPON BELOW';
+            badgeEl.style.background = 'rgba(245, 158, 11, 0.2)';
+            badgeEl.style.color = '#fcd34d';
+            badgeEl.style.border = '1px solid rgba(252, 211, 77, 0.45)';
+        } else {
+            badgeEl.textContent = 'DISABLED';
+            badgeEl.style.background = 'rgba(255, 255, 255, 0.08)';
+            badgeEl.style.color = '#a3958f';
+            badgeEl.style.border = '1px solid rgba(255, 255, 255, 0.14)';
+        }
+    }
+
+    if (hintEl) {
+        if (popupCoupons.length > 0) {
+            const codesList = popupCoupons.map(c => `<strong style="color:#fff; background:rgba(197,160,89,0.22); padding:2px 7px; border-radius:6px; border:1px solid rgba(197,160,89,0.45);">${c.code}</strong>`).join(' ');
+            hintEl.innerHTML = `<i class="fa-solid fa-circle-check" style="color:#81c784;"></i> <span>Featured in bottom-right popup: ${codesList}</span>`;
+        } else {
+            hintEl.innerHTML = `<i class="fa-solid fa-circle-info"></i> <span>Toggle <strong>"Show in Website Popup"</strong> on any coupon card below (e.g. <strong>WEDDING20</strong>) to display it at the bottom-right of your store.</span>`;
+        }
+    }
+}
+
+function toggleFloatingCouponPopupEnabled(checked) {
+    if (!storeData.settings) storeData.settings = {};
+    if (!storeData.settings.floatingCouponPopup || typeof storeData.settings.floatingCouponPopup !== 'object') {
+        storeData.settings.floatingCouponPopup = {};
+    }
+    storeData.settings.floatingCouponPopup.enabled = !!checked;
+    syncFloatingCouponPopupUI();
+    saveAllStoreData(true);
+    const featuredCount = (storeData.coupons || []).filter(c => c && c.active && c.showInPopup).length;
+    if (checked && featuredCount === 0) {
+        showToast('Bottom-right popup enabled! Now toggle "Show in Website Popup" on a coupon card below.');
+    } else {
+        showToast(`Bottom-right website coupon popup ${checked ? 'enabled' : 'disabled'}!`);
+    }
+}
+
+function saveFloatingCouponPopupSettings() {
+    if (!storeData.settings) storeData.settings = {};
+    const enabled = !!(document.getElementById('floatingCouponPopupEnabled') && document.getElementById('floatingCouponPopupEnabled').checked);
+    const title = (document.getElementById('floatingCouponPopupTitle')?.value || '').trim() || 'Exclusive Sorèva Offers';
+    const subtitle = (document.getElementById('floatingCouponPopupSubtitle')?.value || '').trim() || 'Tap any code below to apply instantly to your bag';
+    const rawDelay = parseInt(document.getElementById('floatingCouponPopupDelay')?.value, 10);
+    const autoOpenDelaySec = (!isNaN(rawDelay) && rawDelay >= 0) ? rawDelay : 3;
+
+    const timerEnabled = !!(document.getElementById('floatingCouponTimerEnabled') && document.getElementById('floatingCouponTimerEnabled').checked);
+    const timerMode = document.getElementById('floatingCouponTimerMode')?.value || 'session_minutes';
+    const timerLabel = (document.getElementById('floatingCouponTimerLabel')?.value || '').trim() || 'Wedding Season Flash Offer ends in';
+    const rawMins = parseInt(document.getElementById('floatingCouponTimerMinutes')?.value, 10);
+    const timerMinutes = (!isNaN(rawMins) && rawMins >= 1) ? Math.min(1440, rawMins) : 10;
+    const timerEndAt = syncCampaignEndAtHidden() || (document.getElementById('floatingCouponTimerEndAt')?.value || '').trim();
+
+    if (timerEnabled && timerMode === 'fixed_datetime' && !timerEndAt) {
+        if (typeof showToast === 'function') showToast('Please pick a Campaign End Date before saving.');
+        return;
+    }
+
+    storeData.settings.floatingCouponPopup = {
+        enabled,
+        title,
+        subtitle,
+        autoOpenDelaySec,
+        timerEnabled,
+        timerMode,
+        timerLabel,
+        timerMinutes,
+        timerEndAt
+    };
+    syncFloatingCouponPopupUI();
+    saveAllStoreData(false);
+    showToast('Bottom-right coupon popup & countdown timer settings saved!');
+}
+
 function renderCouponsGrid() {
+    syncFloatingCouponPopupUI();
     const grid = document.getElementById('couponsAdminGrid');
     if (!grid) return;
 
-    grid.innerHTML = (storeData.coupons || []).map((coupon, idx) => `
-        <div class="coupon-admin-card">
-            <div class="coupon-code-pill">${coupon.code}</div>
-            <h4 style="color: var(--gold-light); font-size: 1.25rem; margin-bottom: 4px;">${coupon.discountPercent}% OFF</h4>
+    grid.innerHTML = (storeData.coupons || []).map((coupon, idx) => {
+        const discLabel = coupon.discountAmountINR ? `₹${Number(coupon.discountAmountINR).toLocaleString('en-IN')} OFF` : `${coupon.discountPercent || 0}% OFF`;
+        const inPopup = !!coupon.showInPopup;
+        return `
+        <div class="coupon-admin-card" style="${inPopup ? 'border-color: rgba(197, 160, 89, 0.65); box-shadow: 0 0 0 1px rgba(197, 160, 89, 0.25);' : ''}">
+            <div style="display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap; margin-bottom: 8px;">
+                <div class="coupon-code-pill" style="margin-bottom: 0;">${coupon.code}</div>
+                ${inPopup ? '<span style="font-size: 0.68rem; font-weight: 700; padding: 3px 8px; border-radius: 999px; background: rgba(197, 160, 89, 0.22); color: #dfbd7c; border: 1px solid rgba(197, 160, 89, 0.45);"><i class="fa-solid fa-sparkles"></i> In Popup</span>' : ''}
+            </div>
+            <h4 style="color: var(--gold-light); font-size: 1.25rem; margin-bottom: 4px;">${discLabel}</h4>
+            ${coupon.description ? `<p style="color: #e5ddd5; font-size: 0.8rem; margin-bottom: 6px;">${coupon.description}</p>` : ''}
             <p style="color: var(--admin-text-muted); font-size: 0.82rem; margin-bottom: 14px;">
                 ${coupon.minSpendINR > 0 ? `Min. spend ₹${coupon.minSpendINR.toLocaleString('en-IN')}` : 'No minimum spend required'}
             </p>
-            <div style="display: flex; align-items: center; justify-content: space-between;">
-                <label class="checkbox-label" style="font-size: 0.8rem;">
-                    <input type="checkbox" ${coupon.active ? 'checked' : ''} onchange="toggleCouponActive(${idx}, this.checked)">
-                    <span>${coupon.active ? 'Active' : 'Disabled'}</span>
+            <div style="display: flex; flex-direction: column; gap: 8px; padding-top: 10px; border-top: 1px solid rgba(255,255,255,0.08);">
+                <label class="checkbox-label" style="font-size: 0.8rem; color: ${inPopup ? '#dfbd7c' : 'var(--admin-text-muted)'}; font-weight: ${inPopup ? '600' : '400'};">
+                    <input type="checkbox" ${inPopup ? 'checked' : ''} onchange="toggleCouponPopup(${idx}, this.checked)">
+                    <span><i class="fa-solid fa-tags" style="margin-right: 4px;"></i> Show in Website Popup</span>
                 </label>
-                <button class="btn-icon btn-delete" onclick="deleteCoupon(${idx})" title="Delete">
-                    <i class="fa-regular fa-trash-can"></i>
-                </button>
+                <div style="display: flex; align-items: center; justify-content: space-between;">
+                    <label class="checkbox-label" style="font-size: 0.8rem;">
+                        <input type="checkbox" ${coupon.active ? 'checked' : ''} onchange="toggleCouponActive(${idx}, this.checked)">
+                        <span>${coupon.active ? 'Active' : 'Disabled'}</span>
+                    </label>
+                    <div style="display: flex; gap: 6px;">
+                        <button class="btn-icon" onclick="openCouponModal(${idx})" title="Edit Coupon">
+                            <i class="fa-regular fa-pen-to-square"></i>
+                        </button>
+                        <button class="btn-icon btn-delete" onclick="deleteCoupon(${idx})" title="Delete">
+                            <i class="fa-regular fa-trash-can"></i>
+                        </button>
+                    </div>
+                </div>
             </div>
-        </div>
-    `).join('');
+        </div>`;
+    }).join('');
 }
 
-function openCouponModal() {
+function openCouponModal(editIdx = null) {
     document.getElementById('couponForm').reset();
+    const idxInput = document.getElementById('editCouponIndex');
+    const titleEl = document.getElementById('couponModalTitle');
+    if (editIdx !== null && editIdx !== undefined && storeData.coupons && storeData.coupons[editIdx]) {
+        const c = storeData.coupons[editIdx];
+        if (idxInput) idxInput.value = String(editIdx);
+        if (titleEl) titleEl.textContent = `Edit Coupon (${c.code})`;
+        document.getElementById('couponCode').value = c.code || '';
+        document.getElementById('couponPercent').value = c.discountPercent || 15;
+        document.getElementById('couponMinSpend').value = c.minSpendINR || 0;
+        const descEl = document.getElementById('couponDescription');
+        if (descEl) descEl.value = c.description || '';
+        document.getElementById('couponActiveCheck').checked = c.active !== false;
+        const popupEl = document.getElementById('couponShowInPopupCheck');
+        if (popupEl) popupEl.checked = !!c.showInPopup;
+    } else {
+        if (idxInput) idxInput.value = '';
+        if (titleEl) titleEl.textContent = 'Create Promo Coupon';
+        document.getElementById('couponActiveCheck').checked = true;
+        const popupEl = document.getElementById('couponShowInPopupCheck');
+        if (popupEl) popupEl.checked = false;
+    }
     document.getElementById('couponModalBackdrop').classList.add('active');
 }
 
@@ -3077,26 +3606,112 @@ function closeCouponModal() {
     document.getElementById('couponModalBackdrop').classList.remove('active');
 }
 
+function syncCouponOfferDetailsAcrossStore(oldCoupon, newCoupon, syncBanner = false) {
+    if (!storeData || !newCoupon || !newCoupon.code) return;
+    const oldCode = oldCoupon && oldCoupon.code ? String(oldCoupon.code).trim().toUpperCase() : '';
+    const newCode = String(newCoupon.code).trim().toUpperCase();
+    const newPct = Number(newCoupon.discountPercent || 0);
+    const pctText = newPct > 0 ? `${newPct}% OFF` : '';
+
+    const replaceOfferTokens = (str) => {
+        let out = String(str || '');
+        if (oldCode && oldCode !== newCode) {
+            out = out.replace(new RegExp(`\\b${oldCode.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}\\b`, 'gi'), newCode);
+        }
+        if (pctText && /\d+\s*%\s*off/i.test(out)) {
+            out = out.replace(/\d+\s*%\s*off/gi, pctText);
+        }
+        return out;
+    };
+
+    // 1. Keep Bottom-Right Popup subtitle & timer label aligned when this coupon is shown in popup
+    if (newCoupon.showInPopup && storeData.settings && storeData.settings.floatingCouponPopup) {
+        const fcp = storeData.settings.floatingCouponPopup;
+        if (fcp.subtitle) fcp.subtitle = replaceOfferTokens(fcp.subtitle);
+        if (fcp.timerLabel) fcp.timerLabel = replaceOfferTokens(fcp.timerLabel);
+    }
+
+    // 2. Keep Top Announcement Bar aligned whenever an existing announcement mentions this coupon OR syncBanner is enabled for featured coupon
+    if (Array.isArray(storeData.announcements)) {
+        let matchedAny = false;
+        storeData.announcements = storeData.announcements.map(ann => {
+            const s = String(ann || '');
+            const mentionsOld = oldCode && new RegExp(`\\b${oldCode.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}\\b`, 'i').test(s);
+            const mentionsNew = new RegExp(`\\b${newCode.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}\\b`, 'i').test(s);
+            if (mentionsOld || mentionsNew) {
+                matchedAny = true;
+                return replaceOfferTokens(s);
+            }
+            return ann;
+        });
+
+        if (!matchedAny && syncBanner && newCoupon.showInPopup && newCoupon.active) {
+            const promoIdx = storeData.announcements.findIndex(a => /use code|%\s*off|sale:/i.test(String(a || '')) && !/shipping|delivery/i.test(String(a || '')));
+            const minTxt = newCoupon.minSpendINR > 0 ? ` on orders above ₹${Number(newCoupon.minSpendINR).toLocaleString('en-IN')}` : ' across all products';
+            const headlinePrefix = newCoupon.description ? `${newCoupon.description.split('—')[0].trim()}: ` : 'Special Offer: ';
+            const newBanner = `✨ ${headlinePrefix}Use code ${newCode} for ${pctText || 'special savings'}${minTxt}`;
+            if (promoIdx >= 0) {
+                storeData.announcements[promoIdx] = newBanner;
+            } else {
+                storeData.announcements.unshift(newBanner);
+            }
+        }
+        if (typeof renderAnnouncementsList === 'function') renderAnnouncementsList();
+    }
+}
+
 function handleSaveCoupon(e) {
     e.preventDefault();
+    const editIdxRaw = document.getElementById('editCouponIndex')?.value;
     const code = document.getElementById('couponCode').value.trim().toUpperCase();
     const discountPercent = parseInt(document.getElementById('couponPercent').value, 10);
     const minSpendINR = parseInt(document.getElementById('couponMinSpend').value, 10) || 0;
+    const description = (document.getElementById('couponDescription')?.value || '').trim();
     const active = document.getElementById('couponActiveCheck').checked;
+    const showInPopup = !!(document.getElementById('couponShowInPopupCheck') && document.getElementById('couponShowInPopupCheck').checked);
+    const syncBanner = !!(document.getElementById('couponSyncOfferBannerCheck') && document.getElementById('couponSyncOfferBannerCheck').checked);
 
-    // Remove if exists
-    storeData.coupons = (storeData.coupons || []).filter(c => c.code !== code);
-    storeData.coupons.push({ code, discountPercent, minSpendINR, active });
+    const payload = { code, discountPercent, minSpendINR, active, showInPopup, description };
+
+    if (!Array.isArray(storeData.coupons)) storeData.coupons = [];
+    let oldCoupon = null;
+    if (editIdxRaw !== '' && editIdxRaw !== undefined && storeData.coupons[parseInt(editIdxRaw, 10)]) {
+        const idx = parseInt(editIdxRaw, 10);
+        oldCoupon = { ...storeData.coupons[idx] };
+        storeData.coupons[idx] = { ...storeData.coupons[idx], ...payload };
+    } else {
+        oldCoupon = storeData.coupons.find(c => c && String(c.code || '').toUpperCase() === code) || null;
+        storeData.coupons = storeData.coupons.filter(c => c.code !== code);
+        storeData.coupons.push(payload);
+    }
+
+    syncCouponOfferDetailsAcrossStore(oldCoupon, payload, syncBanner);
 
     closeCouponModal();
-    saveAllStoreData();
     renderCouponsGrid();
-    showToast(`Coupon ${code} created!`);
+    saveAllStoreData();
+    showToast(`Coupon ${code} (${discountPercent}% OFF) saved & synced across website!`);
+}
+
+function toggleCouponPopup(idx, checked) {
+    if (!storeData.coupons || !storeData.coupons[idx]) return;
+    storeData.coupons[idx].showInPopup = !!checked;
+    if (checked && !storeData.coupons[idx].active) {
+        storeData.coupons[idx].active = true;
+    }
+    if (checked) {
+        syncCouponOfferDetailsAcrossStore(storeData.coupons[idx], storeData.coupons[idx], false);
+    }
+    renderCouponsGrid();
+    saveAllStoreData(true);
+    const c = storeData.coupons[idx];
+    showToast(checked ? `${c.code} (${c.discountPercent || 0}% OFF) live in bottom-right website popup!` : `${c.code} removed from website popup`);
 }
 
 function toggleCouponActive(idx, checked) {
     storeData.coupons[idx].active = checked;
     saveAllStoreData(true);
+    renderCouponsGrid();
     showToast(`Coupon ${checked ? 'enabled' : 'disabled'}`);
 }
 
@@ -3387,6 +4002,47 @@ function renderInstagramGrid() {
 
 }
 
+function onInstaScheduleModeChange() {
+    const autoSync = document.getElementById('instaSettingAutoSync')?.checked ?? true;
+    const mode = document.getElementById('instaSettingScheduleMode')?.value || 'daily_time';
+    const fieldsWrap = document.getElementById('instaScheduleConfigFields');
+    const dailyGroup = document.getElementById('instaDailyTimeGroup');
+    const intervalGroup = document.getElementById('instaIntervalGroup');
+    const nextBadge = document.getElementById('instaNextSyncBadge');
+    const nextLabel = document.getElementById('instaNextSyncLabel');
+    const dailyTimeVal = document.getElementById('instaSettingDailyTime')?.value || '02:00';
+    const intervalVal = document.getElementById('instaSettingIntervalHours')?.value || '24';
+
+    if (fieldsWrap) {
+        fieldsWrap.style.opacity = autoSync ? '1' : '0.45';
+        fieldsWrap.style.pointerEvents = autoSync ? 'auto' : 'none';
+    }
+    if (dailyGroup) dailyGroup.style.display = mode === 'daily_time' ? '' : 'none';
+    if (intervalGroup) intervalGroup.style.display = mode === 'interval' ? '' : 'none';
+
+    if (nextBadge && nextLabel) {
+        if (!autoSync) {
+            nextBadge.style.background = 'rgba(245, 158, 11, 0.14)';
+            nextBadge.style.color = '#fbbf24';
+            nextBadge.style.borderColor = 'rgba(245, 158, 11, 0.3)';
+            nextLabel.textContent = 'Auto-Sync Paused (Manual Only)';
+        } else {
+            nextBadge.style.background = 'rgba(16, 185, 129, 0.14)';
+            nextBadge.style.color = '#34d399';
+            nextBadge.style.borderColor = 'rgba(16, 185, 129, 0.3)';
+            if (mode === 'daily_time') {
+                const [hh, mm] = dailyTimeVal.split(':').map(n => parseInt(n || '0', 10));
+                const suffix = hh >= 12 ? 'PM' : 'AM';
+                const h12 = String(hh % 12 || 12).padStart(2, '0');
+                const mStr = String(mm || 0).padStart(2, '0');
+                nextLabel.textContent = `Next Auto-Sync: Daily at ${h12}:${mStr} ${suffix} IST`;
+            } else {
+                nextLabel.textContent = `Next Auto-Sync: Every ${intervalVal} Hours`;
+            }
+        }
+    }
+}
+
 function loadInstagramSettingsForm() {
     const s = storeData.settings?.instagram || {};
     if (s.metaAccessToken && s.metaAccessToken.startsWith('EAIplBm8YawQBStVveBOSRHpc6ZAuePcw')) {
@@ -3396,16 +4052,30 @@ function loadInstagramSettingsForm() {
     const tokenInput = document.getElementById('instaSettingToken');
     const accountInput = document.getElementById('instaSettingAccountId');
     const autoSyncInput = document.getElementById('instaSettingAutoSync');
+    const scheduleModeInput = document.getElementById('instaSettingScheduleMode');
+    const dailyTimeInput = document.getElementById('instaSettingDailyTime');
+    const intervalInput = document.getElementById('instaSettingIntervalHours');
     const statusPill = document.getElementById('instaConnStatus');
     const lastSyncLabel = document.getElementById('instaLastSyncLabel');
+    const lastSyncSourceBadge = document.getElementById('instaLastSyncSourceBadge');
+    const nextSyncLabel = document.getElementById('instaNextSyncLabel');
 
     if (handleInput) handleInput.value = s.handle || 'soreva_jewels';
     if (tokenInput) tokenInput.value = s.metaAccessToken || '';
-    if (accountInput) accountInput.value = s.instagramAccountId || '';
+    if (accountInput) accountInput.value = s.instagramAccountId || '17841439896942804';
     if (autoSyncInput) autoSyncInput.checked = s.autoSync !== false;
+    if (scheduleModeInput) scheduleModeInput.value = s.autoSyncScheduleMode || 'daily_time';
+    if (dailyTimeInput) dailyTimeInput.value = s.autoSyncDailyTime || '02:00';
+    if (intervalInput) intervalInput.value = String(s.autoSyncIntervalHours || 24);
+
+    onInstaScheduleModeChange();
+
+    if (nextSyncLabel && s.nextScheduledSyncLabel && s.autoSync !== false) {
+        nextSyncLabel.textContent = `Next Auto-Sync: ${s.nextScheduledSyncLabel}`;
+    }
 
     if (statusPill) {
-        if (s.metaAccessToken) {
+        if (s.metaAccessToken || s.hasToken) {
             statusPill.className = 'insta-status-pill connected';
             statusPill.innerHTML = '<i class="fa-solid fa-circle-check"></i> Meta API Connected';
         } else {
@@ -3414,26 +4084,62 @@ function loadInstagramSettingsForm() {
         }
     }
 
-    if (lastSyncLabel && s.lastSync) {
-        lastSyncLabel.textContent = `Last synced: ${new Date(s.lastSync).toLocaleString('en-IN')}`;
+    if (lastSyncLabel) {
+        if (s.lastSyncIST) {
+            lastSyncLabel.textContent = `Last synced: ${s.lastSyncIST}`;
+        } else if (s.lastSync) {
+            lastSyncLabel.textContent = `Last synced: ${new Date(s.lastSync).toLocaleString('en-IN')}`;
+        } else {
+            lastSyncLabel.textContent = 'Last synced: Today';
+        }
+    }
+
+    if (lastSyncSourceBadge) {
+        if (s.lastSyncSource) {
+            lastSyncSourceBadge.style.display = 'inline-block';
+            lastSyncSourceBadge.textContent = s.lastSyncSource;
+        } else {
+            lastSyncSourceBadge.style.display = 'none';
+        }
+    }
+
+    // Fetch live schedule status from server once per session/render if nextScheduledSyncLabel is missing
+    if (!window._instaFeedStatusFetched) {
+        window._instaFeedStatusFetched = true;
+        fetch('/api/instagram/feed')
+            .then(r => r.json())
+            .then(data => {
+                if (data && data.success && data.settings) {
+                    if (!storeData.settings) storeData.settings = {};
+                    storeData.settings.instagram = Object.assign({}, storeData.settings.instagram || {}, data.settings);
+                    loadInstagramSettingsForm();
+                }
+            })
+            .catch(() => {});
     }
 }
 
 async function saveInstagramSettings() {
     const handle = document.getElementById('instaSettingHandle')?.value.trim() || 'soreva_jewels';
     const metaAccessToken = document.getElementById('instaSettingToken')?.value.trim() || '';
-    const instagramAccountId = document.getElementById('instaSettingAccountId')?.value.trim() || '';
+    const instagramAccountId = document.getElementById('instaSettingAccountId')?.value.trim() || '17841439896942804';
     const autoSync = document.getElementById('instaSettingAutoSync')?.checked ?? true;
+    const autoSyncScheduleMode = document.getElementById('instaSettingScheduleMode')?.value || 'daily_time';
+    const autoSyncDailyTime = document.getElementById('instaSettingDailyTime')?.value || '02:00';
+    const autoSyncIntervalHours = parseInt(document.getElementById('instaSettingIntervalHours')?.value || '24', 10) || 24;
 
     if (!storeData.settings) storeData.settings = {};
-    storeData.settings.instagram = {
+    storeData.settings.instagram = Object.assign({}, storeData.settings.instagram || {}, {
         handle,
         profileUrl: `https://www.instagram.com/${handle}`,
         metaAccessToken,
         instagramAccountId,
         autoSync,
-        autoSyncIntervalHours: 6
-    };
+        autoSyncScheduleMode,
+        autoSyncDailyTime,
+        autoSyncTimezone: 'Asia/Kolkata',
+        autoSyncIntervalHours
+    });
 
     saveAllStoreData();
 
@@ -3441,12 +4147,24 @@ async function saveInstagramSettings() {
         const res = await fetch('/api/instagram/settings', {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ handle, metaAccessToken, instagramAccountId, autoSync })
+            body: JSON.stringify({
+                handle,
+                metaAccessToken,
+                instagramAccountId,
+                autoSync,
+                autoSyncScheduleMode,
+                autoSyncDailyTime,
+                autoSyncTimezone: 'Asia/Kolkata',
+                autoSyncIntervalHours
+            })
         });
         const data = await res.json();
         if (data.success) {
-            showToast("Instagram credentials saved!");
+            if (data.settings) {
+                storeData.settings.instagram = Object.assign({}, storeData.settings.instagram, data.settings);
+            }
             loadInstagramSettingsForm();
+            showToast(data.message || `Instagram daily ${autoSyncDailyTime} IST auto-sync saved!`);
         } else {
             showToast(data.error || "Failed to save settings");
         }
@@ -3479,11 +4197,17 @@ async function syncInstagramFeed() {
             storeData.instagram = data.items;
             if (!storeData.settings) storeData.settings = {};
             if (!storeData.settings.instagram) storeData.settings.instagram = {};
+            if (data.settings) {
+                storeData.settings.instagram = Object.assign({}, storeData.settings.instagram, data.settings);
+            }
             if (data.tokenCleared) {
                 storeData.settings.instagram.metaAccessToken = '';
                 if (tokenInputEl) tokenInputEl.value = '';
             }
             storeData.settings.instagram.lastSync = data.lastSync || new Date().toISOString();
+            if (data.lastSyncIST) storeData.settings.instagram.lastSyncIST = data.lastSyncIST;
+            if (data.lastSyncSource) storeData.settings.instagram.lastSyncSource = data.lastSyncSource;
+            if (data.nextScheduledSyncLabel) storeData.settings.instagram.nextScheduledSyncLabel = data.nextScheduledSyncLabel;
             saveAllStoreData();
             renderInstagramGrid();
             showToast(data.message || `Synced ${data.items.length} reels from Instagram!`);
@@ -4328,6 +5052,11 @@ function renderInventoryMetrics() {
         } else {
             countHeader.textContent = `${total.toLocaleString()}`;
         }
+    }
+
+    if (typeof loadCzmStockSchedule === 'function' && !window._czmScheduleFetchedOnce) {
+        window._czmScheduleFetchedOnce = true;
+        loadCzmStockSchedule();
     }
 }
 
@@ -5423,9 +6152,14 @@ function renderOrders() {
         const destFullSnippet = [o.shippingAddress, o.addressLine2].filter(Boolean).join(', ');
 
         const invNum = o.invoiceNumber || ('INV-' + (o.orderNumber || '').replace('SRV-', ''));
+        const safeOrderNum = String(o.orderNumber || o.id || '').replace(/'/g, "\\'");
+        const safeCustName = String(o.customerName || 'Customer').replace(/'/g, "\\'");
 
         return `
             <tr>
+                <td style="text-align: center;">
+                    <input type="checkbox" class="order-select-chk" value="${o.id}" onchange="updateSelectedOrdersUI()" aria-label="Select order ${o.orderNumber}">
+                </td>
                 <td>
                     <strong style="color: var(--gold-light); font-family: var(--font-heading); font-size: 0.95rem; display: block;">${o.orderNumber}</strong>
                     <a href="/api/orders/invoice?id=${o.id}" target="_blank" style="display: inline-flex; align-items: center; gap: 4px; font-size: 0.72rem; color: #e5c483; background: rgba(197, 160, 89, 0.12); border: 1px solid rgba(197, 160, 89, 0.3); border-radius: 4px; padding: 2px 6px; margin-top: 3px; text-decoration: none;" title="Open Digital Tax Invoice">
@@ -5488,19 +6222,100 @@ function renderOrders() {
                         <a href="${waLink}" target="_blank" rel="noopener" class="btn-admin-outline btn-sm" style="color: #25D366; border-color: rgba(37,211,102,0.35); text-decoration: none; padding: 6px 10px; display: inline-flex; align-items: center; gap: 4px;" title="Open WhatsApp Chat with ${o.customerName}">
                             <i class="fa-brands fa-whatsapp"></i> Chat
                         </a>` : ''}
+                        <button type="button" class="btn-admin-outline btn-sm" onclick="deleteOrderRecord('${o.id}', '${safeOrderNum}', '${safeCustName}')" style="color: #fca5a5; border-color: rgba(239,68,68,0.45); background: rgba(239,68,68,0.08); padding: 6px 10px; display: inline-flex; align-items: center; gap: 4px;" title="Permanently Remove Order">
+                            <i class="fa-regular fa-trash-can"></i> Remove
+                        </button>
                     </div>
                 </td>
             </tr>
             <tr id="inlineTrackRow_${o.id}" style="display: none; background: rgba(18, 14, 13, 0.96);">
-                <td colspan="7" style="padding: 16px 20px; border-bottom: 2px solid rgba(197, 160, 89, 0.45);">
+                <td colspan="8" style="padding: 16px 20px; border-bottom: 2px solid rgba(197, 160, 89, 0.45);">
                     ${renderInlineOrderTrackingHtml(o)}
                 </td>
             </tr>
         `;
     }).join('');
 
+    const selectAllChk = document.getElementById('ordersSelectAllChk');
+    if (selectAllChk) selectAllChk.checked = false;
+    updateSelectedOrdersUI();
     renderAdminReturnClaimsDesk();
 }
+
+function toggleSelectAllOrders(checked) {
+    document.querySelectorAll('.order-select-chk').forEach(cb => {
+        cb.checked = !!checked;
+    });
+    updateSelectedOrdersUI();
+}
+window.toggleSelectAllOrders = toggleSelectAllOrders;
+
+function updateSelectedOrdersUI() {
+    const checkedBoxes = Array.from(document.querySelectorAll('.order-select-chk:checked'));
+    const btn = document.getElementById('btnRemoveSelectedOrders');
+    const countSpan = document.getElementById('selectedOrdersCount');
+    if (countSpan) countSpan.textContent = String(checkedBoxes.length);
+    if (btn) btn.style.display = checkedBoxes.length > 0 ? 'inline-flex' : 'none';
+}
+window.updateSelectedOrdersUI = updateSelectedOrdersUI;
+
+async function deleteOrderRecord(orderId, orderNumber, customerName) {
+    if (!orderId) return;
+    const label = orderNumber ? `${orderNumber} (${customerName || 'Customer'})` : orderId;
+    const ok = confirm(`Permanently remove order ${label}?\n\nThis will delete the order, its tax invoice, and tracking record from Orders & Sales Fulfillment. This cannot be undone.`);
+    if (!ok) return;
+
+    try {
+        const resp = await fetch('/api/admin/orders/delete', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ id: orderId, orderNumber: orderNumber || '' })
+        });
+        const res = await resp.json().catch(() => ({}));
+        if (resp.ok && res.success) {
+            if (typeof showToast === 'function') {
+                showToast(res.message || `Order ${orderNumber || orderId} removed.`);
+            }
+            await fetchOrders();
+            if (typeof fetchCustomers === 'function') fetchCustomers();
+        } else {
+            throw new Error(res.error || 'Failed to remove order');
+        }
+    } catch (err) {
+        console.error('[deleteOrderRecord Error]', err);
+        if (typeof showToast === 'function') showToast('Error removing order: ' + err.message);
+    }
+}
+window.deleteOrderRecord = deleteOrderRecord;
+
+async function deleteSelectedOrders() {
+    const selectedIds = Array.from(document.querySelectorAll('.order-select-chk:checked')).map(cb => cb.value).filter(Boolean);
+    if (!selectedIds.length) return;
+    const ok = confirm(`Permanently remove ${selectedIds.length} selected order(s)?\n\nThis will delete the selected orders, their tax invoices, and tracking records from Orders & Sales Fulfillment. This cannot be undone.`);
+    if (!ok) return;
+
+    try {
+        const resp = await fetch('/api/admin/orders/delete', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ ids: selectedIds })
+        });
+        const res = await resp.json().catch(() => ({}));
+        if (resp.ok && res.success) {
+            if (typeof showToast === 'function') {
+                showToast(res.message || `Removed ${selectedIds.length} order(s).`);
+            }
+            await fetchOrders();
+            if (typeof fetchCustomers === 'function') fetchCustomers();
+        } else {
+            throw new Error(res.error || 'Failed to remove selected orders');
+        }
+    } catch (err) {
+        console.error('[deleteSelectedOrders Error]', err);
+        if (typeof showToast === 'function') showToast('Error removing orders: ' + err.message);
+    }
+}
+window.deleteSelectedOrders = deleteSelectedOrders;
 
 function renderInlineOrderTrackingHtml(o) {
     const t = o.orderTracking || {};
@@ -7127,7 +7942,7 @@ async function loadNotificationSettings(isRefresh = false) {
         if (elWaCountry) elWaCountry.value = wa.defaultCountryCode || '91';
 
         const elWaPhoneId = document.getElementById('notifWaPhoneId');
-        if (elWaPhoneId) elWaPhoneId.value = wa.metaPhoneNumberId || '';
+        if (elWaPhoneId) elWaPhoneId.value = wa.metaPhoneNumberId || wa.businessPhone || '9741118940';
 
         const elWaToken = document.getElementById('notifWaToken');
         if (elWaToken) {
@@ -7249,7 +8064,8 @@ async function saveNotificationSettings() {
             enabled: chkWa ? chkWa.checked : true,
             provider: elWaProv ? elWaProv.value : 'meta',
             defaultCountryCode: elWaCountry ? elWaCountry.value.trim() : '91',
-            metaPhoneNumberId: elWaPhoneId ? elWaPhoneId.value.trim() : '',
+            metaPhoneNumberId: elWaPhoneId ? (elWaPhoneId.value.trim() || '9741118940') : '9741118940',
+            businessPhone: elWaPhoneId ? (elWaPhoneId.value.trim() || '9741118940') : '9741118940',
             customWebhookUrl: elWaWebhook ? elWaWebhook.value.trim() : '',
             messageType: elWaMsgType ? elWaMsgType.value : 'template',
             templateName: elWaTmplName ? elWaTmplName.value.trim() || 'hello_world' : 'hello_world',
@@ -7462,7 +8278,7 @@ async function sendTestCustomerWhatsApp() {
         phone: phone,
         provider: elWaProv ? elWaProv.value : 'meta',
         defaultCountryCode: elWaCountry ? elWaCountry.value.trim() : '91',
-        metaPhoneNumberId: elWaPhoneId ? elWaPhoneId.value.trim() : '',
+        metaPhoneNumberId: elWaPhoneId ? (elWaPhoneId.value.trim() || '9741118940') : '9741118940',
         customWebhookUrl: elWaWebhook ? elWaWebhook.value.trim() : '',
         messageType: elWaMsgType ? elWaMsgType.value : 'template',
         templateName: elWaTmplName ? elWaTmplName.value.trim() : 'hello_world',
@@ -7643,8 +8459,8 @@ async function loadMetaPixelSettings(isRefresh = false) {
         const tokenEl = document.getElementById('metaAccessToken');
         const tokenHint = document.getElementById('metaAccessTokenHint');
 
-        if (devIdEl) devIdEl.value = cfg.pixelIdDev || 'DEV_PIXEL_SOREVA_TEST';
-        if (prodIdEl) prodIdEl.value = cfg.pixelIdProd || '1445135684093464';
+        if (devIdEl) devIdEl.value = cfg.pixelIdDev || '1388392636055405';
+        if (prodIdEl) prodIdEl.value = cfg.pixelIdProd || '1388392636055405';
         if (adAccEl) adAccEl.value = cfg.adAccountId || 'act_1445135684093464';
         if (budgetCapEl) budgetCapEl.value = cfg.dailyBudgetCapINR || 500;
         if (testCodeEl) testCodeEl.value = cfg.testEventCode || 'TEST91283';
@@ -7689,6 +8505,7 @@ async function loadMetaPixelSettings(isRefresh = false) {
         if (chkDebug) chkDebug.checked = cfg.debugLogging !== false;
 
         // Google Search & SEO Fields
+        const fbDomEl = document.getElementById('metaFacebookDomainVerification');
         const gscEl = document.getElementById('metaGoogleSiteVerification');
         const ga4El = document.getElementById('metaGa4MeasurementId');
         const titleEl = document.getElementById('metaSeoTitle');
@@ -7698,6 +8515,7 @@ async function loadMetaPixelSettings(isRefresh = false) {
         const chkSitemap = document.getElementById('metaEnableSitemap');
         const chkRobots = document.getElementById('metaRobotsAllowIndexing');
 
+        if (fbDomEl) fbDomEl.value = cfg.facebookDomainVerification || '';
         if (gscEl) gscEl.value = cfg.googleSiteVerification || '';
         if (ga4El) ga4El.value = cfg.ga4MeasurementId || '';
         if (titleEl) titleEl.value = cfg.seoTitle || 'Sorèva | Demi-Fine Jewellery & 18K Gold Vermeil Luxury';
@@ -7706,6 +8524,10 @@ async function loadMetaPixelSettings(isRefresh = false) {
         if (chkSchema) chkSchema.checked = cfg.enableJsonLdSchema !== false;
         if (chkSitemap) chkSitemap.checked = cfg.enableSitemap !== false;
         if (chkRobots) chkRobots.checked = cfg.robotsAllowIndexing !== false;
+
+        if (typeof populateGoogleSeoFormFromConfig === 'function') {
+            populateGoogleSeoFormFromConfig(cfg);
+        }
 
         // Update Header Badge and Upgrade Button
         updateMetaStatusBadge(cfg.environment);
@@ -7723,7 +8545,7 @@ async function loadMetaPixelSettings(isRefresh = false) {
             envBadge.textContent = isProd ? 'Live Production Mode (https://soreva.in)' : 'Development Mode (https://dev.soreva.in)';
         }
         if (qDomain) qDomain.textContent = isProd ? (cfg.domainProd || 'https://soreva.in') : (cfg.domainDev || 'https://dev.soreva.in');
-        if (qPixel) qPixel.textContent = isProd ? (cfg.pixelIdProd || '1445135684093464') : (cfg.pixelIdDev || 'DEV_PIXEL_SOREVA_TEST');
+        if (qPixel) qPixel.textContent = isProd ? (cfg.pixelIdProd || '1388392636055405') : (cfg.pixelIdDev || '1388392636055405');
         if (countBadge) {
             countBadge.textContent = isProd ? 'PROD' : 'DEV';
             countBadge.style.background = isProd ? 'rgba(34,197,94,0.25)' : 'rgba(255,152,0,0.25)';
@@ -8278,8 +9100,8 @@ async function saveMetaPixelSettings(showAlert = true) {
             environment: isProd ? 'production' : 'development',
             domainDev: (document.getElementById('metaDomainDev')?.value || 'https://dev.soreva.in').trim(),
             domainProd: (document.getElementById('metaDomainProd')?.value || 'https://soreva.in').trim(),
-            pixelIdDev: (document.getElementById('metaPixelIdDev')?.value || 'DEV_PIXEL_SOREVA_TEST').trim(),
-            pixelIdProd: (document.getElementById('metaPixelIdProd')?.value || '1445135684093464').trim(),
+            pixelIdDev: (document.getElementById('metaPixelIdDev')?.value || '1388392636055405').trim(),
+            pixelIdProd: (document.getElementById('metaPixelIdProd')?.value || '1388392636055405').trim(),
             adAccountId: (document.getElementById('metaAdAccountId')?.value || 'act_1445135684093464').trim(),
             dailyBudgetCapINR: parseFloat(document.getElementById('metaDailyBudgetCap')?.value || '500') || 500,
             testEventCode: (document.getElementById('metaTestEventCode')?.value || '').trim(),
@@ -8303,6 +9125,7 @@ async function saveMetaPixelSettings(showAlert = true) {
                 lead: document.getElementById('metaTrackLead')?.checked !== false,
                 completeRegistration: document.getElementById('metaTrackCompleteRegistration')?.checked !== false
             },
+            facebookDomainVerification: (document.getElementById('metaFacebookDomainVerification')?.value || '').trim(),
             googleSiteVerification: (document.getElementById('metaGoogleSiteVerification')?.value || '').trim(),
             ga4MeasurementId: (document.getElementById('metaGa4MeasurementId')?.value || '').trim(),
             seoTitle: (document.getElementById('metaSeoTitle')?.value || '').trim(),
@@ -8340,6 +9163,10 @@ async function saveMetaPixelSettings(showAlert = true) {
         if (showAlert && typeof showToast === 'function') {
             showToast('Meta Pixel, Ad Spend & SEO settings saved successfully', 'success');
         }
+        if (res.config && typeof populateGoogleSeoFormFromConfig === 'function') {
+            activeMetaPixelConfig = res.config;
+            populateGoogleSeoFormFromConfig(res.config);
+        }
         return true;
     } catch (err) {
         console.error('[saveMetaPixelSettings] Error:', err);
@@ -8354,8 +9181,729 @@ async function saveMetaPixelSettings(showAlert = true) {
     }
 }
 
+// ==========================================
+// DEDICATED GOOGLE SEO, SEARCH CONSOLE & INDEXING WORKSPACE
+// ==========================================
+let _latestSeoDiagnostics = null;
+
+function normalizeGoogleSiteVerificationClient(raw) {
+    let v = String(raw || '').trim();
+    if (!v) return '';
+    const m = v.match(/content=["']([^"']+)["']/i);
+    if (m) v = m[1].trim();
+    v = v.replace(/^google-site-verification\s*[:=]\s*/i, '').trim().replace(/^["']|["']$/g, '');
+    return v;
+}
+
+function populateGoogleSeoFormFromConfig(cfg) {
+    if (!cfg) return;
+    const defaultTitle = 'Sorèva Luxury Jewellery | Handcrafted 24K Gold Plated, Kundan & Cubic Zirconia Jewellery India';
+    const defaultDesc = 'Shop Sorèva Luxury Jewellery online — exquisite handcrafted Kundan bridal sets, 24K gold plated necklaces, temple jhumka earrings, solitaire rings, bangles & mangalsutras. Pan-India express insured delivery.';
+    const defaultKw = 'Soreva, Sorèva Jewellery, luxury artificial jewellery India, 24K gold plated jewellery, kundan bridal choker set, cubic zirconia jewellery online, temple jhumka earrings, solitaire rings';
+
+    const verifEl = document.getElementById('gseoGoogleSiteVerification');
+    const ga4El = document.getElementById('gseoGa4MeasurementId');
+    const gtmEl = document.getElementById('gseoGtmContainerId');
+    const brandEl = document.getElementById('gseoCatalogBrand');
+    const titleEl = document.getElementById('gseoTitle');
+    const descEl = document.getElementById('gseoDescription');
+    const kwEl = document.getElementById('gseoKeywords');
+    const chkSchema = document.getElementById('gseoEnableJsonLdSchema');
+    const chkSitemap = document.getElementById('gseoEnableSitemap');
+    const chkRobots = document.getElementById('gseoRobotsAllowIndexing');
+
+    if (verifEl) verifEl.value = cfg.googleSiteVerification || '';
+    if (ga4El) ga4El.value = cfg.ga4MeasurementId || '';
+    if (gtmEl) gtmEl.value = cfg.gtmContainerId || '';
+    if (brandEl) brandEl.value = cfg.catalogBrand || 'Sorèva Luxury Jewellery';
+    if (titleEl) titleEl.value = cfg.seoTitle || defaultTitle;
+    if (descEl) descEl.value = cfg.seoDescription || defaultDesc;
+    if (kwEl) kwEl.value = cfg.seoKeywords || defaultKw;
+    if (chkSchema) chkSchema.checked = cfg.enableJsonLdSchema !== false;
+    if (chkSitemap) chkSitemap.checked = cfg.enableSitemap !== false;
+    if (chkRobots) chkRobots.checked = cfg.robotsAllowIndexing !== false;
+
+    const verifStatus = document.getElementById('gseoVerifStatusLabel');
+    if (verifStatus) {
+        if (cfg.googleSiteVerification) {
+            verifStatus.style.color = '#4ade80';
+            verifStatus.innerHTML = '<i class="fa-solid fa-circle-check"></i> Active in &lt;head&gt;';
+        } else {
+            verifStatus.style.color = '#ffb74d';
+            verifStatus.textContent = 'Paste Search Console Code';
+        }
+    }
+
+    updateGoogleSerpPreview();
+}
+
+function updateGoogleSerpPreview() {
+    const titleVal = (document.getElementById('gseoTitle')?.value || 'Sorèva Luxury Jewellery | Handcrafted 24K Gold Plated, Kundan & Cubic Zirconia Jewellery India').trim();
+    const descVal = (document.getElementById('gseoDescription')?.value || 'Shop Sorèva Luxury Jewellery online — exquisite handcrafted Kundan bridal sets, 24K gold plated necklaces, temple jhumka earrings, solitaire rings, bangles & mangalsutras.').trim();
+    const brandVal = (document.getElementById('gseoCatalogBrand')?.value || 'Sorèva Luxury Jewellery').trim();
+    const domainVal = (_latestSeoDiagnostics && _latestSeoDiagnostics.activeDomain) || (activeMetaPixelConfig && activeMetaPixelConfig.activeDomain) || window.location.origin;
+
+    const prevTitle = document.getElementById('gseoPreviewTitle');
+    const prevDesc = document.getElementById('gseoPreviewDesc');
+    const prevBrand = document.getElementById('gseoPreviewBrand');
+    const prevUrl = document.getElementById('gseoPreviewUrl');
+    const tCount = document.getElementById('gseoTitleCharCount');
+    const dCount = document.getElementById('gseoDescCharCount');
+
+    if (prevTitle) prevTitle.textContent = titleVal.length > 68 ? (titleVal.slice(0, 66) + '…') : titleVal;
+    if (prevDesc) prevDesc.textContent = descVal.length > 168 ? (descVal.slice(0, 165) + '…') : descVal;
+    if (prevBrand) prevBrand.textContent = brandVal;
+    if (prevUrl) prevUrl.textContent = domainVal;
+
+    if (tCount) {
+        tCount.textContent = `${titleVal.length} / 60 chars`;
+        tCount.style.color = (titleVal.length >= 30 && titleVal.length <= 68) ? '#4ade80' : '#ffb74d';
+    }
+    if (dCount) {
+        dCount.textContent = `${descVal.length} / 160 chars`;
+        dCount.style.color = (descVal.length >= 90 && descVal.length <= 170) ? '#4ade80' : '#ffb74d';
+    }
+}
+window.updateGoogleSerpPreview = updateGoogleSerpPreview;
+
+async function loadGoogleSeoWorkspace() {
+    try {
+        if (!activeMetaPixelConfig) {
+            const resp = await fetch('/api/admin/meta-pixel/config');
+            if (resp.ok) {
+                const d = await resp.json();
+                activeMetaPixelConfig = d.config || d;
+            }
+        }
+        if (activeMetaPixelConfig) {
+            populateGoogleSeoFormFromConfig(activeMetaPixelConfig);
+        }
+    } catch (e) {
+        console.warn('[loadGoogleSeoWorkspace] Config load warning:', e);
+    }
+    await loadGoogleSeoDiagnostics(false);
+}
+window.loadGoogleSeoWorkspace = loadGoogleSeoWorkspace;
+
+async function loadGoogleSeoDiagnostics(showToastMsg = false) {
+    const checklistEl = document.getElementById('gseoChecklistContainer');
+    try {
+        const resp = await fetch('/api/admin/seo/diagnostics');
+        if (!resp.ok) throw new Error('Failed to run SEO diagnostics');
+        const diag = await resp.json();
+        _latestSeoDiagnostics = diag;
+
+        const isProd = diag.environment === 'production';
+        const envBadge = document.getElementById('gseoEnvBadge');
+        if (envBadge) {
+            envBadge.style.background = isProd ? 'rgba(34,197,94,0.18)' : 'rgba(255,152,0,0.18)';
+            envBadge.style.color = isProd ? '#4ade80' : '#ffb74d';
+            envBadge.style.border = isProd ? '1px solid rgba(34,197,94,0.4)' : '1px solid rgba(255,152,0,0.4)';
+            envBadge.innerHTML = isProd
+                ? `<i class="fa-solid fa-circle-check"></i> LIVE: ${escapeHtml(diag.activeDomain || 'https://soreva.in')}`
+                : `<i class="fa-solid fa-vial"></i> STAGING: ${escapeHtml(diag.activeDomain || 'https://dev.soreva.in')}`;
+        }
+
+        const smEl = document.getElementById('gseoStatSitemapUrls');
+        if (smEl) {
+            smEl.textContent = diag.enableSitemap
+                ? `${Number(diag.totalSitemapUrls || 0).toLocaleString('en-IN')} URLs`
+                : 'Disabled';
+            smEl.style.color = diag.enableSitemap ? '#4ade80' : '#f87171';
+        }
+
+        const shopEl = document.getElementById('gseoStatShoppingCount');
+        if (shopEl) {
+            shopEl.textContent = `${Number(diag.productCount || 0).toLocaleString('en-IN')} Products`;
+        }
+
+        const robEl = document.getElementById('gseoStatRobots');
+        if (robEl) {
+            if (diag.robotsAllowIndexing) {
+                robEl.textContent = isProd ? 'Allowed (Indexing ON)' : 'Allowed on Dev (Warn)';
+                robEl.style.color = isProd ? '#4ade80' : '#ffb74d';
+            } else {
+                robEl.textContent = isProd ? 'Blocked (NoIndex)' : 'Staging Protected (NoIndex)';
+                robEl.style.color = isProd ? '#f87171' : '#60a5fa';
+            }
+        }
+
+        const jldEl = document.getElementById('gseoStatJsonLd');
+        if (jldEl) {
+            jldEl.textContent = diag.enableJsonLdSchema ? 'Active (SSR)' : 'Disabled';
+            jldEl.style.color = diag.enableJsonLdSchema ? 'var(--gold-light)' : '#f87171';
+        }
+
+        if (checklistEl && Array.isArray(diag.checks)) {
+            const statusPalette = {
+                healthy: { icon: 'fa-circle-check', color: '#4ade80', bg: 'rgba(34,197,94,0.08)', border: 'rgba(34,197,94,0.28)', label: 'HEALTHY' },
+                action_needed: { icon: 'fa-circle-exclamation', color: '#ffb74d', bg: 'rgba(255,152,0,0.08)', border: 'rgba(255,152,0,0.32)', label: 'ACTION NEEDED' },
+                optional: { icon: 'fa-circle-info', color: '#60a5fa', bg: 'rgba(96,165,250,0.08)', border: 'rgba(96,165,250,0.28)', label: 'OPTIONAL' },
+                warning: { icon: 'fa-triangle-exclamation', color: '#fbbf24', bg: 'rgba(251,191,36,0.08)', border: 'rgba(251,191,36,0.3)', label: 'CHECK' },
+                disabled: { icon: 'fa-ban', color: '#f87171', bg: 'rgba(248,113,113,0.08)', border: 'rgba(248,113,113,0.28)', label: 'DISABLED' }
+            };
+            checklistEl.innerHTML = diag.checks.map(chk => {
+                const st = statusPalette[chk.status] || statusPalette.healthy;
+                return `
+                    <div style="padding: 12px 14px; border-radius: 8px; background: ${st.bg}; border: 1px solid ${st.border};">
+                        <div style="display: flex; justify-content: space-between; align-items: center; gap: 8px; margin-bottom: 4px;">
+                            <span style="font-weight: 700; font-size: 0.84rem; color: #fff; display: inline-flex; align-items: center; gap: 6px;">
+                                <i class="fa-solid ${st.icon}" style="color: ${st.color};"></i> ${escapeHtml(chk.title || '')}
+                            </span>
+                            <span style="font-size: 0.68rem; font-weight: 700; color: ${st.color}; letter-spacing: 0.4px;">${st.label}</span>
+                        </div>
+                        <div style="font-size: 0.76rem; color: var(--admin-muted); line-height: 1.4;">${escapeHtml(chk.detail || '')}</div>
+                    </div>
+                `;
+            }).join('');
+        }
+
+        updateGoogleSerpPreview();
+        if (showToastMsg && typeof showToast === 'function') {
+            showToast('Live Google SEO health check completed!', 'success');
+        }
+    } catch (err) {
+        console.error('[loadGoogleSeoDiagnostics] Error:', err);
+        if (checklistEl) {
+            checklistEl.innerHTML = `<div style="color: #f87171; font-size: 0.84rem;">Could not load SEO diagnostics: ${escapeHtml(err.message || 'Error')}</div>`;
+        }
+    }
+}
+window.loadGoogleSeoDiagnostics = loadGoogleSeoDiagnostics;
+
+function copySeoEndpointUrl(kind) {
+    const base = ((_latestSeoDiagnostics && _latestSeoDiagnostics.activeDomain) || window.location.origin).replace(/\/$/, '');
+    const url = kind === 'shopping' ? `${base}/api/seo/google-shopping.xml` : `${base}/sitemap.xml`;
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+        navigator.clipboard.writeText(url).then(() => {
+            if (typeof showToast === 'function') showToast(`Copied ${url} to clipboard!`, 'success');
+        });
+    } else {
+        prompt('Copy URL:', url);
+    }
+}
+window.copySeoEndpointUrl = copySeoEndpointUrl;
+
+async function saveGoogleSeoSettings(showAlert = true) {
+    const fb = document.getElementById('gseoSaveFeedback');
+    if (fb) {
+        fb.style.display = 'inline';
+        fb.style.color = 'var(--gold-light)';
+        fb.innerHTML = '<i class="fa-solid fa-spinner fa-spin"></i> Saving Google SEO configuration...';
+    }
+
+    try {
+        const cleanVerif = normalizeGoogleSiteVerificationClient(document.getElementById('gseoGoogleSiteVerification')?.value || '');
+        const cleanGa4 = (document.getElementById('gseoGa4MeasurementId')?.value || '').trim().toUpperCase();
+        const cleanGtm = (document.getElementById('gseoGtmContainerId')?.value || '').trim().toUpperCase();
+        const cleanBrand = (document.getElementById('gseoCatalogBrand')?.value || 'Sorèva Luxury Jewellery').trim();
+        const seoTitle = (document.getElementById('gseoTitle')?.value || '').trim();
+        const seoDescription = (document.getElementById('gseoDescription')?.value || '').trim();
+        const seoKeywords = (document.getElementById('gseoKeywords')?.value || '').trim();
+        const enableJsonLdSchema = document.getElementById('gseoEnableJsonLdSchema')?.checked !== false;
+        const enableSitemap = document.getElementById('gseoEnableSitemap')?.checked !== false;
+        const robotsAllowIndexing = document.getElementById('gseoRobotsAllowIndexing')?.checked !== false;
+
+        if (cleanGa4 && !/^G-[A-Z0-9]{4,20}$/.test(cleanGa4)) {
+            throw new Error('GA4 Measurement ID must start with G- (e.g. G-XXXXXXXXXX)');
+        }
+        if (cleanGtm && !/^GTM-[A-Z0-9]{4,16}$/.test(cleanGtm)) {
+            throw new Error('GTM Container ID must start with GTM- (e.g. GTM-XXXXXXX)');
+        }
+
+        const verifInput = document.getElementById('gseoGoogleSiteVerification');
+        if (verifInput) verifInput.value = cleanVerif;
+
+        // Sync matching inputs inside Meta Pixel subtab so both views remain identical
+        const syncMap = {
+            metaGoogleSiteVerification: cleanVerif,
+            metaGa4MeasurementId: cleanGa4,
+            metaSeoTitle: seoTitle,
+            metaSeoDescription: seoDescription,
+            metaSeoKeywords: seoKeywords
+        };
+        Object.entries(syncMap).forEach(([id, val]) => {
+            const el = document.getElementById(id);
+            if (el) el.value = val;
+        });
+        const mSchema = document.getElementById('metaEnableJsonLdSchema');
+        const mSitemap = document.getElementById('metaEnableSitemap');
+        const mRobots = document.getElementById('metaRobotsAllowIndexing');
+        if (mSchema) mSchema.checked = enableJsonLdSchema;
+        if (mSitemap) mSitemap.checked = enableSitemap;
+        if (mRobots) mRobots.checked = robotsAllowIndexing;
+
+        const resp = await fetch('/api/admin/meta-pixel/config', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+                googleSiteVerification: cleanVerif,
+                ga4MeasurementId: cleanGa4,
+                gtmContainerId: cleanGtm,
+                catalogBrand: cleanBrand,
+                seoTitle,
+                seoDescription,
+                seoKeywords,
+                enableJsonLdSchema,
+                enableSitemap,
+                robotsAllowIndexing
+            })
+        });
+
+        const res = await resp.json();
+        if (!resp.ok || !res.success) {
+            throw new Error(res.error || 'Failed to save Google SEO configuration');
+        }
+
+        activeMetaPixelConfig = res.config || activeMetaPixelConfig;
+        populateGoogleSeoFormFromConfig(activeMetaPixelConfig);
+        await loadGoogleSeoDiagnostics(false);
+
+        if (fb) {
+            fb.style.color = '#4ade80';
+            fb.innerHTML = '<i class="fa-solid fa-circle-check"></i> Google SEO settings saved & live!';
+            setTimeout(() => { fb.style.display = 'none'; }, 3500);
+        }
+        if (showAlert && typeof showToast === 'function') {
+            showToast('Google SEO, Sitemap & Search Console configuration saved!', 'success');
+        }
+        return true;
+    } catch (err) {
+        console.error('[saveGoogleSeoSettings] Error:', err);
+        if (fb) {
+            fb.style.color = '#f87171';
+            fb.innerHTML = `<i class="fa-solid fa-triangle-exclamation"></i> ${escapeHtml(err.message || 'Save failed')}`;
+        }
+        if (showAlert && typeof showToast === 'function') {
+            showToast('SEO save error: ' + (err.message || 'Server error'), 'error');
+        }
+        return false;
+    }
+}
+window.saveGoogleSeoSettings = saveGoogleSeoSettings;
+
+// ==========================================
+// ABANDONED CARTS & OFFER RECOVERY WORKSPACE
+// ==========================================
+let abandonedCartsData = [];
+let abandonedCartCoupons = [];
+let abandonedCartActiveDomain = window.location.origin;
+
+function formatRelativeTimeAgo(isoStr) {
+    if (!isoStr) return 'Recently';
+    const d = new Date(isoStr);
+    if (isNaN(d.getTime())) return String(isoStr).slice(0, 16);
+    const diffSec = Math.max(0, Math.floor((Date.now() - d.getTime()) / 1000));
+    if (diffSec < 60) return 'Just now';
+    if (diffSec < 3600) return `${Math.floor(diffSec / 60)} min ago`;
+    if (diffSec < 86400) return `${Math.floor(diffSec / 3600)} hr ago`;
+    const days = Math.floor(diffSec / 86400);
+    if (days === 1) return 'Yesterday';
+    if (days < 30) return `${days} days ago`;
+    return d.toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric' });
+}
+
+async function loadAbandonedCarts(showToastMsg = false, badgeOnly = false) {
+    try {
+        const resp = await fetch('/api/admin/abandoned-carts');
+        if (!resp.ok) throw new Error('Failed to load abandoned carts');
+        const data = await resp.json();
+        if (!data || !data.success) throw new Error(data?.error || 'Invalid response');
+
+        abandonedCartsData = Array.isArray(data.carts) ? data.carts : [];
+        abandonedCartCoupons = Array.isArray(data.coupons) ? data.coupons : [];
+        if (data.activeDomain) abandonedCartActiveDomain = data.activeDomain;
+
+        const st = data.stats || {};
+        const badgeEl = document.getElementById('countBadgeAbandonedCarts');
+        if (badgeEl) {
+            badgeEl.textContent = String(st.activeCount || 0);
+        }
+
+        if (badgeOnly) return;
+
+        const elActive = document.getElementById('acStatActiveCount');
+        const elContactSub = document.getElementById('acStatContactableSub');
+        const elVal = document.getElementById('acStatRecoverableVal');
+        const elOffers = document.getElementById('acStatOffersSent');
+        const elRecRev = document.getElementById('acStatRecoveredRev');
+        const elRecSub = document.getElementById('acStatRecoveredSub');
+
+        if (elActive) elActive.textContent = Number(st.activeCount || 0).toLocaleString('en-IN');
+        if (elContactSub) elContactSub.textContent = `${Number(st.contactableCount || 0)} with Email / Phone`;
+        if (elVal) elVal.textContent = `₹${Math.round(Number(st.recoverableValueINR || 0)).toLocaleString('en-IN')}`;
+        if (elOffers) elOffers.textContent = Number(st.offersSentCount || 0).toLocaleString('en-IN');
+        if (elRecRev) elRecRev.textContent = `₹${Math.round(Number(st.recoveredRevenueINR || 0)).toLocaleString('en-IN')}`;
+        if (elRecSub) elRecSub.textContent = `${Number(st.recoveredCount || 0)} cart(s) converted`;
+
+        renderAbandonedCartsList();
+        if (showToastMsg && typeof showToast === 'function') {
+            showToast(`Loaded ${abandonedCartsData.length} customer cart record(s)`, 'success');
+        }
+    } catch (err) {
+        console.error('[loadAbandonedCarts] Error:', err);
+        if (!badgeOnly) {
+            const box = document.getElementById('abandonedCartsListContainer');
+            if (box) {
+                box.innerHTML = `<div class="admin-card" style="color: #f87171; padding: 24px; text-align: center;">Could not load abandoned carts: ${escapeHtml(err.message || 'Server error')}</div>`;
+            }
+        }
+    }
+}
+window.loadAbandonedCarts = loadAbandonedCarts;
+
+function renderAbandonedCartsList() {
+    const container = document.getElementById('abandonedCartsListContainer');
+    const countLabel = document.getElementById('acListCountLabel');
+    if (!container) return;
+
+    const q = (document.getElementById('acSearchInput')?.value || '').trim().toLowerCase();
+    const filter = document.getElementById('acStatusFilter')?.value || 'pending';
+
+    const filtered = (abandonedCartsData || []).filter(c => {
+        if (filter === 'pending' && c.status !== 'active' && c.status !== 'offer_sent') return false;
+        if (filter === 'contactable' && !((c.status === 'active' || c.status === 'offer_sent') && c.hasContact)) return false;
+        if (filter === 'offer_sent' && c.status !== 'offer_sent') return false;
+        if (filter === 'recovered' && c.status !== 'recovered') return false;
+        if (filter === 'dismissed' && c.status !== 'dismissed') return false;
+
+        if (q) {
+            const itemNames = (c.items || []).map(i => i.name || '').join(' ');
+            const hay = `${c.customerName} ${c.customerEmail} ${c.customerPhone} ${c.couponCodeSent} ${itemNames}`.toLowerCase();
+            if (!hay.includes(q)) return false;
+        }
+        return true;
+    });
+
+    if (countLabel) {
+        countLabel.textContent = `Showing ${filtered.length} of ${abandonedCartsData.length} cart(s)`;
+    }
+
+    if (!filtered.length) {
+        container.innerHTML = `
+            <div class="admin-card" style="text-align: center; padding: 40px 24px; color: var(--admin-muted);">
+                <i class="fa-solid fa-bag-shopping" style="font-size: 2rem; color: rgba(197,160,89,0.45); margin-bottom: 10px; display: block;"></i>
+                <div style="font-size: 1rem; color: #fff; font-weight: 600; margin-bottom: 4px;">No matching abandoned carts</div>
+                <div style="font-size: 0.84rem;">When logged-in shoppers or checkout guests add jewellery without completing purchase, they will appear here automatically.</div>
+            </div>
+        `;
+        return;
+    }
+
+    const statusBadgeMap = {
+        active: { label: 'NOT SHOPPED YET', bg: 'rgba(251,191,36,0.16)', color: '#fbbf24', border: 'rgba(251,191,36,0.38)' },
+        offer_sent: { label: 'OFFER SENT', bg: 'rgba(96,165,250,0.16)', color: '#60a5fa', border: 'rgba(96,165,250,0.38)' },
+        recovered: { label: 'RECOVERED ORDER', bg: 'rgba(34,197,94,0.16)', color: '#4ade80', border: 'rgba(34,197,94,0.38)' },
+        dismissed: { label: 'DISMISSED', bg: 'rgba(148,163,184,0.14)', color: '#94a3b8', border: 'rgba(148,163,184,0.3)' }
+    };
+
+    const sourceLabelMap = {
+        logged_in_cart: 'Logged-In Customer',
+        checkout_dropoff: 'Checkout Drop-Off',
+        guest_cart: 'Guest Browser Bag'
+    };
+
+    container.innerHTML = filtered.map(c => {
+        const sb = statusBadgeMap[c.status] || statusBadgeMap.active;
+        const srcLabel = sourceLabelMap[c.source] || 'Storefront Bag';
+        const safeKey = escapeHtml(c.cartKey).replace(/'/g, '&#39;');
+        const itemsHtml = (c.items || []).map(it => {
+            const thumb = it.primaryImg || 'assets/placeholder-jewelry.svg';
+            const lineTotal = Math.round((Number(it.priceINR) || 0) * (Number(it.qty) || 1));
+            return `
+                <div style="display: flex; align-items: center; gap: 10px; padding: 8px 10px; background: rgba(255,255,255,0.03); border: 1px solid rgba(255,255,255,0.07); border-radius: 8px; min-width: 220px; flex: 1 1 240px;">
+                    <img src="${escapeHtml(thumb)}" alt="${escapeHtml(it.name || '')}" style="width: 46px; height: 46px; border-radius: 6px; object-fit: cover; border: 1px solid rgba(197,160,89,0.25); flex-shrink: 0;" onerror="this.src='assets/placeholder-jewelry.svg'">
+                    <div style="min-width: 0; flex: 1;">
+                        <div style="font-size: 0.82rem; font-weight: 600; color: #fff; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;" title="${escapeHtml(it.name || '')}">${escapeHtml(it.name || '')}</div>
+                        <div style="font-size: 0.72rem; color: var(--admin-muted);">${escapeHtml(it.finish || '24K Gold')} &bull; Qty ${Number(it.qty) || 1}</div>
+                    </div>
+                    <div style="font-size: 0.82rem; font-weight: 700; color: var(--gold-light); white-space: nowrap;">₹${lineTotal.toLocaleString('en-IN')}</div>
+                </div>
+            `;
+        }).join('');
+
+        const offerBanner = c.couponCodeSent ? `
+            <div style="display: inline-flex; align-items: center; gap: 6px; font-size: 0.74rem; padding: 4px 10px; border-radius: 999px; background: rgba(96,165,250,0.12); color: #93c5fd; border: 1px solid rgba(96,165,250,0.28);">
+                <i class="fa-solid fa-ticket"></i>
+                Sent <strong>${escapeHtml(c.couponCodeSent)}</strong> via ${escapeHtml((c.offerChannel || 'email').toUpperCase())} (${c.offerCount || 1}x &bull; ${formatRelativeTimeAgo(c.offerSentAt)})
+            </div>
+        ` : '';
+
+        const recoveredBanner = c.recoveredOrderId ? `
+            <div style="display: inline-flex; align-items: center; gap: 6px; font-size: 0.74rem; padding: 4px 10px; border-radius: 999px; background: rgba(34,197,94,0.14); color: #4ade80; border: 1px solid rgba(34,197,94,0.3);">
+                <i class="fa-solid fa-circle-check"></i> Converted to Order <strong>${escapeHtml(c.recoveredOrderId)}</strong>
+            </div>
+        ` : '';
+
+        return `
+            <div class="admin-card" style="margin-bottom: 0; border: 1px solid rgba(255,255,255,0.09);">
+                <div style="display: flex; justify-content: space-between; align-items: flex-start; flex-wrap: wrap; gap: 12px; border-bottom: 1px solid var(--admin-border); padding-bottom: 12px; margin-bottom: 12px;">
+                    <div>
+                        <div style="display: flex; align-items: center; gap: 8px; flex-wrap: wrap;">
+                            <span style="font-size: 1rem; font-weight: 700; color: #fff;">${escapeHtml(c.customerName || 'Guest Shopper')}</span>
+                            <span style="font-size: 0.68rem; font-weight: 700; padding: 3px 9px; border-radius: 999px; background: ${sb.bg}; color: ${sb.color}; border: 1px solid ${sb.border};">${sb.label}</span>
+                            <span style="font-size: 0.7rem; padding: 2px 8px; border-radius: 6px; background: rgba(255,255,255,0.06); color: var(--admin-muted);">${srcLabel}</span>
+                        </div>
+                        <div style="display: flex; align-items: center; gap: 14px; flex-wrap: wrap; margin-top: 6px; font-size: 0.8rem; color: var(--admin-muted);">
+                            ${c.customerEmail ? `<span><i class="fa-regular fa-envelope" style="color: #60a5fa; margin-right: 4px;"></i>${escapeHtml(c.customerEmail)}</span>` : '<span style="color: #94a3b8;"><i class="fa-regular fa-envelope"></i> No email captured</span>'}
+                            ${c.customerPhone ? `<span><i class="fa-brands fa-whatsapp" style="color: #25D366; margin-right: 4px;"></i>${escapeHtml(c.customerPhone)}</span>` : ''}
+                            <span><i class="fa-regular fa-clock" style="margin-right: 4px;"></i>Active ${formatRelativeTimeAgo(c.updatedAt)}</span>
+                        </div>
+                    </div>
+                    <div style="text-align: right;">
+                        <div style="font-size: 0.72rem; color: var(--admin-muted); text-transform: uppercase;">Bag Value (${c.itemCount} ${c.itemCount === 1 ? 'item' : 'items'})</div>
+                        <div style="font-size: 1.3rem; font-weight: 800; color: var(--gold-light);">₹${Math.round(Number(c.subtotalINR || 0)).toLocaleString('en-IN')}</div>
+                    </div>
+                </div>
+
+                <div style="display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 14px;">
+                    ${itemsHtml}
+                </div>
+
+                <div style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 10px;">
+                    <div style="display: flex; align-items: center; gap: 8px; flex-wrap: wrap;">
+                        ${offerBanner}
+                        ${recoveredBanner}
+                    </div>
+                    <div style="display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin-left: auto;">
+                        ${c.status !== 'recovered' ? `
+                            <button type="button" class="btn-admin-primary btn-sm" onclick="openAbandonedOfferModal('${safeKey}', 'email')" style="padding: 7px 14px; font-weight: 700; display: inline-flex; align-items: center; gap: 6px;">
+                                <i class="fa-solid fa-envelope-open-text"></i> Send Offer Email
+                            </button>
+                            <button type="button" class="btn-admin-outline btn-sm" onclick="openAbandonedOfferModal('${safeKey}', 'whatsapp')" style="padding: 7px 14px; color: #25D366; border-color: rgba(37,211,102,0.45); display: inline-flex; align-items: center; gap: 6px;">
+                                <i class="fa-brands fa-whatsapp"></i> Send via WhatsApp
+                            </button>
+                        ` : ''}
+                        ${c.status === 'dismissed' ? `
+                            <button type="button" class="btn-admin-outline btn-sm" onclick="updateAbandonedCartStatus('${safeKey}', 'restore')" style="padding: 7px 12px;">
+                                <i class="fa-solid fa-rotate-left"></i> Restore
+                            </button>
+                        ` : (c.status !== 'recovered' ? `
+                            <button type="button" class="btn-admin-outline btn-sm" onclick="updateAbandonedCartStatus('${safeKey}', 'dismiss')" title="Dismiss cart" style="padding: 7px 12px; color: #94a3b8;">
+                                <i class="fa-solid fa-xmark"></i> Dismiss
+                            </button>
+                        ` : '')}
+                    </div>
+                </div>
+            </div>
+        `;
+    }).join('');
+}
+window.renderAbandonedCartsList = renderAbandonedCartsList;
+
+function openAbandonedOfferModal(cartKey, defaultChannel = 'email') {
+    const cartObj = (abandonedCartsData || []).find(c => c.cartKey === cartKey);
+    if (!cartObj) return;
+
+    document.getElementById('acOfferCartKey').value = cartObj.cartKey;
+    document.getElementById('acOfferCustomerName').value = cartObj.customerName || '';
+    document.getElementById('acOfferEmail').value = cartObj.customerEmail || '';
+    document.getElementById('acOfferPhone').value = cartObj.customerPhone || '';
+    document.getElementById('acOfferChannel').value = defaultChannel;
+    document.getElementById('acOfferMessage').value = '';
+    const fb = document.getElementById('acOfferModalFeedback');
+    if (fb) fb.style.display = 'none';
+
+    const summaryEl = document.getElementById('acOfferCartSummary');
+    if (summaryEl) {
+        const names = (cartObj.items || []).slice(0, 3).map(i => `${escapeHtml(i.name)} (×${i.qty})`).join(', ');
+        const extra = (cartObj.items || []).length > 3 ? ` +${cartObj.items.length - 3} more` : '';
+        summaryEl.innerHTML = `<strong>${escapeHtml(cartObj.customerName)}</strong> &bull; ${cartObj.itemCount} item(s) worth <strong>₹${Math.round(Number(cartObj.subtotalINR || 0)).toLocaleString('en-IN')}</strong><div style="font-size: 0.76rem; color: var(--admin-muted); margin-top: 3px;">${names}${extra}</div>`;
+    }
+
+    const sel = document.getElementById('acOfferCouponSelect');
+    const cpnList = (abandonedCartCoupons && abandonedCartCoupons.length)
+        ? abandonedCartCoupons
+        : ((typeof storeData !== 'undefined' && storeData && Array.isArray(storeData.coupons)) ? storeData.coupons.filter(c => c.active !== false) : []);
+
+    if (sel) {
+        if (cpnList.length) {
+            sel.innerHTML = cpnList.map(cp => {
+                const discLbl = cp.discountPercent ? `${cp.discountPercent}% OFF` : (cp.discountAmountINR ? `₹${cp.discountAmountINR} OFF` : 'Special Offer');
+                return `<option value="${escapeHtml(cp.code)}" data-pct="${cp.discountPercent || 0}" data-desc="${escapeHtml(cp.description || discLbl)}">${escapeHtml(cp.code)} — ${escapeHtml(discLbl)} ${cp.description ? '(' + escapeHtml(cp.description) + ')' : ''}</option>`;
+            }).join('');
+            document.getElementById('acOfferCreateNewToggle').checked = false;
+        } else {
+            sel.innerHTML = '<option value="COMEBACK10" data-pct="10" data-desc="Flat 10% OFF">COMEBACK10 — Flat 10% OFF</option>';
+            document.getElementById('acOfferCreateNewToggle').checked = true;
+        }
+    }
+
+    toggleAbandonedNewCouponFields();
+    toggleAbandonedOfferChannelUI();
+    onAbandonedCouponSelectChange();
+
+    const modal = document.getElementById('abandonedOfferModal');
+    if (modal) modal.style.display = 'flex';
+}
+window.openAbandonedOfferModal = openAbandonedOfferModal;
+
+function closeAbandonedOfferModal() {
+    const modal = document.getElementById('abandonedOfferModal');
+    if (modal) modal.style.display = 'none';
+}
+window.closeAbandonedOfferModal = closeAbandonedOfferModal;
+
+function toggleAbandonedOfferChannelUI() {
+    const ch = document.getElementById('acOfferChannel')?.value || 'email';
+    const subjGroup = document.getElementById('acOfferSubjectGroup');
+    const btn = document.getElementById('acOfferSubmitBtn');
+    if (subjGroup) subjGroup.style.display = (ch === 'email') ? 'block' : 'none';
+    if (btn) {
+        btn.innerHTML = (ch === 'whatsapp')
+            ? '<i class="fa-brands fa-whatsapp"></i> Open WhatsApp &amp; Record Offer'
+            : '<i class="fa-solid fa-paper-plane"></i> Send Recovery Email';
+    }
+}
+window.toggleAbandonedOfferChannelUI = toggleAbandonedOfferChannelUI;
+
+function toggleAbandonedNewCouponFields() {
+    const createNew = document.getElementById('acOfferCreateNewToggle')?.checked;
+    const existWrap = document.getElementById('acOfferExistingWrap');
+    const newWrap = document.getElementById('acOfferNewWrap');
+    if (existWrap) existWrap.style.display = createNew ? 'none' : 'block';
+    if (newWrap) newWrap.style.display = createNew ? 'block' : 'none';
+    onAbandonedCouponSelectChange();
+}
+window.toggleAbandonedNewCouponFields = toggleAbandonedNewCouponFields;
+
+function onAbandonedCouponSelectChange() {
+    const createNew = document.getElementById('acOfferCreateNewToggle')?.checked;
+    let code = '';
+    let disc = '';
+    if (createNew) {
+        code = (document.getElementById('acOfferNewCode')?.value || 'COMEBACK10').trim().toUpperCase();
+        const pct = parseInt(document.getElementById('acOfferNewPct')?.value || '10', 10) || 10;
+        disc = `Flat ${pct}% Off`;
+    } else {
+        const sel = document.getElementById('acOfferCouponSelect');
+        const opt = sel && sel.options[sel.selectedIndex];
+        code = opt ? opt.value : 'WELCOME10';
+        const pct = opt ? parseInt(opt.getAttribute('data-pct') || '0', 10) : 0;
+        disc = pct > 0 ? `Flat ${pct}% Off` : (opt?.getAttribute('data-desc') || 'Exclusive Offer');
+    }
+    const custName = (document.getElementById('acOfferCustomerName')?.value || 'Valued Patron').trim().split(' ')[0];
+    const subjEl = document.getElementById('acOfferSubject');
+    if (subjEl) {
+        subjEl.value = `✨ ${custName}, your Sorèva jewellery is waiting — Enjoy ${disc} (${code})`;
+    }
+}
+window.onAbandonedCouponSelectChange = onAbandonedCouponSelectChange;
+
+async function submitAbandonedCartOffer() {
+    const fb = document.getElementById('acOfferModalFeedback');
+    const btn = document.getElementById('acOfferSubmitBtn');
+    const cartKey = document.getElementById('acOfferCartKey')?.value || '';
+    const channel = document.getElementById('acOfferChannel')?.value || 'email';
+    const email = (document.getElementById('acOfferEmail')?.value || '').trim();
+    const phone = (document.getElementById('acOfferPhone')?.value || '').trim();
+    const customerName = (document.getElementById('acOfferCustomerName')?.value || '').trim();
+    const createNew = Boolean(document.getElementById('acOfferCreateNewToggle')?.checked);
+
+    let couponCode = '';
+    let discountPercent = 0;
+    let discountText = '';
+
+    if (createNew) {
+        couponCode = (document.getElementById('acOfferNewCode')?.value || '').trim().toUpperCase().replace(/[^A-Z0-9_-]/g, '');
+        discountPercent = parseInt(document.getElementById('acOfferNewPct')?.value || '10', 10) || 10;
+        discountText = `Flat ${discountPercent}% Off Your Order`;
+    } else {
+        const sel = document.getElementById('acOfferCouponSelect');
+        const opt = sel && sel.options[sel.selectedIndex];
+        couponCode = opt ? opt.value.trim().toUpperCase() : '';
+        discountPercent = opt ? parseInt(opt.getAttribute('data-pct') || '0', 10) : 0;
+        discountText = discountPercent > 0 ? `Flat ${discountPercent}% Off Your Order` : (opt?.getAttribute('data-desc') || 'Exclusive Offer');
+    }
+
+    if (!couponCode) {
+        if (fb) { fb.style.display = 'block'; fb.style.color = '#f87171'; fb.textContent = 'Please select or enter a valid coupon code.'; }
+        return;
+    }
+
+    if (btn) btn.disabled = true;
+    if (fb) {
+        fb.style.display = 'block';
+        fb.style.color = 'var(--gold-light)';
+        fb.innerHTML = '<i class="fa-solid fa-spinner fa-spin"></i> Dispatching recovery offer...';
+    }
+
+    try {
+        const resp = await fetch('/api/admin/abandoned-carts/send-offer', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+                cartKey,
+                channel,
+                email,
+                phone,
+                customerName,
+                couponCode,
+                discountPercent,
+                discountText,
+                createNewCoupon: createNew,
+                customSubject: (document.getElementById('acOfferSubject')?.value || '').trim(),
+                customBody: (document.getElementById('acOfferMessage')?.value || '').trim()
+            })
+        });
+        const res = await resp.json();
+        if (!resp.ok || !res.success) {
+            throw new Error(res.error || 'Could not send recovery offer');
+        }
+
+        if (channel === 'whatsapp' && res.whatsappUrl) {
+            window.open(res.whatsappUrl, '_blank', 'noopener');
+        }
+        if (typeof showToast === 'function') {
+            showToast(res.message || `Offer ${couponCode} dispatched!`, 'success');
+        }
+        closeAbandonedOfferModal();
+        await loadAbandonedCarts(false);
+        if (createNew && typeof renderCouponsGrid === 'function') {
+            try {
+                const sdResp = await fetch('/api/store-data?slim=1');
+                if (sdResp.ok) {
+                    const sdJ = await sdResp.json();
+                    if (sdJ && Array.isArray(sdJ.coupons) && storeData) {
+                        storeData.coupons = sdJ.coupons;
+                        renderCouponsGrid();
+                    }
+                }
+            } catch (e) {}
+        }
+    } catch (err) {
+        if (fb) {
+            fb.style.display = 'block';
+            fb.style.color = '#f87171';
+            fb.innerHTML = `<i class="fa-solid fa-triangle-exclamation"></i> ${escapeHtml(err.message || 'Send failed')}`;
+        }
+    } finally {
+        if (btn) btn.disabled = false;
+    }
+}
+window.submitAbandonedCartOffer = submitAbandonedCartOffer;
+
+async function updateAbandonedCartStatus(cartKey, action) {
+    try {
+        const resp = await fetch('/api/admin/abandoned-carts/status', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ cartKey, action })
+        });
+        const res = await resp.json();
+        if (!resp.ok || !res.success) throw new Error(res.error || 'Update failed');
+        if (typeof showToast === 'function') {
+            showToast(action === 'restore' ? 'Abandoned cart restored' : 'Abandoned cart dismissed');
+        }
+        await loadAbandonedCarts(false);
+    } catch (err) {
+        alert('Could not update cart status: ' + (err.message || 'Server error'));
+    }
+}
+window.updateAbandonedCartStatus = updateAbandonedCartStatus;
+
 async function upgradeMetaPixelToProduction() {
-    if (!confirm('Are you ready to upgrade to Live Production mode?\n\nThis will activate:\n1. Verified Meta Pixel ID (1445135684093464)\n2. Live Storefront Domain: https://soreva.in\n3. Live CAPI Server Conversions feeding Meta Ads Manager.')) {
+    if (!confirm('Are you ready to upgrade to Live Production mode?\n\nThis will activate:\n1. Verified Meta Pixel ID (1388392636055405)\n2. Live Storefront Domain: https://soreva.in\n3. Live CAPI Server Conversions feeding Meta Ads Manager.')) {
         return;
     }
 
@@ -8579,12 +10127,53 @@ async function loadPopupOfferSettings(isRefresh = false) {
     }
 }
 
+function syncPopupStatusBadge(enabled) {
+    const isOn = enabled !== false;
+    const badge = document.getElementById('popupStatusBadge');
+    if (badge) {
+        if (isOn) {
+            badge.textContent = 'LIVE ON STOREFRONT';
+            badge.style.background = 'rgba(46, 125, 50, 0.25)';
+            badge.style.color = '#81c784';
+            badge.style.border = '1px solid rgba(129, 199, 132, 0.45)';
+        } else {
+            badge.textContent = 'DISABLED';
+            badge.style.background = 'rgba(239, 68, 68, 0.16)';
+            badge.style.color = '#fca5a5';
+            badge.style.border = '1px solid rgba(248, 113, 113, 0.4)';
+        }
+    }
+    const navBadge = document.getElementById('countBadgePopup');
+    if (navBadge) {
+        if (isOn) {
+            navBadge.textContent = 'Sale';
+            navBadge.style.background = 'rgba(225,29,72,0.25)';
+            navBadge.style.color = '#f43f5e';
+        } else {
+            navBadge.textContent = 'Off';
+            navBadge.style.background = 'rgba(255,255,255,0.08)';
+            navBadge.style.color = '#9ca3af';
+        }
+    }
+}
+
+async function togglePopupOfferEnabled(checked) {
+    const isOn = !!checked;
+    syncPopupStatusBadge(isOn);
+    updatePopupPreview();
+    await savePopupOfferSettings(true);
+    if (typeof showToast === 'function') {
+        showToast(isOn ? '✨ Festive Offer Pop-Up enabled on storefront!' : 'Festive Offer Pop-Up disabled on storefront.');
+    }
+}
+
 function updatePopupPreview() {
     const h1 = document.getElementById('popupConfigHeadline1')?.value || 'Big Diwali Sale 🪔';
     const h2 = document.getElementById('popupConfigHeadline2')?.value || 'Flat 20% Off Everything!';
     const desc = document.getElementById('popupConfigDesc')?.value || 'Sign up & be the first to shop 500+ new festive-ready styles with ready to ship.';
     const imgUrl = document.getElementById('popupConfigImageUrl')?.value || 'assets/festive-offer-banner.webp';
-    const enabled = document.getElementById('popupConfigEnabled')?.checked;
+    const enabled = !!(document.getElementById('popupConfigEnabled') && document.getElementById('popupConfigEnabled').checked);
+    syncPopupStatusBadge(enabled);
 
     const prevCard = document.getElementById('adminPopupPreviewCard');
     if (prevCard) {
@@ -8610,8 +10199,9 @@ function updatePopupPreview() {
     if (prevDesc) prevDesc.textContent = desc;
 }
 
-async function savePopupOfferSettings() {
-    const enabled = document.getElementById('popupConfigEnabled')?.checked ?? true;
+async function savePopupOfferSettings(silent = false) {
+    const chkEl = document.getElementById('popupConfigEnabled');
+    const enabled = chkEl ? !!chkEl.checked : false;
     const delaySeconds = parseFloat(document.getElementById('popupConfigDelay')?.value || '2');
     const offerCode = (document.getElementById('popupConfigOfferCode')?.value || 'DIWALI20').trim().toUpperCase();
     const headline1 = (document.getElementById('popupConfigHeadline1')?.value || '').trim();
@@ -8646,7 +10236,8 @@ async function savePopupOfferSettings() {
         const data = await resp.json();
         if (resp.ok && data.success) {
             activePopupConfig = data.config;
-            if (typeof showToast === 'function') {
+            syncPopupStatusBadge(data.config ? data.config.enabled : enabled);
+            if (!silent && typeof showToast === 'function') {
                 showToast('✨ Pop-Up Offer & Email settings saved successfully!');
             }
         } else {
@@ -8770,28 +10361,28 @@ async function loadNewsletterSettings(isRefresh = false) {
         if (inpTitle) inpTitle.value = cfg.title || 'Join The Sorèva Circle';
 
         const inpDesc = document.getElementById('newsletterConfigDesc');
-        if (inpDesc) inpDesc.value = cfg.description || 'Subscribe for private seasonal sales, new collection drops, and receive 15% OFF on your first order.';
+        if (inpDesc) inpDesc.value = cfg.description || 'Subscribe for private seasonal sales, new collection drops, and receive 10% OFF on your first order.';
 
         const inpCoupon = document.getElementById('newsletterConfigCouponCode');
-        if (inpCoupon) inpCoupon.value = cfg.couponCode || 'WELCOME15';
+        if (inpCoupon) inpCoupon.value = cfg.couponCode || 'WELCOME10';
 
         const inpPct = document.getElementById('newsletterConfigDiscountPercent');
-        if (inpPct) inpPct.value = cfg.discountPercent !== undefined ? cfg.discountPercent : 15;
+        if (inpPct) inpPct.value = cfg.discountPercent !== undefined ? cfg.discountPercent : 10;
 
         const inpDiscText = document.getElementById('newsletterConfigDiscountText');
-        if (inpDiscText) inpDiscText.value = cfg.discountText || 'Flat 15% Off Your First Order';
+        if (inpDiscText) inpDiscText.value = cfg.discountText || 'Flat 10% Off Your First Order';
 
         const chkAutoApply = document.getElementById('newsletterConfigAutoApply');
         if (chkAutoApply) chkAutoApply.checked = cfg.autoApply !== false;
 
         const inpSubj = document.getElementById('newsletterEmailSubject');
-        if (inpSubj) inpSubj.value = cfg.emailSubject || '✨ Welcome to The Sorèva Circle — Your 15% OFF Voucher (WELCOME15)';
+        if (inpSubj) inpSubj.value = cfg.emailSubject || '✨ Welcome to The Sorèva Circle — Your 10% OFF Voucher (WELCOME10)';
 
         const inpHd = document.getElementById('newsletterEmailHeading');
         if (inpHd) inpHd.value = cfg.emailHeading || 'Welcome to The Sorèva Circle';
 
         const inpBody = document.getElementById('newsletterEmailBody');
-        if (inpBody) inpBody.value = cfg.emailBody || 'Thank you for joining our private inner circle. As a valued member, enjoy an exclusive 15% discount on your first acquisition of handcrafted demi-fine luxury jewellery.';
+        if (inpBody) inpBody.value = cfg.emailBody || 'Thank you for joining our private inner circle. As a valued member, enjoy an exclusive 10% discount on your first acquisition of handcrafted demi-fine luxury jewellery.';
 
         const badge = document.getElementById('newsletterSubscribersBadge');
         if (badge) badge.textContent = `${data.subscribersCount || 0} Subscribers`;
@@ -8809,7 +10400,7 @@ async function loadNewsletterSettings(isRefresh = false) {
                             <div style="font-size: 0.72rem; color: var(--text-muted);">${s.dateFormatted || s.timestamp || ''} • Source: Footer</div>
                         </div>
                         <span style="font-size: 0.72rem; background: rgba(197,160,89,0.2); color: var(--gold-light); padding: 3px 8px; border-radius: 4px; font-weight: 700;">
-                            ${escapeHtml(s.offerCode || 'WELCOME15')}
+                            ${escapeHtml(s.offerCode || 'WELCOME10')}
                         </span>
                     </div>
                 `).join('');
@@ -8829,7 +10420,7 @@ async function loadNewsletterSettings(isRefresh = false) {
 
 function updateNewsletterPreview() {
     const title = document.getElementById('newsletterConfigTitle')?.value || 'Join The Sorèva Circle';
-    const desc = document.getElementById('newsletterConfigDesc')?.value || 'Subscribe for private seasonal sales, new collection drops, and receive 15% OFF on your first order.';
+    const desc = document.getElementById('newsletterConfigDesc')?.value || 'Subscribe for private seasonal sales, new collection drops, and receive 10% OFF on your first order.';
     const enabled = document.getElementById('newsletterConfigEnabled')?.checked;
 
     const prevCard = document.getElementById('adminNewsletterPreviewCard');
@@ -8854,9 +10445,9 @@ async function saveNewsletterSettings() {
     const enabled = document.getElementById('newsletterConfigEnabled')?.checked ?? true;
     const title = (document.getElementById('newsletterConfigTitle')?.value || '').trim();
     const description = (document.getElementById('newsletterConfigDesc')?.value || '').trim();
-    const couponCode = (document.getElementById('newsletterConfigCouponCode')?.value || 'WELCOME15').trim().toUpperCase();
-    const discountPercent = parseInt(document.getElementById('newsletterConfigDiscountPercent')?.value || '15', 10);
-    const discountText = (document.getElementById('newsletterConfigDiscountText')?.value || 'Flat 15% Off Your First Order').trim();
+    const couponCode = (document.getElementById('newsletterConfigCouponCode')?.value || 'WELCOME10').trim().toUpperCase();
+    const discountPercent = parseInt(document.getElementById('newsletterConfigDiscountPercent')?.value || '10', 10);
+    const discountText = (document.getElementById('newsletterConfigDiscountText')?.value || 'Flat 10% Off Your First Order').trim();
     const autoApply = document.getElementById('newsletterConfigAutoApply')?.checked ?? true;
     const emailSubject = (document.getElementById('newsletterEmailSubject')?.value || '').trim();
     const emailHeading = (document.getElementById('newsletterEmailHeading')?.value || '').trim();
@@ -8954,7 +10545,7 @@ function exportNewsletterSubscribers() {
     currentNewsletterSubscribers.forEach(sub => {
         const row = [
             `"${sub.email || ''}"`,
-            `"${sub.offerCode || 'WELCOME15'}"`,
+            `"${sub.offerCode || 'WELCOME10'}"`,
             `"${sub.source || 'footer_newsletter'}"`,
             `"${sub.dateFormatted || sub.timestamp || ''}"`,
             `"${sub.emailDelivered ? 'Yes' : 'No'}"`
@@ -9014,7 +10605,7 @@ async function resendAlertForModalOrder(channel) {
             if (typeof showToast === 'function') {
                 showToast(res.message || 'WhatsApp confirmation dispatched');
             }
-            if (res.whatsappUrl && (res.provider === 'direct' || (res.message && res.message.includes('Direct Link')))) {
+            if (res.whatsappUrl && (res.deliveryMode !== 'api' || res.provider === 'direct' || (res.message && res.message.includes('Direct')))) {
                 window.open(res.whatsappUrl, '_blank', 'noopener');
             }
         } catch (err) {
@@ -9171,6 +10762,11 @@ async function diagnoseMetaWhatsApp() {
             html += `<div style="color: #f87171; font-size: 0.82rem; margin-bottom: 6px; background: rgba(239,68,68,0.15); padding: 6px 10px; border-radius: 6px; border: 1px solid rgba(239,68,68,0.3);">
                 <i class="fa-solid fa-triangle-exclamation"></i> <strong>MISSING PERMISSION:</strong> <code>whatsapp_business_messaging</code> is NOT granted to this token. Meta will reject all dispatch requests until this permission is added.
             </div>`;
+        }
+
+        // Phone Number status badge
+        if (d.phoneStatus === 'verified' && d.phoneDetails) {
+            html += `<div style="color: #4ade80; font-size: 0.82rem; margin-bottom: 6px;"><i class="fa-brands fa-whatsapp"></i> WhatsApp Business Number: <strong>${d.phoneDetails.display_phone_number || '+91 97411 18940'}</strong> (${d.phoneDetails.verified_name || 'Sorèva Luxury Jewellery'}) — <strong>${d.phoneDetails.code_verification_status || 'VERIFIED'} & ACTIVE</strong></div>`;
         }
 
         // Issues list
@@ -10143,6 +11739,9 @@ async function fetchCoworkerStatus() {
         if (authEmailEl) {
             authEmailEl.textContent = data.authenticatedUser || (data.stats && data.stats.authenticatedUser) || 'sonal.belchada@gmail.com';
         }
+        if (data.schedule && typeof populateCzmScheduleUi === 'function') {
+            populateCzmScheduleUi(data.schedule);
+        }
 
         const mScanned = document.getElementById('metricScanned');
         const mUpdated = document.getElementById('metricUpdated');
@@ -10293,6 +11892,181 @@ async function fetchCoworkerStatus() {
     }
 }
 
+function populateCzmScheduleUi(sched) {
+    if (!sched) return;
+    if (!storeData.settings) storeData.settings = {};
+    storeData.settings.czmStockSchedule = sched;
+
+    const enabledEl = document.getElementById('czmSchedEnabled');
+    const modalEnabledEl = document.getElementById('modalCzmSchedEnabled');
+    const modeEl = document.getElementById('czmSchedMode');
+    const dailyTimeEl = document.getElementById('czmSchedDailyTime');
+    const modalDailyTimeEl = document.getElementById('modalCzmSchedDailyTime');
+    const intervalEl = document.getElementById('czmSchedIntervalHours');
+    const syncModeEl = document.getElementById('czmSchedSyncMode');
+    const catEl = document.getElementById('czmSchedCategory');
+    const lastRunLabel = document.getElementById('czmSchedLastRunLabel');
+    const lastSourceBadge = document.getElementById('czmSchedLastSourceBadge');
+    const nextLabel = document.getElementById('czmSchedNextLabel');
+    const modalNextLabel = document.getElementById('modalCzmSchedNextLabel');
+
+    const isEn = sched.autoRefreshEnabled !== false;
+    if (enabledEl) enabledEl.checked = isEn;
+    if (modalEnabledEl) modalEnabledEl.checked = isEn;
+    if (modeEl) modeEl.value = sched.scheduleMode || 'daily_time';
+    if (dailyTimeEl) dailyTimeEl.value = sched.dailyTime || '00:00';
+    if (modalDailyTimeEl) modalDailyTimeEl.value = sched.dailyTime || '00:00';
+    if (intervalEl) intervalEl.value = String(sched.intervalHours || 24);
+    if (syncModeEl) syncModeEl.value = sched.syncMode || 'full_discovery';
+    if (catEl) catEl.value = sched.category || 'all';
+
+    onCzmScheduleUiChange('sync');
+
+    if (sched.nextScheduledRunLabel && isEn) {
+        if (nextLabel) nextLabel.textContent = `Next Auto-Refresh: ${sched.nextScheduledRunLabel}`;
+        if (modalNextLabel) modalNextLabel.textContent = `Next: ${sched.nextScheduledRunLabel}`;
+    }
+
+    if (lastRunLabel) {
+        if (sched.lastRunIST) {
+            lastRunLabel.textContent = `Last stock refresh: ${sched.lastRunIST}`;
+        } else if (sched.lastRunAt) {
+            lastRunLabel.textContent = `Last stock refresh: ${new Date(sched.lastRunAt).toLocaleString('en-IN')}`;
+        } else {
+            lastRunLabel.textContent = 'Last stock refresh: Scheduled for 12:00 AM Midnight IST';
+        }
+    }
+
+    if (lastSourceBadge) {
+        if (sched.lastRunSource) {
+            lastSourceBadge.style.display = 'inline-block';
+            lastSourceBadge.textContent = sched.lastRunSource;
+        } else {
+            lastSourceBadge.style.display = 'none';
+        }
+    }
+}
+
+function onCzmScheduleUiChange(source) {
+    const pageEnEl = document.getElementById('czmSchedEnabled');
+    const modalEnEl = document.getElementById('modalCzmSchedEnabled');
+    const pageTimeEl = document.getElementById('czmSchedDailyTime');
+    const modalTimeEl = document.getElementById('modalCzmSchedDailyTime');
+
+    if (source === 'modal') {
+        if (pageEnEl && modalEnEl) pageEnEl.checked = modalEnEl.checked;
+        if (pageTimeEl && modalTimeEl) pageTimeEl.value = modalTimeEl.value;
+    } else if (source === 'page') {
+        if (modalEnEl && pageEnEl) modalEnEl.checked = pageEnEl.checked;
+        if (modalTimeEl && pageTimeEl) modalTimeEl.value = pageTimeEl.value;
+    }
+
+    const enabled = pageEnEl ? pageEnEl.checked : (modalEnEl ? modalEnEl.checked : true);
+    const mode = document.getElementById('czmSchedMode')?.value || 'daily_time';
+    const dailyTimeVal = pageTimeEl?.value || modalTimeEl?.value || '00:00';
+    const intervalVal = document.getElementById('czmSchedIntervalHours')?.value || '24';
+
+    const fieldsWrap = document.getElementById('czmSchedFieldsWrap');
+    const dailyGroup = document.getElementById('czmSchedDailyTimeGroup');
+    const intervalGroup = document.getElementById('czmSchedIntervalGroup');
+    const nextBadge = document.getElementById('czmSchedNextBadge');
+    const nextLabel = document.getElementById('czmSchedNextLabel');
+    const modalNextLabel = document.getElementById('modalCzmSchedNextLabel');
+
+    if (fieldsWrap) {
+        fieldsWrap.style.opacity = enabled ? '1' : '0.45';
+        fieldsWrap.style.pointerEvents = enabled ? 'auto' : 'none';
+    }
+    if (dailyGroup) dailyGroup.style.display = mode === 'daily_time' ? '' : 'none';
+    if (intervalGroup) intervalGroup.style.display = mode === 'interval' ? '' : 'none';
+
+    if (!enabled) {
+        if (nextBadge) {
+            nextBadge.style.background = 'rgba(245, 158, 11, 0.14)';
+            nextBadge.style.color = '#fbbf24';
+            nextBadge.style.borderColor = 'rgba(245, 158, 11, 0.35)';
+        }
+        if (nextLabel) nextLabel.textContent = 'Auto-Refresh Paused (Manual Only)';
+        if (modalNextLabel) modalNextLabel.textContent = 'Auto-Refresh Paused';
+    } else {
+        if (nextBadge) {
+            nextBadge.style.background = 'rgba(16, 185, 129, 0.16)';
+            nextBadge.style.color = '#34d399';
+            nextBadge.style.borderColor = 'rgba(16, 185, 129, 0.35)';
+        }
+        if (mode === 'daily_time') {
+            const [hh, mm] = dailyTimeVal.split(':').map(n => parseInt(n || '0', 10));
+            const suffix = hh >= 12 ? 'PM' : 'AM';
+            const h12 = String(hh % 12 || 12).padStart(2, '0');
+            const mStr = String(mm || 0).padStart(2, '0');
+            const midnightTag = (hh === 0 && mm === 0) ? ' Midnight' : '';
+            const txt = `Daily at ${h12}:${mStr} ${suffix}${midnightTag} IST`;
+            if (nextLabel) nextLabel.textContent = `Next Auto-Refresh: ${txt}`;
+            if (modalNextLabel) modalNextLabel.textContent = `Next: ${txt}`;
+        } else {
+            if (nextLabel) nextLabel.textContent = `Next Auto-Refresh: Every ${intervalVal} Hours`;
+            if (modalNextLabel) modalNextLabel.textContent = `Next: Every ${intervalVal} Hours`;
+        }
+    }
+}
+
+async function loadCzmStockSchedule() {
+    try {
+        const res = await fetch('/api/admin/czm-agent/schedule');
+        if (!res.ok) return;
+        const data = await res.json();
+        if (data && data.schedule) {
+            populateCzmScheduleUi(data.schedule);
+        }
+    } catch (e) {
+        console.warn("Could not load CZM stock schedule:", e);
+    }
+}
+
+async function saveCzmStockSchedule(source) {
+    if (source === 'modal') {
+        onCzmScheduleUiChange('modal');
+    } else {
+        onCzmScheduleUiChange('page');
+    }
+    const autoRefreshEnabled = document.getElementById('czmSchedEnabled')?.checked ?? true;
+    const scheduleMode = document.getElementById('czmSchedMode')?.value || 'daily_time';
+    const dailyTime = document.getElementById('czmSchedDailyTime')?.value || '00:00';
+    const intervalHours = parseInt(document.getElementById('czmSchedIntervalHours')?.value || '24', 10) || 24;
+    const syncMode = document.getElementById('czmSchedSyncMode')?.value || 'full_discovery';
+    const category = document.getElementById('czmSchedCategory')?.value || 'all';
+
+    try {
+        const res = await fetch('/api/admin/czm-agent/schedule', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+                autoRefreshEnabled,
+                scheduleMode,
+                dailyTime,
+                timezone: 'Asia/Kolkata',
+                intervalHours,
+                syncMode,
+                category,
+                maxPages: 0,
+                markUnmatchedOos: true
+            })
+        });
+        const data = await res.json();
+        if (data && data.success) {
+            if (data.schedule) populateCzmScheduleUi(data.schedule);
+            showToast(data.message || `Inventory daily ${dailyTime} IST auto-refresh schedule saved!`);
+        } else {
+            showToast(data.error || "Failed to save schedule", "error");
+        }
+    } catch (e) {
+        showToast("Error saving schedule", "error");
+    }
+}
+
+window.onCzmScheduleUiChange = onCzmScheduleUiChange;
+window.loadCzmStockSchedule = loadCzmStockSchedule;
+window.saveCzmStockSchedule = saveCzmStockSchedule;
 window.fetchCoworkerStatus = fetchCoworkerStatus;
 window.renderSubCategoryOptionsForSelect = renderSubCategoryOptionsForSelect;
 window.changeProductCategory = changeProductCategory;
@@ -11848,3 +13622,641 @@ window.downloadActiveReportTableCsv = downloadActiveReportTableCsv;
 window.printOfficialGstReport = printOfficialGstReport;
 window.saveCaConfigSettings = saveCaConfigSettings;
 window.sendGstReportToCa = sendGstReportToCa;
+
+// =========================================================================
+// WEBSITE VISITS & TRAFFIC ANALYTICS DASHBOARD
+// =========================================================================
+let _wvCurrentRange = '7d';
+let _wvSearchTimer = null;
+
+function setVisitsRange(rangeKey) {
+    _wvCurrentRange = rangeKey || '7d';
+    document.querySelectorAll('#wvRangePills .wv-range-btn').forEach(btn => {
+        const isActive = btn.dataset.range === _wvCurrentRange;
+        btn.classList.toggle('active', isActive);
+        btn.style.background = isActive ? 'var(--gold-light)' : 'transparent';
+        btn.style.color = isActive ? '#16110f' : 'var(--admin-text-muted)';
+        btn.style.fontWeight = isActive ? '700' : '600';
+    });
+    loadWebsiteVisitsAnalytics(false);
+}
+window.setVisitsRange = setVisitsRange;
+
+function debounceWebsiteVisitsSearch() {
+    if (_wvSearchTimer) clearTimeout(_wvSearchTimer);
+    _wvSearchTimer = setTimeout(() => loadWebsiteVisitsAnalytics(false), 320);
+}
+window.debounceWebsiteVisitsSearch = debounceWebsiteVisitsSearch;
+
+function exportWebsiteVisitsCsv() {
+    const url = `/api/admin/visits/export?range=${encodeURIComponent(_wvCurrentRange)}`;
+    window.open(url, '_blank');
+}
+window.exportWebsiteVisitsCsv = exportWebsiteVisitsCsv;
+
+async function loadWebsiteVisitsAnalytics(showFeedback = false, badgeOnly = false) {
+    try {
+        const device = document.getElementById('wvDeviceFilter')?.value || 'all';
+        const search = (document.getElementById('wvSearchInput')?.value || '').trim();
+        const qs = new URLSearchParams({
+            range: badgeOnly ? 'today' : _wvCurrentRange,
+            device: badgeOnly ? 'all' : device,
+            search: badgeOnly ? '' : search
+        });
+        const resp = await fetch(`/api/admin/visits/analytics?${qs.toString()}&t=${Date.now()}`, { cache: 'no-store' });
+        if (!resp.ok) throw new Error('Failed to load website visits');
+        const data = await resp.json();
+        if (!data || !data.success) throw new Error(data?.error || 'Invalid response');
+
+        const s = data.summary || {};
+        const navBadge = document.getElementById('countBadgeVisits');
+        if (navBadge) navBadge.textContent = Number(s.todayViews || 0).toLocaleString('en-IN');
+
+        if (badgeOnly) return;
+
+        // 1. KPI Cards
+        const setText = (id, val) => { const el = document.getElementById(id); if (el) el.textContent = val; };
+        setText('wvKpiLive', Number(s.liveVisitors30m || 0).toLocaleString('en-IN'));
+        setText('wvKpiLiveSub', `${Number(s.liveViews30m || 0).toLocaleString('en-IN')} views in last 30m`);
+        setText('wvKpiToday', Number(s.todayViews || 0).toLocaleString('en-IN'));
+        setText('wvKpiTodaySub', `${Number(s.todayUnique || 0).toLocaleString('en-IN')} unique visitors today`);
+        setText('wvKpiTotalViews', Number(s.totalViews || 0).toLocaleString('en-IN'));
+        setText('wvKpiAvgPages', `${Number(s.avgPagesPerVisitor || 0).toFixed(1)} pages / visitor`);
+        setText('wvKpiUnique', Number(s.uniqueVisitors || 0).toLocaleString('en-IN'));
+        setText('wvKpiMobilePct', `${Number(s.mobilePercent || 0).toFixed(0)}%`);
+        setText('wvKpiDeviceSub', `${Number(s.mobileViews || 0).toLocaleString('en-IN')} Mobile • ${Number(s.desktopViews || 0).toLocaleString('en-IN')} Desktop`);
+        setText('wvKpiProductViews', Number(s.productViews || 0).toLocaleString('en-IN'));
+
+        // 2. Daily Trend Bar Chart
+        const chartEl = document.getElementById('wvDailyChart');
+        if (chartEl) {
+            const trend = data.dailyTrend || [];
+            if (!trend.length) {
+                chartEl.innerHTML = '<div style="color: var(--admin-text-muted); font-size: 0.85rem; margin: auto;">No visits recorded for this period yet — storefront visits appear here in real time.</div>';
+            } else {
+                const maxViews = Math.max(1, ...trend.map(d => d.views || 0));
+                chartEl.innerHTML = trend.map(d => {
+                    const hPct = Math.max(6, Math.round(((d.views || 0) / maxViews) * 100));
+                    const shortDate = (d.date || '').slice(5);
+                    return `
+                        <div style="flex: 1; min-width: 44px; max-width: 72px; display: flex; flex-direction: column; align-items: center; gap: 5px; height: 100%; justify-content: flex-end;" title="${escapeHtml(d.date)}: ${d.views} page views (${d.uniqueVisitors} unique)">
+                            <div style="font-size: 0.7rem; font-weight: 700; color: var(--gold-light);">${d.views}</div>
+                            <div style="width: 100%; height: ${Math.max(10, Math.round(hPct * 1.15))}px; background: linear-gradient(180deg, #dfbd7c, #9b742c); border-radius: 6px 6px 2px 2px; box-shadow: 0 4px 12px rgba(197,160,89,0.22);"></div>
+                            <div style="font-size: 0.68rem; color: var(--admin-text-muted); white-space: nowrap;">${escapeHtml(shortDate)}</div>
+                        </div>`;
+                }).join('');
+            }
+        }
+
+        // 3. Traffic Sources
+        const srcEl = document.getElementById('wvSourcesList');
+        if (srcEl) {
+            const sources = data.trafficSources || [];
+            if (!sources.length) {
+                srcEl.innerHTML = '<div style="color: var(--admin-text-muted); font-size: 0.82rem;">No traffic sources recorded yet.</div>';
+            } else {
+                srcEl.innerHTML = sources.map(src => `
+                    <div>
+                        <div style="display: flex; justify-content: space-between; font-size: 0.82rem; margin-bottom: 4px;">
+                            <span style="color: #fff; font-weight: 600;">${escapeHtml(src.source)}</span>
+                            <span style="color: var(--gold-light); font-weight: 700;">${src.views} <span style="color: var(--admin-text-muted); font-weight: 400;">(${src.percent}% • ${src.uniqueVisitors} uniq)</span></span>
+                        </div>
+                        <div style="height: 6px; border-radius: 999px; background: rgba(255,255,255,0.08); overflow: hidden;">
+                            <div style="width: ${Math.min(100, Math.max(3, src.percent))}%; height: 100%; background: linear-gradient(90deg, #c5a059, #f1d396);"></div>
+                        </div>
+                    </div>`).join('');
+            }
+        }
+
+        // 4. OS Breakdown
+        const osEl = document.getElementById('wvOsList');
+        if (osEl) {
+            const osList = data.osBreakdown || [];
+            osEl.innerHTML = osList.length ? osList.map(o => `
+                <span style="background: rgba(255,255,255,0.05); border: 1px solid rgba(197,160,89,0.28); border-radius: 999px; padding: 5px 11px; font-size: 0.76rem; color: #f5efe6;">
+                    <strong>${escapeHtml(o.os)}</strong>: ${o.views} (${o.percent}%)
+                </span>`).join('') : '<span style="color: var(--admin-text-muted); font-size: 0.8rem;">No device data yet.</span>';
+        }
+
+        // 5. Top Viewed Products
+        const prodEl = document.getElementById('wvTopProductsList');
+        if (prodEl) {
+            const prods = data.topProducts || [];
+            prodEl.innerHTML = prods.length ? prods.map((p, i) => `
+                <div style="display: flex; justify-content: space-between; align-items: center; gap: 10px; padding: 7px 10px; background: rgba(255,255,255,0.03); border: 1px solid rgba(255,255,255,0.06); border-radius: 8px; font-size: 0.81rem;">
+                    <div style="min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;">
+                        <span style="color: var(--gold-light); font-weight: 700; margin-right: 6px;">#${i + 1}</span>
+                        <a href="product.html?id=${encodeURIComponent(p.productId)}" target="_blank" style="color: #fff; text-decoration: none; font-weight: 600;">${escapeHtml(p.productName || p.productId)}</a>
+                    </div>
+                    <span style="color: #7dd3fc; font-weight: 700; white-space: nowrap;">${p.views} views</span>
+                </div>`).join('') : '<div style="color: var(--admin-text-muted); font-size: 0.82rem;">No product views recorded yet.</div>';
+        }
+
+        // 6. Top Pages
+        const pagesEl = document.getElementById('wvTopPagesList');
+        if (pagesEl) {
+            const pages = data.topPages || [];
+            pagesEl.innerHTML = pages.length ? pages.map(pg => `
+                <div style="display: flex; justify-content: space-between; font-size: 0.8rem; padding: 4px 2px; border-bottom: 1px solid rgba(255,255,255,0.05);">
+                    <span style="color: #e5ddd5; font-family: ui-monospace, monospace;">${escapeHtml(pg.path)}</span>
+                    <span style="color: var(--gold-light); font-weight: 600;">${pg.views} <span style="color: var(--admin-text-muted); font-weight: 400;">(${pg.uniqueVisitors} uniq)</span></span>
+                </div>`).join('') : '<div style="color: var(--admin-text-muted); font-size: 0.82rem;">No pages recorded yet.</div>';
+        }
+
+        // 7. Recent Visits Table
+        const tbody = document.getElementById('wvRecentTbody');
+        if (tbody) {
+            const rows = data.recentVisits || [];
+            if (!rows.length) {
+                tbody.innerHTML = '<tr><td colspan="5" style="text-align: center; padding: 24px; color: var(--admin-text-muted);">No matching visits recorded yet. Open the storefront to see live visits stream in!</td></tr>';
+            } else {
+                tbody.innerHTML = rows.map(v => {
+                    const pageDisplay = v.productId
+                        ? `<a href="product.html?id=${encodeURIComponent(v.productId)}" target="_blank" style="color: var(--gold-light); font-weight: 600; text-decoration: none;">${escapeHtml(v.productName || v.productId)}</a><div style="font-size: 0.72rem; color: var(--admin-text-muted);">${escapeHtml(v.path)}?id=${escapeHtml(v.productId)}</div>`
+                        : `<span style="color: #fff; font-weight: 600;">${escapeHtml(v.path)}</span>${v.pageTitle ? `<div style="font-size: 0.72rem; color: var(--admin-text-muted); max-width: 280px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;">${escapeHtml(v.pageTitle)}</div>` : ''}`;
+                    const campHtml = v.utmCampaign
+                        ? `<div style="font-size: 0.7rem; color: var(--admin-text-muted); margin-top: 2px;">Campaign: ${escapeHtml(v.utmCampaign)}</div>`
+                        : '';
+                    const devIcon = v.deviceType === 'Mobile' ? 'fa-mobile-screen' : (v.deviceType === 'Tablet' ? 'fa-tablet-screen-button' : 'fa-desktop');
+                    return `
+                        <tr>
+                            <td style="white-space: nowrap; color: #e5ddd5;">${escapeHtml(v.createdAtIst || v.createdAt)}</td>
+                            <td>${pageDisplay}</td>
+                            <td>
+                                <span style="display: inline-block; padding: 3px 8px; border-radius: 6px; font-size: 0.74rem; font-weight: 600; background: rgba(197,160,89,0.16); color: #f1d396; border: 1px solid rgba(197,160,89,0.35);">${escapeHtml(v.trafficSource)}</span>
+                                ${campHtml}
+                            </td>
+                            <td style="white-space: nowrap;">
+                                <i class="fa-solid ${devIcon}" style="color: #7dd3fc; margin-right: 5px;"></i>
+                                <span>${escapeHtml(v.deviceType)} • ${escapeHtml(v.osName)} (${escapeHtml(v.browserName)})</span>
+                            </td>
+                            <td style="font-family: ui-monospace, monospace; font-size: 0.76rem; color: var(--admin-text-muted);">${escapeHtml(v.ipAddress || '-')}</td>
+                        </tr>`;
+                }).join('');
+            }
+        }
+
+        if (showFeedback && typeof showToast === 'function') {
+            showToast('Website visits analytics refreshed!');
+        }
+    } catch (err) {
+        console.error('[loadWebsiteVisitsAnalytics Error]', err);
+        if (showFeedback && typeof showToast === 'function') {
+            showToast('Could not load website visits: ' + err.message);
+        }
+    }
+}
+window.loadWebsiteVisitsAnalytics = loadWebsiteVisitsAnalytics;
+
+
+// ============================================================================
+// PRODUCT IMAGE CROP & DISPLAY FRAMING STUDIO (v106)
+// ============================================================================
+let _cropStudioState = {
+    productId: null,
+    context: null,      // 'table' | 'modal' | 'quick'
+    itemId: null,
+    targetUrl: '',
+    imgSrc: '',
+    x: 50,
+    y: 22,
+    zoom: 1,
+    fit: 'cover',
+    aspect: '1/1',
+    isDragging: false,
+    startClientX: 0,
+    startClientY: 0,
+    startX: 50,
+    startY: 22
+};
+
+function _findAdminProductById(pid) {
+    if (!storeData || !Array.isArray(storeData.products)) return null;
+    return storeData.products.find(p => String(p.id) === String(pid)) || null;
+}
+
+function _bindCropStudioDragOnce() {
+    const vp = document.getElementById('cropStageViewport');
+    if (!vp || vp.dataset.dragBound === '1') return;
+    vp.dataset.dragBound = '1';
+
+    vp.addEventListener('pointerdown', (e) => {
+        if (_cropStudioState.fit === 'contain' && _cropStudioState.zoom <= 1.01) return;
+        _cropStudioState.isDragging = true;
+        _cropStudioState.startClientX = e.clientX;
+        _cropStudioState.startClientY = e.clientY;
+        _cropStudioState.startX = _cropStudioState.x;
+        _cropStudioState.startY = _cropStudioState.y;
+        try { vp.setPointerCapture(e.pointerId); } catch (_) {}
+    });
+
+    vp.addEventListener('pointermove', (e) => {
+        if (!_cropStudioState.isDragging) return;
+        const rect = vp.getBoundingClientRect();
+        if (!rect.width || !rect.height) return;
+        const dxPct = ((e.clientX - _cropStudioState.startClientX) / rect.width) * 100;
+        const dyPct = ((e.clientY - _cropStudioState.startClientY) / rect.height) * 100;
+        // Dragging photo right moves focal point left (natural image drag feel)
+        const sensitivity = 1.25 / Math.max(1, _cropStudioState.zoom * 0.75);
+        _cropStudioState.x = Math.max(0, Math.min(100, Math.round(_cropStudioState.startX - dxPct * sensitivity)));
+        _cropStudioState.y = Math.max(0, Math.min(100, Math.round(_cropStudioState.startY - dyPct * sensitivity)));
+        _syncCropStudioInputsAndPreview();
+    });
+
+    const endDrag = (e) => {
+        if (!_cropStudioState.isDragging) return;
+        _cropStudioState.isDragging = false;
+        try { vp.releasePointerCapture(e.pointerId); } catch (_) {}
+    };
+    vp.addEventListener('pointerup', endDrag);
+    vp.addEventListener('pointercancel', endDrag);
+}
+
+function _syncCropStudioInputsAndPreview() {
+    const { x, y, zoom, fit, imgSrc } = _cropStudioState;
+    const sx = document.getElementById('cropSliderX');
+    const sy = document.getElementById('cropSliderY');
+    const sz = document.getElementById('cropSliderZoom');
+    const vx = document.getElementById('cropValX');
+    const vy = document.getElementById('cropValY');
+    const vz = document.getElementById('cropValZoom');
+
+    if (sx) sx.value = String(x);
+    if (sy) sy.value = String(y);
+    if (sz) sz.value = String(zoom);
+    if (vx) vx.textContent = `${Math.round(x)}%`;
+    if (vy) vy.textContent = `${Math.round(y)}%`;
+    if (vz) vz.textContent = `${Number(zoom).toFixed(2)}×`;
+
+    const covBtn = document.getElementById('cropFitCoverBtn');
+    const conBtn = document.getElementById('cropFitContainBtn');
+    if (covBtn) covBtn.classList.toggle('active', fit === 'cover');
+    if (conBtn) conBtn.classList.toggle('active', fit === 'contain');
+
+    const imgIds = ['cropStageImg', 'cropMiniImg1', 'cropMiniImg2', 'cropMiniImg3'];
+    imgIds.forEach(id => {
+        const img = document.getElementById(id);
+        if (!img) return;
+        if (imgSrc && img.getAttribute('src') !== imgSrc) {
+            img.src = imgSrc;
+        }
+        img.style.objectFit = fit;
+        img.style.objectPosition = `${x}% ${y}%`;
+        img.style.transformOrigin = `${x}% ${y}%`;
+        img.style.transform = `scale(${zoom})`;
+    });
+}
+
+function _openCropStudioInternal(prod, imgUrl, context, itemId) {
+    const backdrop = document.getElementById('imageCropStudioBackdrop');
+    if (!backdrop) return;
+
+    const existing = (prod && prod.imageFrame && typeof prod.imageFrame === 'object') ? prod.imageFrame : null;
+    const optSrc = getOptimizedImgUrl(imgUrl || (prod && prod.primaryImg) || '');
+
+    _cropStudioState = {
+        productId: prod ? String(prod.id) : null,
+        context: context || 'table',
+        itemId: itemId || null,
+        targetUrl: imgUrl || (prod && prod.primaryImg) || '',
+        imgSrc: optSrc || 'assets/placeholder-jewelry.svg',
+        x: existing && Number.isFinite(Number(existing.x)) ? Number(existing.x) : 50,
+        y: existing && Number.isFinite(Number(existing.y)) ? Number(existing.y) : 22,
+        zoom: existing && Number.isFinite(Number(existing.zoom)) ? Number(existing.zoom) : 1,
+        fit: (existing && existing.fit === 'contain') ? 'contain' : 'cover',
+        aspect: '1/1',
+        isDragging: false,
+        startClientX: 0,
+        startClientY: 0,
+        startX: 50,
+        startY: 22
+    };
+
+    const titleEl = document.getElementById('cropStudioTitle');
+    if (titleEl) {
+        const pname = prod && prod.name ? prod.name : 'Product Image';
+        titleEl.innerHTML = `<i class="fa-solid fa-crop-simple" style="color: var(--gold-light);"></i> <span>Crop &amp; Reframe — ${escapeHtml(pname)}</span>`;
+    }
+
+    const statusEl = document.getElementById('cropStudioStatusMsg');
+    if (statusEl) statusEl.style.display = 'none';
+
+    const varRow = document.getElementById('cropApplyVariantsRow');
+    const varChk = document.getElementById('cropApplyToDesignGroup');
+    if (varChk) varChk.checked = false;
+    if (varRow) {
+        const hasGroup = prod && prod.designGroup;
+        varRow.style.display = hasGroup ? 'flex' : 'none';
+    }
+
+    setCropStudioAspect('1/1', document.querySelector('#cropAspectTabs .crop-aspect-tab[data-aspect="1/1"]'));
+    _bindCropStudioDragOnce();
+    _syncCropStudioInputsAndPreview();
+    backdrop.classList.add('active');
+}
+
+function openImageCropStudioForProduct(productId) {
+    const prod = _findAdminProductById(productId);
+    if (!prod) {
+        showToast('Product not found.');
+        return;
+    }
+    _openCropStudioInternal(prod, prod.primaryImg || (prod.gallery && prod.gallery[0]) || '', 'table', null);
+}
+window.openImageCropStudioForProduct = openImageCropStudioForProduct;
+
+function openImageCropStudioForItem(imgId, context) {
+    const list = context === 'modal' ? modalEditingProductImages : quickEditingProductImages;
+    const item = (list || []).find(i => String(i.id) === String(imgId));
+    const pid = context === 'modal'
+        ? (document.getElementById('editProductId') ? document.getElementById('editProductId').value : '')
+        : quickCurrentProductId;
+    const prod = pid ? _findAdminProductById(pid) : null;
+    if (!item && !prod) {
+        showToast('Please save the product first or select an image.');
+        return;
+    }
+    _openCropStudioInternal(prod, item ? item.url : (prod ? prod.primaryImg : ''), context, imgId);
+}
+window.openImageCropStudioForItem = openImageCropStudioForItem;
+
+function closeImageCropStudio() {
+    const backdrop = document.getElementById('imageCropStudioBackdrop');
+    if (backdrop) backdrop.classList.remove('active');
+}
+window.closeImageCropStudio = closeImageCropStudio;
+
+function setCropStudioAspect(aspect, btnEl) {
+    _cropStudioState.aspect = aspect;
+    const vp = document.getElementById('cropStageViewport');
+    if (vp) {
+        vp.classList.remove('aspect-1-1', 'aspect-4-5', 'aspect-5-4');
+        if (aspect === '4/5') vp.classList.add('aspect-4-5');
+        else if (aspect === '5/4') vp.classList.add('aspect-5-4');
+        else vp.classList.add('aspect-1-1');
+    }
+    document.querySelectorAll('#cropAspectTabs .crop-aspect-tab').forEach(b => b.classList.remove('active'));
+    if (btnEl) btnEl.classList.add('active');
+}
+window.setCropStudioAspect = setCropStudioAspect;
+
+function setCropStudioFit(fit) {
+    _cropStudioState.fit = (fit === 'contain') ? 'contain' : 'cover';
+    if (_cropStudioState.fit === 'contain' && _cropStudioState.zoom === 1) {
+        _cropStudioState.x = 50;
+        _cropStudioState.y = 50;
+    }
+    _syncCropStudioInputsAndPreview();
+}
+window.setCropStudioFit = setCropStudioFit;
+
+function onCropStudioSliderInput() {
+    const sx = document.getElementById('cropSliderX');
+    const sy = document.getElementById('cropSliderY');
+    const sz = document.getElementById('cropSliderZoom');
+    if (sx) _cropStudioState.x = parseFloat(sx.value) || 50;
+    if (sy) _cropStudioState.y = parseFloat(sy.value) || 22;
+    if (sz) _cropStudioState.zoom = parseFloat(sz.value) || 1;
+    _syncCropStudioInputsAndPreview();
+}
+window.onCropStudioSliderInput = onCropStudioSliderInput;
+
+function applyCropStudioPreset(x, y, zoom, fit) {
+    _cropStudioState.x = x;
+    _cropStudioState.y = y;
+    _cropStudioState.zoom = zoom;
+    _cropStudioState.fit = fit || 'cover';
+    _syncCropStudioInputsAndPreview();
+}
+window.applyCropStudioPreset = applyCropStudioPreset;
+
+function resetCropStudioDefaults() {
+    applyCropStudioPreset(50, 22, 1, 'cover');
+}
+window.resetCropStudioDefaults = resetCropStudioDefaults;
+
+async function _persistImageFrameToServer(payload) {
+    const resp = await fetch('/api/admin/product/image-frame', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(payload)
+    });
+    const data = await resp.json();
+    if (!resp.ok || !data.success) {
+        throw new Error(data.error || 'Failed to save image framing');
+    }
+    return data;
+}
+
+async function saveImageCropStudioFraming() {
+    const btn = document.getElementById('btnApplyDisplayFrame');
+    const statusEl = document.getElementById('cropStudioStatusMsg');
+    const pid = _cropStudioState.productId;
+    if (!pid) {
+        showToast('Save the new product first before applying display framing.');
+        return;
+    }
+
+    const frame = {
+        x: Math.round(_cropStudioState.x * 10) / 10,
+        y: Math.round(_cropStudioState.y * 10) / 10,
+        zoom: Math.round(_cropStudioState.zoom * 100) / 100,
+        fit: _cropStudioState.fit
+    };
+    const applyGroup = !!(document.getElementById('cropApplyToDesignGroup') && document.getElementById('cropApplyToDesignGroup').checked);
+
+    if (btn) {
+        btn.disabled = true;
+        btn.innerHTML = '<i class="fa-solid fa-spinner fa-spin"></i> Saving Display Framing...';
+    }
+    try {
+        const res = await _persistImageFrameToServer({
+            productId: pid,
+            imageFrame: frame,
+            applyToDesignGroup: applyGroup
+        });
+
+        // Update local storeData in memory immediately
+        const mainProd = _findAdminProductById(pid);
+        if (mainProd) {
+            mainProd.imageFrame = { ...frame };
+            if (applyGroup && mainProd.designGroup && Array.isArray(storeData.products)) {
+                storeData.products.forEach(pr => {
+                    if (pr && pr.designGroup === mainProd.designGroup) pr.imageFrame = { ...frame };
+                });
+            }
+        }
+        if (typeof filterAdminProducts === 'function') filterAdminProducts();
+
+        if (statusEl) {
+            statusEl.textContent = `Display framing saved live (${res.updatedCount || 1} piece${(res.updatedCount || 1) > 1 ? 's' : ''} updated)!`;
+            statusEl.style.display = 'block';
+        }
+        showToast(`Display framing saved live for ${res.updatedCount || 1} piece(s)!`);
+    } catch (err) {
+        showToast('Error: ' + (err.message || err));
+    } finally {
+        if (btn) {
+            btn.disabled = false;
+            btn.innerHTML = '<i class="fa-solid fa-check"></i> Apply Display Framing (Instant &amp; Non-Destructive)';
+        }
+    }
+}
+window.saveImageCropStudioFraming = saveImageCropStudioFraming;
+
+async function clearImageCropStudioFraming() {
+    const pid = _cropStudioState.productId;
+    if (!pid) return;
+    const applyGroup = !!(document.getElementById('cropApplyToDesignGroup') && document.getElementById('cropApplyToDesignGroup').checked);
+    try {
+        await _persistImageFrameToServer({
+            productId: pid,
+            reset: true,
+            applyToDesignGroup: applyGroup
+        });
+        const mainProd = _findAdminProductById(pid);
+        if (mainProd) {
+            delete mainProd.imageFrame;
+            if (applyGroup && mainProd.designGroup && Array.isArray(storeData.products)) {
+                storeData.products.forEach(pr => {
+                    if (pr && pr.designGroup === mainProd.designGroup) delete pr.imageFrame;
+                });
+            }
+        }
+        resetCropStudioDefaults();
+        if (typeof filterAdminProducts === 'function') filterAdminProducts();
+        showToast('Custom framing cleared back to default.');
+    } catch (err) {
+        showToast('Could not clear framing: ' + (err.message || err));
+    }
+}
+window.clearImageCropStudioFraming = clearImageCropStudioFraming;
+
+async function saveImageCropStudioCroppedCopy() {
+    const btn = document.getElementById('btnSaveCroppedCopy');
+    const statusEl = document.getElementById('cropStudioStatusMsg');
+    const pid = _cropStudioState.productId;
+    const srcImg = document.getElementById('cropStageImg');
+    if (!pid || !srcImg || !srcImg.naturalWidth) {
+        showToast('Image is not fully loaded yet. Please wait a moment and try again.');
+        return;
+    }
+
+    if (btn) {
+        btn.disabled = true;
+        btn.innerHTML = '<i class="fa-solid fa-spinner fa-spin"></i> Rendering &amp; Uploading Cropped Photo...';
+    }
+
+    try {
+        // Compute exact output dimensions matching active preview aspect ratio
+        let outW = 1000, outH = 1000;
+        if (_cropStudioState.aspect === '4/5') { outW = 960; outH = 1200; }
+        else if (_cropStudioState.aspect === '5/4') { outW = 1200; outH = 960; }
+
+        const canvas = document.createElement('canvas');
+        canvas.width = outW;
+        canvas.height = outH;
+        const ctx = canvas.getContext('2d');
+        ctx.fillStyle = '#ffffff';
+        ctx.fillRect(0, 0, outW, outH);
+
+        // Load clean same-origin copy for canvas export
+        const imgObj = await new Promise((resolve, reject) => {
+            const im = new Image();
+            im.crossOrigin = 'anonymous';
+            im.onload = () => resolve(im);
+            im.onerror = () => reject(new Error('Could not load image for cropping'));
+            im.src = _cropStudioState.imgSrc + (_cropStudioState.imgSrc.includes('?') ? '&' : '?') + '_crop=' + Date.now();
+        });
+
+        const iw = imgObj.naturalWidth;
+        const ih = imgObj.naturalHeight;
+        const scaleBase = _cropStudioState.fit === 'contain'
+            ? Math.min(outW / iw, outH / ih)
+            : Math.max(outW / iw, outH / ih);
+        const drawW = iw * scaleBase;
+        const drawH = ih * scaleBase;
+        const fx = _cropStudioState.x / 100;
+        const fy = _cropStudioState.y / 100;
+        const baseX = (outW - drawW) * fx;
+        const baseY = (outH - drawH) * fy;
+
+        const z = _cropStudioState.zoom || 1;
+        const origX = outW * fx;
+        const origY = outH * fy;
+
+        ctx.save();
+        ctx.translate(origX, origY);
+        ctx.scale(z, z);
+        ctx.translate(-origX, -origY);
+        ctx.drawImage(imgObj, baseX, baseY, drawW, drawH);
+        ctx.restore();
+
+        const blob = await new Promise(res => canvas.toBlob(res, 'image/webp', 0.92));
+        if (!blob) throw new Error('Canvas export failed');
+
+        const formData = new FormData();
+        formData.append('file', blob, `cropped_${pid}_${Date.now()}.webp`);
+        const upResp = await fetch('/api/upload', { method: 'POST', body: formData });
+        const upData = await upResp.json();
+        if (!upResp.ok || !upData.url) {
+            throw new Error(upData.error || 'Upload failed');
+        }
+
+        // Persist the new cropped image URL & reset CSS offset to clean center (50/50, 1x)
+        const saveRes = await _persistImageFrameToServer({
+            productId: pid,
+            croppedImageUrl: upData.url,
+            targetImageUrl: _cropStudioState.targetUrl,
+            imageFrame: { x: 50, y: 50, zoom: 1, fit: 'cover' }
+        });
+
+        // Update local memory + active modals cleanly
+        const mainProd = _findAdminProductById(pid);
+        if (mainProd) {
+            if (!_cropStudioState.targetUrl || mainProd.primaryImg === _cropStudioState.targetUrl) {
+                mainProd.primaryImg = upData.url;
+            }
+            mainProd.imageFrame = { x: 50, y: 50, zoom: 1, fit: 'cover' };
+            if (Array.isArray(mainProd.gallery)) {
+                const gi = mainProd.gallery.indexOf(_cropStudioState.targetUrl);
+                if (gi >= 0) mainProd.gallery[gi] = upData.url;
+                else mainProd.gallery.unshift(upData.url);
+            }
+            if (Array.isArray(mainProd.images)) {
+                const im = mainProd.images.find(x => x && x.url === _cropStudioState.targetUrl);
+                if (im) im.url = upData.url;
+            }
+        }
+
+        if (_cropStudioState.context === 'modal' && _cropStudioState.itemId) {
+            const it = (modalEditingProductImages || []).find(i => String(i.id) === String(_cropStudioState.itemId));
+            if (it) it.url = upData.url;
+            if (typeof renderProductImagesManagerGrid === 'function') renderProductImagesManagerGrid('modal');
+        } else if (_cropStudioState.context === 'quick' && _cropStudioState.itemId) {
+            const it = (quickEditingProductImages || []).find(i => String(i.id) === String(_cropStudioState.itemId));
+            if (it) it.url = upData.url;
+            if (typeof renderProductImagesManagerGrid === 'function') renderProductImagesManagerGrid('quick');
+        }
+
+        _cropStudioState.targetUrl = upData.url;
+        _cropStudioState.imgSrc = upData.url;
+        applyCropStudioPreset(50, 50, 1, 'cover');
+        if (typeof filterAdminProducts === 'function') filterAdminProducts();
+
+        if (statusEl) {
+            statusEl.textContent = 'Permanently cropped image uploaded & applied live!';
+            statusEl.style.display = 'block';
+        }
+        showToast('Cropped image saved & applied live!');
+    } catch (err) {
+        console.error('[Crop Studio Error]', err);
+        showToast('Could not save cropped copy: ' + (err.message || err));
+    } finally {
+        if (btn) {
+            btn.disabled = false;
+            btn.innerHTML = '<i class="fa-solid fa-scissors"></i> Save Permanently Cropped Image Copy';
+        }
+    }
+}
+window.saveImageCropStudioCroppedCopy = saveImageCropStudioCroppedCopy;
