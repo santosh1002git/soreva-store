@@ -476,14 +476,11 @@ def calculate_pricing(wholesale_inr, markup=PROFIT_MARKUP, flat=PROFIT_FLAT):
     Calculate retail and original prices from wholesale INR.
     
     usdWholesale = exact data-price from CZMakers (INR wholesale cost)
-    priceINR = usdWholesale × profitMarkup + profitFlat (rounded to nearest ₹100 - 1)
-    originalPriceINR = priceINR × 1.1 (rounded to nearest ₹100 - 1, for strikethrough)
+    priceINR = round(usdWholesale × profitMarkup + profitFlat)
+    originalPriceINR = round(priceINR × 1.1)
     """
-    retail_inr = max(
-        MIN_RETAIL_INR,
-        int(round((wholesale_inr * markup + flat) / 100) * 100) - 1
-    )
-    orig_inr = int(round(retail_inr * STRIKETHROUGH_FACTOR / 100) * 100) - 1
+    retail_inr = int(round(wholesale_inr * markup + flat))
+    orig_inr = int(round(retail_inr * STRIKETHROUGH_FACTOR))
     return retail_inr, orig_inr
 
 

@@ -29,6 +29,11 @@ import re
 import argparse
 import http.cookiejar
 import urllib.parse
+import threading
+import subprocess
+import tempfile
+import colorsys
+from collections import defaultdict
 from concurrent.futures import ThreadPoolExecutor, as_completed
 from datetime import datetime
 
@@ -43,70 +48,104 @@ STATUS_PATH = os.path.join(PROJECT_DIR, 'data', 'czm-sync-status.json')
 STOP_FLAG_PATH = os.path.join(PROJECT_DIR, 'data', 'czm-sync-stop.flag')
 
 BASE_URL = "https://czmakers.com"
-PAGE_DELAY = 0.25
-AVAIL_CHECK_WORKERS = 6
+PAGE_DELAY = 0.75
+AVAIL_CHECK_WORKERS = 3
+_AUTH_LOCK = threading.Lock()
 
 HEADERS = {
-    'User-Agent': 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36',
-    'Accept': 'text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8',
+    'User-Agent': 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/122.0.0.0 Safari/537.36',
+    'Accept': 'text/html,application/xhtml+xml,application/xml;q=0.9,image/avif,image/webp,*/*;q=0.8',
+    'Accept-Language': 'en-US,en;q=0.9',
+    'Sec-Ch-Ua': '"Chromium";v="122", "Not(A:Brand";v="24", "Google Chrome";v="122"',
+    'Sec-Ch-Ua-Mobile': '?0',
+    'Sec-Ch-Ua-Platform': '"macOS"',
+    'Upgrade-Insecure-Requests': '1',
 }
 
-# ─── Comprehensive CZMakers Category Catalog (32 categories) ──────────
+# ─── Active CZMakers Category Catalog (18 Authoritative Subcategories, Excluding Silver & Accessories) ──
 ALL_CZM_CATEGORIES = [
-    # ─── Necklaces ───
-    ('necklaces',                     'necklace',    'Necklaces'),
-    ('choker-necklaces',              'necklace',    'Choker Necklaces'),
-    ('traditional-necklaces',         'necklace',    'Traditional Necklaces'),
     ('bridal-necklaces',              'necklace',    'Bridal Necklaces'),
-    ('classic-necklace',              'necklace',    'Classic Necklaces'),
     ('collar-necklace',               'necklace',    'Collar Necklaces'),
-    ('mangalsutra',                   'necklace',    'Mangalsutra'),
+    ('classic-necklace',              'necklace',    'Classic Necklaces'),
+    ('traditional-necklaces',         'necklace',    'Traditional Necklaces'),
     ('aurous-collection',             'necklace',    'Aurous Collection'),
-
-    # ─── Earrings ───
-    ('earrings',                      'earrings',    'Earrings'),
-    ('jhumka-earrings',               'earrings',    'Jhumka Earrings'),
     ('big-size-earrings',             'earrings',    'Big Size Earrings'),
+    ('tops-&-studs',                  'earrings',    'Tops & Studs'),
     ('medium-earrings',               'earrings',    'Medium Earrings'),
     ('small-earrings',                'earrings',    'Small Earrings'),
-    ('tops-&-studs',                  'earrings',    'Tops & Studs'),
-    ('tops-and-studs',                'earrings',    'Tops & Studs'),
-
-    # ─── Finger Rings ───
-    ('finger-rings',                  'rings',       'Finger Rings'),
+    ('jhumka-earrings',               'earrings',    'Jhumka Earrings'),
     ('cz-finger-rings',               'rings',       'CZ Finger Rings'),
-
-    # ─── Pendants ───
-    ('pendants',                      'pendants',    'Pendants'),
     ('cz-pendant-set',                'pendants',    'CZ Pendant Sets'),
-    ('pendant-with-broad-chain',      'pendants',    'Pendants with Broad Chain'),
     ('pendant-with-medium-chain',     'pendants',    'Pendants with Medium Chain'),
-
-    # ─── Wristwear (Bangles & Bracelets) ───
-    ('wristwear',                     'wristwear',   'Wristwear'),
-    ('cz-bangles',                    'wristwear',   'CZ Bangles'),
+    ('pendant-with-broad-chain',      'pendants',    'Pendants with Broad Chain'),
+    ('mangalsutra',                   'pendants',    'CZ Mangalsutra'),
     ('cz-braclets',                   'wristwear',   'CZ Bracelets'),
-    ('cz-bracelets',                  'wristwear',   'CZ Bracelets'),
+    ('cz-bangles',                    'wristwear',   'CZ Bangles'),
     ('bracelets-rings-combo',         'wristwear',   'Bracelets & Rings Combo'),
-
-    # ─── Silver Jewellery ───
-    ('silver-jewellery',              'silver',      'Silver Jewellery'),
-    ('sterling-silver',               'silver',      'Sterling Silver'),
-    ('925-sterling-silver-earrings',  'silver',      '925 Sterling Silver Earrings'),
-    ('925-sterling-finger-rings',     'silver',      '925 Sterling Finger Rings'),
-    ('925-sterling-silver-pendants',  'silver',      '925 Sterling Silver Pendants'),
-
-    # ─── Accessories ───
-    ('accessories',                   'accessories', 'Accessories'),
-    ('cz-accessories',                'accessories', 'CZ Accessories'),
-    ('cz-brooch',                     'accessories', 'CZ Brooches'),
-    ('mangtika',                      'accessories', 'Mangtika'),
 ]
+
+# Exact (catId, subCatId) mapping for CZMakers /filter JSON endpoint
+CZM_SLUG_FILTER_IDS = {
+    'bridal-necklaces':          (1, 2),
+    'collar-necklace':           (1, 11),
+    'classic-necklace':          (1, 12),
+    'traditional-necklaces':     (1, 18),
+    'aurous-collection':         (1, 53),
+    'big-size-earrings':         (3, 4),
+    'tops-&-studs':              (3, 8),
+    'medium-earrings':           (3, 16),
+    'small-earrings':            (3, 19),
+    'jhumka-earrings':           (3, 20),
+    'cz-finger-rings':           (5, 15),
+    'cz-pendant-set':            (9, 13),
+    'pendant-with-medium-chain': (9, 59),
+    'pendant-with-broad-chain':  (9, 60),
+    'mangalsutra':               (9, 75),
+    'cz-braclets':               (10, 14),
+    'cz-bangles':                (10, 17),
+    'bracelets-rings-combo':     (10, 67),
+}
+
+# Authoritative mapping from CZMakers categoryId / data-cat to Sorèva (category, subCategory)
+DATA_CAT_MAP = {
+    '2':  ('necklace',  'Bridal Necklaces'),
+    '11': ('necklace',  'Collar Necklaces'),
+    '12': ('necklace',  'Classic Necklaces'),
+    '18': ('necklace',  'Traditional Necklaces'),
+    '53': ('necklace',  'Aurous Collection'),
+    '74': ('necklace',  'Necklaces'),
+    '4':  ('earrings',  'Big Size Earrings'),
+    '8':  ('earrings',  'Tops & Studs'),
+    '16': ('earrings',  'Medium Earrings'),
+    '19': ('earrings',  'Small Earrings'),
+    '20': ('earrings',  'Jhumka Earrings'),
+    '63': ('earrings',  'Earrings'),
+    '64': ('earrings',  'Earrings'),
+    '15': ('rings',     'CZ Finger Rings'),
+    '13': ('pendants',  'CZ Pendant Sets'),
+    '59': ('pendants',  'Pendants with Medium Chain'),
+    '60': ('pendants',  'Pendants with Broad Chain'),
+    '75': ('pendants',  'CZ Mangalsutra'),
+    '14': ('wristwear', 'CZ Bracelets'),
+    '17': ('wristwear', 'CZ Bangles'),
+    '67': ('wristwear', 'Bracelets & Rings Combo'),
+}
+
+# Strict bypass data-cat IDs on CZMakers (Silver Jewellery catId=22 & CZ Accessories catId=24)
+BYPASS_DATA_CATS = {'23', '33', '54', '61', '62', '65', '66'}
+
+# Strict bypass categories: never crawled, never inserted, purged from DB/inventory
+BYPASS_CATEGORIES = {
+    'silver', 'accessories', 'silver-jewellery', 'cz-accessories', 
+    'cz-brooch', 'mangtika', '925-sterling-silver-earrings', 
+    '925-sterling-finger-rings', '925-sterling-silver-pendants'
+}
 
 
 # ─── Global State Logger ──────────────────────────────────────────────
 class AgentStatusTracker:
     def __init__(self, mode="full_discovery", user_email="sonal.belchada@gmail.com"):
+        self.lock = threading.Lock()
         self.mode = mode
         self.status = "running"
         self.step = "Initializing agent..."
@@ -132,31 +171,40 @@ class AgentStatusTracker:
         self._write_status()
 
     def log(self, message):
-        timestamp = datetime.now().strftime("%H:%M:%S")
-        entry = f"[{timestamp}] {message}"
-        print(entry)
-        self.logs.append(entry)
-        if len(self.logs) > 50:
-            self.logs = self.logs[-50:]
-        self.step = message
-        self._write_status()
+        with self.lock:
+            timestamp = datetime.now().strftime("%H:%M:%S")
+            entry = f"[{timestamp}] {message}"
+            print(entry, flush=True)
+            self.logs.append(entry)
+            if len(self.logs) > 60:
+                self.logs = self.logs[-60:]
+            self.step = message
+            self._write_status()
 
     def update_progress(self, cat="", page=0, **kwargs):
-        if cat:
-            self.current_category = cat
-        if page:
-            self.current_page = page
-        for k, v in kwargs.items():
-            if k in self.stats:
-                self.stats[k] = v
-        self._write_status()
+        with self.lock:
+            if cat:
+                self.current_category = cat
+            if page:
+                self.current_page = page
+            for k, v in kwargs.items():
+                if k in self.stats:
+                    self.stats[k] = v
+            self._write_status()
 
     def finish(self, status="completed", message=""):
-        self.status = status
-        self.completed_at = datetime.utcnow().isoformat() + "Z"
-        if message:
-            self.log(message)
-        self._write_status()
+        with self.lock:
+            self.status = status
+            self.completed_at = datetime.utcnow().isoformat() + "Z"
+            if message:
+                timestamp = datetime.now().strftime("%H:%M:%S")
+                entry = f"[{timestamp}] {message}"
+                print(entry, flush=True)
+                self.logs.append(entry)
+                if len(self.logs) > 60:
+                    self.logs = self.logs[-60:]
+                self.step = message
+            self._write_status()
 
     def _write_status(self):
         self.updated_at = datetime.utcnow().isoformat() + "Z"
@@ -173,7 +221,7 @@ class AgentStatusTracker:
             "updatedAt": self.updated_at,
             "completedAt": self.completed_at,
             "durationSeconds": round(time.time() - self.start_time, 1),
-            "recentLogs": self.logs[-35:],
+            "recentLogs": self.logs[-40:],
         }
         try:
             tmp_path = STATUS_PATH + ".tmp"
@@ -229,17 +277,366 @@ def normalize_czm_plating(raw_str):
     return 'gold'
 
 
+def convert_czm_usd_to_inr(raw_usd_price):
+    """
+    Convert CZMakers USD price (returned when session is non-India / via proxy)
+    back to the exact CZMakers INR wholesale price.
+    CZMakers computes INR = round(M / 1.11, 2) and USD = round(M / (1.11 * 62), 2) = round(M / 68.82, 2)
+    where M is an integer and 1 USD = 62 INR (0.01612903225-USD).
+    """
+    try:
+        val = float(raw_usd_price or 0.0)
+    except (ValueError, TypeError):
+        return 0.0
+    if val <= 0:
+        return 0.0
+    return round(round(val * 68.82) / 1.11, 2)
+
+
 def calculate_retail_pricing(wholesale_inr, profit_markup=2.2, profit_flat=0):
     """
-    Compute luxury retail price and original strikethrough price from CZM wholesale INR.
-    - Min retail floor: ₹1,499
-    - Retail formula: round to nearest 100 minus 1
-    - Original strikethrough: ~1.1x retail, round to nearest 100 minus 1
+    Compute retail price and original strikethrough price from CZM wholesale INR.
+    - Retail formula: round(wholesale * profit_markup + profit_flat)
+    - Original strikethrough: round(retail * 1.1)
     """
     wholesale = float(wholesale_inr)
-    retail = max(1499, int(round((wholesale * profit_markup + profit_flat) / 100) * 100) - 1)
-    orig = int(round(retail * 1.1 / 100) * 100) - 1
+    retail = int(round(wholesale * profit_markup + profit_flat))
+    orig = int(round(retail * 1.1))
     return retail, orig
+
+
+# ─── Latest-First Design Sorting & Image Resizing Helpers ────────────
+def normalize_design_date(raw_date):
+    """
+    Return canonical YYYY-MM-DD design date if valid and not in the future (filters out manual typo dates like 2029-03-26).
+    """
+    if not raw_date:
+        return ""
+    s = str(raw_date).strip()
+    m = re.match(r'^(\d{4}-\d{2}-\d{2})', s)
+    if not m:
+        return ""
+    d_str = m.group(1)
+    today_str = datetime.utcnow().strftime('%Y-%m-%d')
+    if "1995-01-01" <= d_str <= today_str:
+        return d_str
+    return ""
+
+
+def extract_valid_design_date(item):
+    """Extract normalized YYYY-MM-DD design date from top-level czmAddedDate or more_details.czmAddedDate."""
+    if not isinstance(item, dict):
+        return ""
+    top_d = normalize_design_date(item.get('czmAddedDate'))
+    if top_d:
+        return top_d
+    md = item.get('more_details')
+    if isinstance(md, str) and md.strip().startswith('{'):
+        try:
+            md = json.loads(md)
+        except Exception:
+            md = None
+    if isinstance(md, dict):
+        md_d = normalize_design_date(md.get('czmAddedDate'))
+        if md_d:
+            return md_d
+    return ""
+
+
+def extract_numeric_czm_id(item):
+    """Extract numeric CZMakers product ID (e.g. czm_52882 -> 52882) for monotonic tie-breaking."""
+    if not isinstance(item, dict):
+        return 0
+    for raw_val in (item.get('id'), item.get('pid')):
+        if raw_val:
+            s = str(raw_val).strip()
+            if s.startswith('czm_'):
+                s = s[4:]
+            if s.isdigit():
+                return int(s)
+    md = item.get('more_details')
+    if isinstance(md, dict) and str(md.get('czmId') or '').isdigit():
+        return int(md['czmId'])
+    return 0
+
+
+def latest_design_sort_key(item):
+    """
+    Sort key for descending order (reverse=True):
+    1. In-Stock active items first (1 > 0), Out-of-Stock / disabled below
+    2. Valid CZMakers design date (YYYY-MM-DD, fallback to dateAdded for manual non-CZM items)
+    3. Monotonic numeric CZMakers ID (higher ID = newer design)
+    4. Normalized dateAdded
+    """
+    if not isinstance(item, dict):
+        return (0, "", 0, "")
+    is_disabled = bool(item.get('disabled')) or (item.get('active') in (0, False))
+    status_str = str(item.get('stockStatus') or 'In Stock').strip().lower()
+    qty = item.get('stockQty', 15)
+    try:
+        qty_num = int(qty) if qty is not None else 15
+    except (ValueError, TypeError):
+        qty_num = 15
+    in_stock_rank = 0 if (is_disabled or status_str in ('out of stock', 'disabled') or qty_num <= 0) else 1
+
+    czm_num = extract_numeric_czm_id(item)
+    design_date = extract_valid_design_date(item)
+    date_added_norm = normalize_design_date(item.get('dateAdded'))
+    if not design_date and czm_num == 0 and date_added_norm:
+        design_date = date_added_norm
+
+    return (in_stock_rank, design_date, czm_num, date_added_norm)
+
+
+def sync_and_resize_product_images(sd_products, ssl_ctx=None, tracker=None):
+    """
+    Pulls any missing active product images from indian-jewellery.com and encodes dual-tier WebP variants:
+    - {stem}_sm.webp : max 360x480, quality=76 (~8-12 KB) for fast storefront grid cards & carousels
+    - {stem}.webp    : max 720x960, quality=80 (~22-30 KB) for Quick View & Product Detail zoom
+    Preserves existing {stem}.webp files unless missing or > 68 KB.
+    """
+    try:
+        from PIL import Image
+    except ImportError:
+        if tracker:
+            tracker.log("⚠ Pillow (PIL) not installed; skipping local WebP image resize.")
+        return
+
+    img_cache_dir = os.path.join(PROJECT_DIR, 'data', 'img_cache')
+    os.makedirs(img_cache_dir, exist_ok=True)
+
+    # Collect unique image filenames for active in-stock products (primaryImg, hoverImg, gallery)
+    needed_filenames = []
+    seen_fn = set()
+
+    def _extract_czm_fn(url_str):
+        if not url_str or not isinstance(url_str, str):
+            return ""
+        u = url_str.strip()
+        if 'indian-jewellery.com' not in u and not u.startswith('/api/img/'):
+            return ""
+        fn = u.split('/')[-1].split('?')[0].strip()
+        if not fn or '.' not in fn:
+            return ""
+        if fn.endswith('_sm.webp'):
+            fn = fn[:-8] + '.jpg'
+        elif fn.endswith('.webp'):
+            fn = fn[:-5] + '.jpg'
+        return fn
+
+    for p in sd_products:
+        if not isinstance(p, dict):
+            continue
+        if p.get('disabled') or p.get('active') in (0, False) or str(p.get('stockStatus') or '').lower() == 'out of stock':
+            continue
+        for raw_u in (p.get('primaryImg'), p.get('hoverImg')):
+            fn = _extract_czm_fn(raw_u)
+            if fn and fn not in seen_fn:
+                seen_fn.add(fn)
+                needed_filenames.append(fn)
+        gal = p.get('gallery')
+        if isinstance(gal, list):
+            for gu in gal:
+                fn = _extract_czm_fn(gu)
+                if fn and fn not in seen_fn:
+                    seen_fn.add(fn)
+                    needed_filenames.append(fn)
+
+    if not needed_filenames:
+        return
+
+    try:
+        existing_files = set(os.listdir(img_cache_dir))
+    except Exception:
+        existing_files = set()
+
+    to_download = []
+    to_resize_local = []
+
+    for fn in needed_filenames:
+        stem, _ = os.path.splitext(fn)
+        webp_name = f"{stem}.webp"
+        sm_webp_name = f"{stem}_sm.webp"
+        has_orig = fn in existing_files
+        has_webp = webp_name in existing_files
+        has_sm = sm_webp_name in existing_files
+
+        if not has_orig and not has_webp:
+            to_download.append(fn)
+        else:
+            needs_detail = not has_webp
+            if has_webp and not needs_detail:
+                try:
+                    if os.path.getsize(os.path.join(img_cache_dir, webp_name)) > 68000:
+                        needs_detail = True
+                except Exception:
+                    pass
+            if needs_detail or not has_sm:
+                to_resize_local.append((fn, needs_detail, not has_sm))
+
+    if not to_download and not to_resize_local:
+        if tracker:
+            tracker.log(f"🖼 All {len(needed_filenames)} active product images & thumbnails are already cached and resized.")
+        return
+
+    if tracker:
+        tracker.log(
+            f"🖼 Optimizing product images for fast customer loading: "
+            f"{len(to_download)} new images to pull, {len(to_resize_local)} cached images to resize..."
+        )
+
+    resample_filter = Image.Resampling.LANCZOS if hasattr(Image, 'Resampling') else Image.LANCZOS
+
+    def _encode_tiers(src_path, stem, build_detail=True, build_sm=True):
+        made_detail = False
+        made_sm = False
+        pid_tid = f"{os.getpid()}_{threading.get_ident()}"
+        try:
+            with Image.open(src_path) as im:
+                rgb = im.convert('RGB')
+                if build_detail:
+                    det_im = rgb.copy()
+                    if det_im.width > 720 or det_im.height > 960:
+                        det_im.thumbnail((720, 960), resample_filter)
+                    det_out = os.path.join(img_cache_dir, f"{stem}.webp")
+                    det_tmp = f"{det_out}.tmp.{pid_tid}"
+                    det_im.save(det_tmp, 'WEBP', quality=80, method=4)
+                    os.replace(det_tmp, det_out)
+                    made_detail = True
+                if build_sm:
+                    sm_im = rgb.copy()
+                    if sm_im.width > 360 or sm_im.height > 480:
+                        sm_im.thumbnail((360, 480), resample_filter)
+                    sm_out = os.path.join(img_cache_dir, f"{stem}_sm.webp")
+                    sm_tmp = f"{sm_out}.tmp.{pid_tid}"
+                    sm_im.save(sm_tmp, 'WEBP', quality=76, method=4)
+                    os.replace(sm_tmp, sm_out)
+                    made_sm = True
+        except Exception:
+            for suffix in (f"{stem}.webp.tmp.{pid_tid}", f"{stem}_sm.webp.tmp.{pid_tid}"):
+                p_tmp = os.path.join(img_cache_dir, suffix)
+                if os.path.exists(p_tmp):
+                    try:
+                        os.remove(p_tmp)
+                    except Exception:
+                        pass
+        return made_detail, made_sm
+
+    pulled_count = 0
+    detail_encoded = 0
+    sm_encoded = 0
+
+    # 1. Pull missing images from indian-jewellery.com and immediately encode both WebP tiers
+    if to_download:
+        req_headers = {
+            'User-Agent': HEADERS['User-Agent'],
+            'Referer': 'https://czmakers.com/',
+            'Accept': 'image/avif,image/webp,image/apng,image/*,*/*;q=0.8',
+            'Accept-Language': 'en-US,en;q=0.9',
+        }
+        sess = None
+        try:
+            import requests
+            from requests.adapters import HTTPAdapter
+            sess = requests.Session()
+            adapter = HTTPAdapter(pool_connections=16, pool_maxsize=32, max_retries=1)
+            sess.mount('https://', adapter)
+            sess.mount('http://', adapter)
+            sess.verify = False
+            proxies = get_czm_proxies()
+            if proxies:
+                sess.proxies.update(proxies)
+        except Exception:
+            sess = None
+
+        opener = get_czm_opener(ssl_ctx) if sess is None else None
+
+        def _pull_and_encode(fn):
+            if check_stop_requested():
+                return (False, False, False)
+            stem, _ = os.path.splitext(fn)
+            urls = [
+                f"https://indian-jewellery.com/core/thumb_images/product_medium_images/{fn}",
+                f"https://indian-jewellery.com/core/thumb_images/product_images/{fn}",
+            ]
+            data_bytes = None
+            for u in urls:
+                try:
+                    if sess is not None:
+                        r = sess.get(u, headers=req_headers, timeout=8)
+                        if r.status_code == 200 and len(r.content) > 200:
+                            data_bytes = r.content
+                            break
+                    else:
+                        req = urllib.request.Request(u, headers=req_headers)
+                        with opener.open(req, timeout=8) as resp:
+                            if resp.status == 200:
+                                b = resp.read()
+                                if len(b) > 200:
+                                    data_bytes = b
+                                    break
+                except Exception:
+                    continue
+
+            if not data_bytes:
+                return (False, False, False)
+
+            orig_out = os.path.join(img_cache_dir, fn)
+            tmp_orig = f"{orig_out}.tmp.{os.getpid()}_{threading.get_ident()}"
+            try:
+                with open(tmp_orig, 'wb') as f:
+                    f.write(data_bytes)
+                os.replace(tmp_orig, orig_out)
+                md, ms = _encode_tiers(orig_out, stem, build_detail=True, build_sm=True)
+                return (True, md, ms)
+            except Exception:
+                try:
+                    if os.path.exists(tmp_orig):
+                        os.remove(tmp_orig)
+                except Exception:
+                    pass
+                return (False, False, False)
+
+        with ThreadPoolExecutor(max_workers=8) as pool:
+            futs = [pool.submit(_pull_and_encode, fn) for fn in to_download]
+            for fut in as_completed(futs):
+                try:
+                    ok_p, ok_d, ok_s = fut.result()
+                    if ok_p:
+                        pulled_count += 1
+                    if ok_d:
+                        detail_encoded += 1
+                    if ok_s:
+                        sm_encoded += 1
+                except Exception:
+                    pass
+
+    # 2. Resize/encode local cached images missing _sm.webp or needing 720x960 compression
+    if to_resize_local and not check_stop_requested():
+        def _local_worker(task):
+            fn, need_det, need_sm = task
+            if check_stop_requested():
+                return (False, False)
+            stem, _ = os.path.splitext(fn)
+            orig_p = os.path.join(img_cache_dir, fn)
+            webp_p = os.path.join(img_cache_dir, f"{stem}.webp")
+            src_p = orig_p if (need_det and os.path.exists(orig_p)) else (webp_p if os.path.exists(webp_p) else orig_p)
+            if not os.path.exists(src_p):
+                return (False, False)
+            return _encode_tiers(src_p, stem, build_detail=need_det, build_sm=need_sm)
+
+        with ThreadPoolExecutor(max_workers=4) as pool:
+            for ok_d, ok_s in pool.map(_local_worker, to_resize_local, chunksize=64):
+                if ok_d:
+                    detail_encoded += 1
+                if ok_s:
+                    sm_encoded += 1
+
+    if tracker:
+        tracker.log(
+            f"✓ Image resize & optimization complete: {pulled_count} newly pulled, "
+            f"{sm_encoded} fast card thumbnails (360×480 WebP) & {detail_encoded} detail images (720×960 WebP) generated."
+        )
 
 
 # ─── CZMakers Authentication ─────────────────────────────────────────
@@ -270,60 +667,244 @@ def get_stored_credentials():
     return email, password
 
 
-def perform_czm_login(ssl_ctx):
-    """Login to CZMakers and return (cookie_str, email)."""
+_GLOBAL_OPENER = None
+_GLOBAL_CJ = http.cookiejar.CookieJar()
+
+
+def get_czm_proxies():
+    """Detect if local Privoxy/Tor proxy is available on port 8118, or from environment."""
+    env_proxy = os.environ.get('CZM_PROXY') or os.environ.get('HTTP_PROXY') or os.environ.get('http_proxy')
+    if env_proxy:
+        return {'http': env_proxy, 'https': env_proxy}
+    try:
+        import socket
+        s = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
+        s.settimeout(0.5)
+        if s.connect_ex(('127.0.0.1', 8118)) == 0:
+            s.close()
+            return {'http': 'http://127.0.0.1:8118', 'https': 'http://127.0.0.1:8118'}
+        s.close()
+    except Exception:
+        pass
+    return {}
+
+
+def get_czm_opener(ssl_ctx=None):
+    """Returns a unified urllib opener configured with proxy, cookie jar, and SSL context."""
+    global _GLOBAL_OPENER, _GLOBAL_CJ
+    if _GLOBAL_OPENER is None:
+        if ssl_ctx is None:
+            ssl_ctx = ssl.create_default_context()
+            ssl_ctx.check_hostname = False
+            ssl_ctx.verify_mode = ssl.CERT_NONE
+        proxies = get_czm_proxies()
+        handlers = [
+            urllib.request.ProxyHandler(proxies),
+            urllib.request.HTTPCookieProcessor(_GLOBAL_CJ),
+            urllib.request.HTTPSHandler(context=ssl_ctx)
+        ]
+        _GLOBAL_OPENER = urllib.request.build_opener(*handlers)
+    return _GLOBAL_OPENER
+
+
+def solve_czm_antibot_challenge(html, opener, headers):
+    """
+    Solves the cPanel / Bluehost anti-bot JavaScript challenge.
+    Executes the challenge script in Node.js with the necessary browser globals,
+    then submits the verification request to get clearance cookie (wssplashchk).
+    Returns the HTML content after verification (which contains the real login form or page).
+    """
+    if "One moment, please" not in html and "wsidchk" not in html and "a0v" not in html and "Please wait while your request is being verified" not in html:
+        return html
+
+    solver_js = """
+const fs = require('fs');
+const html = fs.readFileSync(process.argv[2], 'utf-8');
+const scripts = html.match(/<script[^>]*>([\\s\\S]*?)<\\/script>/gi) || [];
+let challengeCode = '';
+for (const s of scripts) {
+  const code = s.replace(/<\\/?script[^>]*>/gi, '');
+  if (code.includes('wsidchk') || code.includes('a0v') || code.includes('pdata') || code.includes('failedChecks') || code.length > 500) {
+    challengeCode = code;
+    break;
+  }
+}
+let formAction = '', formFields = {}, formMethod = 'GET';
+const mockForm = {
+  set action(val) { formAction = val; },
+  set method(val) { formMethod = val; },
+  set id(val) {},
+  appendChild(child) { if (child && child.name) formFields[child.name] = child.value || ''; },
+  submit() {}
+};
+const mockDoc = {
+  getElementById(id) { return { appendChild() {} }; },
+  createElement(tag) { if (tag === 'form') return mockForm; return { name: '', value: '', id: '', appendChild() {} }; },
+  addEventListener(evt, fn) { try { fn(); } catch(e){} }
+};
+const mockWin = {
+  document: mockDoc,
+  navigator: {
+    userAgent: 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/122.0.0.0 Safari/537.36',
+    appVersion: '5.0 (Macintosh)',
+    language: 'en-US',
+    languages: ['en-US', 'en'],
+    plugins: { length: 5, 0: { __proto__: Object.prototype } },
+    mimeTypes: { length: 5, 0: { __proto__: Object.prototype } }
+  },
+  addEventListener(evt, fn) { try { fn(); } catch(e){} },
+  location: { reload() {} },
+  outerHeight: 1080, outerWidth: 1920
+};
+mockWin.navigator.plugins[0].__proto__ = Object.prototype;
+mockWin.navigator.mimeTypes[0].__proto__ = Object.prototype;
+global.window = mockWin;
+global.document = mockDoc;
+global.navigator = mockWin.navigator;
+global.PluginArray = { prototype: mockWin.navigator.plugins[0].__proto__ };
+global.Plugin = { prototype: mockWin.navigator.plugins[0].__proto__ };
+global.MimeTypeArray = { prototype: mockWin.navigator.mimeTypes[0].__proto__ };
+global.MimeType = { prototype: mockWin.navigator.mimeTypes[0].__proto__ };
+global.setTimeout = function(fn) { try { fn(); } catch(e){} };
+global.URLSearchParams = function() {
+  this.append = function(k, v) { formFields[k] = v; };
+  this.toString = function() { return ''; };
+};
+global.XMLHttpRequest = function() {
+  this.open = function(method, url) { formAction = url; };
+  this.send = function() {};
+};
+try { eval(challengeCode); } catch(e) { console.error('Eval error:', e.message); }
+console.log(JSON.stringify({ method: formMethod, action: formAction, fields: formFields }));
+"""
+    tmp_html = None
+    tmp_js = None
+    try:
+        with tempfile.NamedTemporaryFile('w', suffix='.html', delete=False, encoding='utf-8') as f_html:
+            f_html.write(html)
+            tmp_html = f_html.name
+        with tempfile.NamedTemporaryFile('w', suffix='.js', delete=False, encoding='utf-8') as f_js:
+            f_js.write(solver_js)
+            tmp_js = f_js.name
+
+        res = subprocess.run(["node", tmp_js, tmp_html], stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, timeout=10)
+        solution = json.loads(res.stdout)
+        action = solution.get("action", "")
+        fields = solution.get("fields", {})
+        if action and fields:
+            query_str = urllib.parse.urlencode(fields)
+            verify_url = f"{BASE_URL}{action}?{query_str}"
+            clean_headers = {k: v for k, v in headers.items() if k.lower() != 'cookie'}
+            vreq = urllib.request.Request(verify_url, headers=clean_headers)
+            vresp = opener.open(vreq, timeout=25)
+            verified_html = vresp.read().decode("utf-8", errors="ignore")
+            return verified_html
+    except Exception as e:
+        print(f"[Anti-Bot Challenge Solver] Error: {e}", flush=True)
+    finally:
+        for p in (tmp_html, tmp_js):
+            if p and os.path.exists(p):
+                try: os.remove(p)
+                except Exception: pass
+    return html
+
+
+def perform_czm_login(ssl_ctx, retries=2, tracker=None):
+    """Login to CZMakers and return (cookie_str, email). Uses clean headers to prevent 419 CSRF mismatch."""
     email, password = get_stored_credentials()
     if not email or not password:
         return None, email
 
-    try:
-        cj = http.cookiejar.CookieJar()
-        opener = urllib.request.build_opener(
-            urllib.request.HTTPCookieProcessor(cj),
-            urllib.request.HTTPSHandler(context=ssl_ctx)
-        )
+    clean_headers = {k: v for k, v in HEADERS.items() if k.lower() != 'cookie'}
+    opener = get_czm_opener(ssl_ctx)
 
-        req = urllib.request.Request(f'{BASE_URL}/login', headers=HEADERS)
-        resp = opener.open(req)
-        html = resp.read().decode('utf-8')
-        m = re.search(r'name="_token"\s+value="([^"]+)"', html)
-        if not m:
-            return None, email
-        token = m.group(1)
+    for attempt in range(retries + 1):
+        try:
+            req = urllib.request.Request(f'{BASE_URL}/login', headers=clean_headers)
+            resp = opener.open(req, timeout=25)
+            html = resp.read().decode('utf-8', errors='ignore')
 
-        data = urllib.parse.urlencode({'_token': token, 'email': email, 'password': password}).encode('utf-8')
-        post_req = urllib.request.Request(f'{BASE_URL}/login', data=data, headers=HEADERS)
-        post_resp = opener.open(post_req)
+            if "One moment, please" in html or "wsidchk" in html or "Please wait while your request is being verified" in html:
+                if tracker:
+                    tracker.log("⚡ Anti-bot challenge detected on CZMakers login. Solving verification...")
+                html = solve_czm_antibot_challenge(html, opener, clean_headers)
+                if 'name="_token"' not in html:
+                    req2 = urllib.request.Request(f'{BASE_URL}/login', headers=clean_headers)
+                    resp2 = opener.open(req2, timeout=25)
+                    html = resp2.read().decode('utf-8', errors='ignore')
 
-        if "/login" in post_resp.geturl() and "dashboard" not in post_resp.geturl():
-            return None, email
+            m = re.search(r'name="_token"\s+value="([^"]+)"', html)
+            if not m:
+                if attempt < retries:
+                    time.sleep(1.0)
+                    continue
+                return None, email
+            token = m.group(1)
 
-        cookie_dict = {c.name: c.value for c in cj}
-        if cookie_dict:
-            with open(CZM_COOKIE_PATH, 'w', encoding='utf-8') as f:
-                json.dump(cookie_dict, f)
-            cookie_str = "; ".join([f"{k}={v}" for k, v in cookie_dict.items()])
-            return cookie_str, email
-    except Exception:
-        pass
+            post_headers = dict(clean_headers)
+            post_headers['Referer'] = f'{BASE_URL}/login'
+            post_headers['Origin'] = BASE_URL
+            post_headers['Content-Type'] = 'application/x-www-form-urlencoded'
+            data = urllib.parse.urlencode({'_token': token, 'email': email, 'password': password}).encode('utf-8')
+            post_req = urllib.request.Request(f'{BASE_URL}/login', data=data, headers=post_headers)
+            post_resp = opener.open(post_req, timeout=25)
+            post_html = post_resp.read().decode('utf-8', errors='ignore')
+
+            if "One moment, please" in post_html or "wsidchk" in post_html:
+                post_html = solve_czm_antibot_challenge(post_html, opener, clean_headers)
+
+            if "/login" in post_resp.geturl() and "dashboard" not in post_resp.geturl() and "logout" not in post_html.lower():
+                if attempt < retries:
+                    time.sleep(1.0)
+                    continue
+                return None, email
+
+            # Try to switch session currency to INR
+            try:
+                curr_req = urllib.request.Request(f'{BASE_URL}/set-session-currency/1/INR', headers=clean_headers)
+                opener.open(curr_req, timeout=10)
+            except Exception:
+                pass
+
+            cookie_dict = {c.name: c.value for c in _GLOBAL_CJ}
+            if cookie_dict and any('session' in k.lower() or 'xsrf' in k.lower() or 'splash' in k.lower() for k in cookie_dict.keys()):
+                with open(CZM_COOKIE_PATH, 'w', encoding='utf-8') as f:
+                    json.dump(cookie_dict, f)
+                cookie_str = "; ".join([f"{k}={v}" for k, v in cookie_dict.items()])
+                HEADERS['Cookie'] = cookie_str
+                return cookie_str, email
+        except Exception as e:
+            if attempt < retries:
+                time.sleep(1.5)
+            else:
+                print(f"[CZM Login Warning] Authentication attempt failed: {e}", flush=True)
+
     return None, email
 
 
-def setup_auth_headers(ssl_ctx):
+def setup_auth_headers(ssl_ctx, tracker=None):
     """Ensure HEADERS has an active CZMakers session cookie."""
-    fresh_cookie, email = perform_czm_login(ssl_ctx)
+    fresh_cookie, email = perform_czm_login(ssl_ctx, tracker=tracker)
     if fresh_cookie:
         HEADERS['Cookie'] = fresh_cookie
         return True, email
 
+    # Only if fresh login failed, try cached cookie as emergency fallback, but test it first!
     if os.path.exists(CZM_COOKIE_PATH):
         try:
             with open(CZM_COOKIE_PATH, 'r', encoding='utf-8') as f:
                 cookie_dict = json.load(f)
             cookie_str = "; ".join([f"{k}={v}" for k, v in cookie_dict.items()])
             if cookie_str:
-                HEADERS['Cookie'] = cookie_str
-                return True, email
+                opener = get_czm_opener(ssl_ctx)
+                test_req = urllib.request.Request(f'{BASE_URL}/category/necklaces?page=1', headers={
+                    'User-Agent': HEADERS.get('User-Agent', ''),
+                    'Cookie': cookie_str
+                })
+                with opener.open(test_req, timeout=15) as test_resp:
+                    if "/login" not in test_resp.geturl() and test_resp.status == 200:
+                        HEADERS['Cookie'] = cookie_str
+                        return True, email
         except Exception:
             pass
 
@@ -342,17 +923,476 @@ def verify_customer_order_isolation(conn):
     return ord_count, cust_count
 
 
-# ─── Category Card Parser (Accurate 1:1 Matching) ───────────────────
+# ─── Indo-Italian Portmanteau Luxury Naming Engine ───────────────────
+INDO_ITALIAN_PORTMANTEAUS = [
+    "Millenia", "Constella", "Mesmera", "Sublima", "Hyperbola",
+    "Lucent", "Idyllia", "Imber", "Dextera", "Harmonia",
+    "Stilla", "Vittore", "Florere", "Meteora", "Louison",
+    "Somnia", "Orbita", "Aurelia", "Celestia", "Luminosa",
+    "Mirabella", "Fiorella", "Sorella", "Aviana", "Oriana",
+    "Clarissa", "Rosalia", "Viviana", "Calista", "Selenia",
+    "Astraea", "Seraphina", "Valentina", "Bellagio", "Venezia",
+    "Firenze", "Verona", "Sorrento", "Portofino", "Riviera",
+    "Amalfi", "Solara", "Lumina", "Estella", "Carina",
+    "Lavinia", "Camilla", "Arianna", "Eleonora", "Beatrice",
+    "Ginevra", "Vittoria", "Angelica", "Marcella", "Flaminia",
+    "Cordelia", "Ophelia", "Evangeline", "Genevieve", "Madeleine",
+    "Juliette", "Delphine", "Celeste", "Aurore", "Marguerite",
+    "Elodie", "Solange", "Amelie", "Nadine", "Sabine",
+    "Simone", "Colette", "Giselle", "Corinne", "Fleurette",
+    "Rosalind", "Lysandra", "Cassiopeia", "Andromeda", "Lyra",
+    "Vega", "Nova", "Aria", "Sienna", "Paloma",
+    "Marisol", "Luciana", "Adriana", "Natalia", "Valeria",
+    "Gabriella", "Isabella", "Sofia", "Elena", "Clara",
+    "Stella", "Luna", "Aurora", "Flora", "Bella",
+    "Capri", "Milano", "Siena", "Cortina", "Murano",
+    "Trevi", "Scala", "Duomo", "Como", "Lustro",
+    "Navette", "Briolette", "Rondelle", "Trilliant", "Marquise",
+    "Radiant", "Starburst", "Millefiori", "Velia", "Chiara"
+]
+
+SWAROVSKI_CUT_STYLES = [
+    "Octagon-Cut Pavé", "Marquise Solitaire", "Pear-Cut Halo", "Baguette Cascade",
+    "Cushion-Cut Imperial", "Brilliant Constellation", "Emerald-Cut Regal", "Micro-Pavé Luminaire",
+    "Princess-Cut Atelier", "Trilliant Crystal", "Rondelle Pavé", "Oval-Cut Celestial",
+    "Asscher-Cut Diadem", "Floreale Crystal", "Briolette Solitaire", "Navette Brilliance",
+    "Radiant-Cut Palazzo", "Starburst Pavé", "Millefiori Crystal", "Lustro Solitaire",
+    "Venezia Brilliant", "Milano Facet", "Firenze Pavé", "Verona Halo",
+    "Capri Constellation", "Bellagio Cascade", "Sorrento Crystal", "Trevi Luminaire",
+    "Murano Facet", "Duomo Imperial", "Riviera Solitaire", "Scala Brilliance",
+    "Cortina Pavé", "Portofino Halo", "Como Celestial", "Siena Marquise"
+]
+
+SUBCAT_NOUN_VARIANTS = {
+    "collar necklaces": ["Collar Necklace", "Pavé Collar Necklace", "Halo Collar Necklace", "Crystal Collar Necklace"],
+    "classic necklaces": ["Classic Necklace", "Pavé Necklace", "Solitaire Necklace", "Halo Necklace"],
+    "bridal necklaces": ["Bridal Necklace", "Bridal Necklace Set", "Imperial Bridal Necklace", "Regal Bridal Necklace"],
+    "traditional necklaces": ["Traditional Necklace", "Heritage Necklace", "Royal Necklace", "Palazzo Necklace"],
+    "aurous collection": ["Aurous Gold Necklace", "Sculpted Gold Necklace", "Aurous Collar Necklace", "Aurous Statement Necklace"],
+    "big size earrings": ["Chandelier Earrings", "Statement Drop Earrings", "Cascade Drop Earrings", "Grand Drop Earrings"],
+    "tops & studs": ["Stud Earrings", "Solitaire Stud Earrings", "Pavé Stud Earrings", "Crystal Stud Earrings"],
+    "medium earrings": ["Drop Earrings", "Crystal Drop Earrings", "Pavé Drop Earrings", "Halo Drop Earrings"],
+    "small earrings": ["Petite Drop Earrings", "Dainty Drop Earrings", "Mini Stud Earrings", "Minimal Drop Earrings"],
+    "jhumka earrings": ["Jhumka Earrings", "Royal Jhumka Earrings", "Crystal Jhumka Earrings", "Heritage Jhumka Earrings"],
+    "cz finger rings": ["Solitaire Ring", "Cocktail Ring", "Pavé Finger Ring", "Halo Finger Ring"],
+    "cz pendant sets": ["Pendant Set", "Halo Pendant Set", "Solitaire Pendant Set", "Crystal Pendant Set"],
+    "pendants with medium chain": ["Chain Pendant", "Solitaire Chain Pendant", "Halo Chain Pendant", "Lariat Chain Pendant"],
+    "pendants with broad chain": ["Broad Chain Pendant", "Statement Chain Pendant", "Royal Chain Pendant", "Pavé Chain Pendant"],
+    "cz mangalsutra": ["Crystal Mangalsutra", "Solitaire Mangalsutra", "Pavé Mangalsutra", "Diamond-Cut Mangalsutra"],
+    "cz bracelets": ["Tennis Bracelet", "Cuff Bracelet", "Pavé Bracelet", "Link Bracelet"],
+    "cz bangles": ["Pavé Bangle", "Kada Bangle", "Hinged Bangle", "Crystal Bangle"],
+    "bracelets & rings combo": ["Bracelet & Ring Combo", "Bracelet & Ring Set", "Crystal Bracelet & Ring"],
+}
+
+
+def generate_indo_italian_name(prod_id, category="", sub_category="", plating="gold", stone_color="Full White"):
+    """
+    Deterministically generates a concise 2-3 word luxury Indo-Italian portmanteau name
+    inspired by Swarovski & Italian-Indian haute joaillerie, strictly aligned with the
+    product's category and subCategory.
+    """
+    pid_s = str(prod_id or "0").strip()
+    num_m = re.search(r'(\d+)', pid_s)
+    seed_num = int(num_m.group(1)) if num_m else sum(ord(ch) * (i + 1) for i, ch in enumerate(pid_s))
+
+    p_idx = (seed_num * 37 + 13) % len(INDO_ITALIAN_PORTMANTEAUS)
+    portmanteau = INDO_ITALIAN_PORTMANTEAUS[p_idx]
+
+    sub_l = str(sub_category or "").strip().lower()
+    cat_l = str(category or "").strip().lower()
+
+    if sub_l in SUBCAT_NOUN_VARIANTS:
+        nouns = SUBCAT_NOUN_VARIANTS[sub_l]
+    elif "collar" in sub_l:
+        nouns = SUBCAT_NOUN_VARIANTS["collar necklaces"]
+    elif "classic" in sub_l:
+        nouns = SUBCAT_NOUN_VARIANTS["classic necklaces"]
+    elif "bridal" in sub_l:
+        nouns = SUBCAT_NOUN_VARIANTS["bridal necklaces"]
+    elif "traditional" in sub_l:
+        nouns = SUBCAT_NOUN_VARIANTS["traditional necklaces"]
+    elif "aurous" in sub_l:
+        nouns = SUBCAT_NOUN_VARIANTS["aurous collection"]
+    elif "jhumka" in sub_l:
+        nouns = SUBCAT_NOUN_VARIANTS["jhumka earrings"]
+    elif "tops" in sub_l or "stud" in sub_l:
+        nouns = SUBCAT_NOUN_VARIANTS["tops & studs"]
+    elif "big" in sub_l and "earring" in sub_l:
+        nouns = SUBCAT_NOUN_VARIANTS["big size earrings"]
+    elif "small" in sub_l and "earring" in sub_l:
+        nouns = SUBCAT_NOUN_VARIANTS["small earrings"]
+    elif "earring" in sub_l or cat_l in ("earrings", "earring"):
+        nouns = SUBCAT_NOUN_VARIANTS["medium earrings"]
+    elif "combo" in sub_l:
+        nouns = SUBCAT_NOUN_VARIANTS["bracelets & rings combo"]
+    elif "bangle" in sub_l:
+        nouns = SUBCAT_NOUN_VARIANTS["cz bangles"]
+    elif "bracelet" in sub_l or cat_l in ("wristwear", "bracelets"):
+        nouns = SUBCAT_NOUN_VARIANTS["cz bracelets"]
+    elif "mangalsutra" in sub_l:
+        nouns = SUBCAT_NOUN_VARIANTS["cz mangalsutra"]
+    elif "broad chain" in sub_l:
+        nouns = SUBCAT_NOUN_VARIANTS["pendants with broad chain"]
+    elif "medium chain" in sub_l:
+        nouns = SUBCAT_NOUN_VARIANTS["pendants with medium chain"]
+    elif "pendant" in sub_l or cat_l in ("pendants", "pendant"):
+        nouns = SUBCAT_NOUN_VARIANTS["cz pendant sets"]
+    elif "ring" in sub_l or cat_l in ("rings", "finger-rings", "ring"):
+        nouns = SUBCAT_NOUN_VARIANTS["cz finger rings"]
+    elif cat_l in ("necklace", "necklaces"):
+        nouns = SUBCAT_NOUN_VARIANTS["classic necklaces"]
+    else:
+        nouns = ["Crystal Jewel"]
+
+    noun = nouns[(seed_num * 53 + 7) % len(nouns)]
+    return f"{portmanteau} {noun}"
+
+
+# ─── Unified Product Record Builder & Category Parsers ───────────────
+def build_product_record(
+    pid,
+    model_sku,
+    title,
+    wholesale_inr,
+    primary_img,
+    hover_img,
+    video_url,
+    cat_slug,
+    cat_default,
+    subcat_default,
+    raw_cat_id="",
+    profit_markup=2.2,
+    profit_flat=0,
+    is_card_oos=False,
+    czm_qty=15,
+    added_date="",
+):
+    """
+    Constructs a standardized Sorèva product dictionary with authoritative
+    CZMakers data-cat / categoryId resolution, strict Silver & Accessories bypass,
+    high-res imagery, verified video mapping, and retail pricing.
+    """
+    pid_str = str(pid or '').strip()
+    model_sku = str(model_sku or '').strip()
+    if not pid_str or not model_sku:
+        return None
+
+    data_cat = str(raw_cat_id or '').strip()
+    if data_cat in BYPASS_DATA_CATS:
+        return None
+
+    if data_cat in DATA_CAT_MAP:
+        cat_resolved, subcat_resolved = DATA_CAT_MAP[data_cat]
+    else:
+        cat_resolved, subcat_resolved = cat_default, subcat_default
+
+    if (
+        cat_resolved.lower() in BYPASS_CATEGORIES
+        or subcat_resolved.lower() in BYPASS_CATEGORIES
+        or cat_slug.lower() in BYPASS_CATEGORIES
+    ):
+        return None
+
+    title = str(title or '').replace('&amp;', '&').replace('&quot;', '"').replace('&#039;', "'")
+    title = re.sub(r'[\s_]+', ' ', title).strip()
+    if not title:
+        title = f"{subcat_resolved} - Model {model_sku}"
+
+    title_lower = title.lower()
+
+    # Strict title-level safety check against Silver / Brooch items
+    if any(b in title_lower for b in ['925 sterling', 'sterling silver', 'silver temple', 'brooch']):
+        return None
+
+    if wholesale_inr <= 0:
+        is_card_oos = True
+
+    gallery = (
+        [primary_img, hover_img]
+        if (hover_img and hover_img != primary_img)
+        else ([primary_img] if primary_img else [])
+    )
+
+    retail_inr, orig_inr = calculate_retail_pricing(wholesale_inr, profit_markup, profit_flat)
+
+    if any(w in title_lower for w in ['rose gold', 'rosegold', 'pink gold']):
+        plating = 'rosegold'
+    elif any(w in title_lower for w in ['two tone', 'two-tone', 'dual tone']):
+        plating = 'two-tone'
+    elif any(w in title_lower for w in ['oxidise', 'oxidize']):
+        plating = 'oxidised'
+    elif any(w in title_lower for w in ['antique', 'mehndi', 'mehendi']):
+        plating = 'antique'
+    elif any(w in title_lower for w in ['silver', 'rhodium']):
+        plating = 'silver'
+    else:
+        plating = 'gold'
+
+    # Stone Colour detection (with authoritative CZMakers filter mapping override)
+    if any(w in title_lower for w in ['ruby', 'garnet', 'maroon']):
+        stone_color, variant_hex = 'Ruby Crimson', '#be123c'
+    elif 'red' in title_lower:
+        stone_color, variant_hex = 'Crimson Red', '#dc2626'
+    elif 'emerald' in title_lower:
+        stone_color, variant_hex = 'Emerald Green', '#047857'
+    elif 'green' in title_lower:
+        stone_color, variant_hex = 'Green', '#16a34a'
+    elif any(w in title_lower for w in ['sapphire', 'blue']):
+        stone_color, variant_hex = 'Royal Sapphire', '#1d4ed8'
+    elif 'aqua' in title_lower:
+        stone_color, variant_hex = 'Aqua Blue', '#0284c7'
+    elif any(w in title_lower for w in ['mint', 'mint green', 'pista']):
+        stone_color, variant_hex = 'Mint Green', '#14b8a6'
+    elif 'pink' in title_lower:
+        stone_color, variant_hex = 'Rose Pink', '#ec4899'
+    elif 'purple' in title_lower:
+        stone_color, variant_hex = 'Amethyst Purple', '#7e22ce'
+    elif 'yellow' in title_lower:
+        stone_color, variant_hex = 'Citrine Yellow', '#eab308'
+    elif 'champagne' in title_lower:
+        stone_color, variant_hex = 'Champagne Gold', '#d4af37'
+    elif 'black' in title_lower:
+        stone_color, variant_hex = 'Onyx Black', '#1f2937'
+    elif any(w in title_lower for w in ['multi', 'rainbow', 'navratna']):
+        stone_color, variant_hex = 'Multi Color', '#db2777'
+    else:
+        stone_color, variant_hex = 'Diamond Clear', '#e5e7eb'
+
+    # Authoritative lookup from data/czm-stone-colors.json if available
+    try:
+        if not hasattr(build_product_record, '_czm_color_cache'):
+            color_map_path = os.path.join(PROJECT_DIR, 'data', 'czm-stone-colors.json')
+            if os.path.exists(color_map_path):
+                with open(color_map_path, 'r', encoding='utf-8') as cf:
+                    build_product_record._czm_color_cache = json.load(cf)
+            else:
+                build_product_record._czm_color_cache = {}
+        cmap = build_product_record._czm_color_cache
+        czm_stone = (cmap.get('by_pid', {}).get(str(pid_str)) or cmap.get('by_model', {}).get(str(model_sku)))
+        if isinstance(czm_stone, list):
+            czm_stone = czm_stone[0] if czm_stone else None
+        czm_plat = (cmap.get('plating_by_pid', {}).get(str(pid_str)) or cmap.get('plating_by_model', {}).get(str(model_sku)))
+        if isinstance(czm_plat, list):
+            czm_plat = czm_plat[0] if czm_plat else None
+        _stone_map = {
+            'Pink': ('Rose Pink', '#ec4899'),
+            'Ruby': ('Ruby Crimson', '#be123c'),
+            'Red': ('Crimson Red', '#dc2626'),
+            'Blue': ('Royal Sapphire', '#1d4ed8'),
+            'Aqua': ('Aqua Blue', '#0284c7'),
+            'Mint': ('Mint Green', '#14b8a6'),
+            'Emerald': ('Emerald Green', '#047857'),
+            'Green': ('Green', '#16a34a'),
+            'Purple': ('Amethyst Purple', '#7e22ce'),
+            'Yellow': ('Citrine Yellow', '#eab308'),
+            'Champagne': ('Champagne Gold', '#d4af37'),
+            'Full White': ('Diamond Clear', '#e5e7eb'),
+            'Multi Color': ('Multi Color', '#db2777'),
+            'Black': ('Onyx Black', '#1f2937'),
+            'Rare Colors': ('Coral Peach', '#f97316'),
+        }
+        _plat_map = {
+            'Golden': 'gold',
+            'Full Silver': 'silver',
+            'Two Tone': 'two-tone',
+            'Rose Gold': 'rosegold',
+            'Oxidised': 'oxidised',
+            'Antique (Mehndi)': 'antique',
+        }
+        if czm_stone and czm_stone in _stone_map:
+            stone_color, variant_hex = _stone_map[czm_stone]
+            has_auth_stone = True
+        else:
+            has_auth_stone = False
+        if czm_plat and czm_plat in _plat_map:
+            plating = _plat_map[czm_plat]
+            has_auth_plating = True
+        else:
+            has_auth_plating = False
+    except Exception:
+        has_auth_stone = False
+        has_auth_plating = False
+
+    # Stone Size detection
+    if 'big' in subcat_resolved.lower() or 'big' in title_lower:
+        stone_size = 'All Big'
+    elif 'small' in subcat_resolved.lower() or 'small' in title_lower:
+        stone_size = 'All Small'
+    else:
+        stone_size = 'Mix'
+
+    # Set Contents detection
+    if 'mangtika' in title_lower:
+        set_contents = 'With Mangtika'
+    elif any(w in title_lower for w in ['choker', 'round neck', 'collar']):
+        set_contents = 'Full Round Neck'
+    elif cat_resolved == 'necklace' or 'set' in title_lower or 'combo' in title_lower:
+        set_contents = 'Necklace & Earrings Only'
+    elif cat_resolved == 'pendants' or 'pendant set' in subcat_resolved.lower():
+        set_contents = 'Pendant Set'
+    else:
+        set_contents = 'Solo Piece'
+
+    # Generate deterministic Indo-Italian portmanteau luxury name
+    soreva_name = generate_indo_italian_name(
+        f"czm_{pid_str}", cat_resolved, subcat_resolved, plating, stone_color
+    )
+
+    desc = (
+        f"Exquisitely crafted from the Sorèva Haute Joaillerie collection, the {soreva_name} features "
+        f"hand-selected diamond-grade Austrian cubic zirconia crystals micro-set in enduring 24K gold plating with "
+        f"anti-tarnish protective sealing. Authenticity Reference: SRV-{model_sku}."
+    )
+
+    more_details = {
+        "sku": f"SRV-{model_sku}",
+        "modelNo": model_sku,
+        "czmId": pid_str,
+        "czmCategoryId": data_cat,
+        "czmQuantity": int(czm_qty) if czm_qty is not None else 15,
+        "czmCostINR": wholesale_inr,
+        "category": cat_resolved,
+        "subCategory": subcat_resolved,
+        "plating": plating,
+        "stoneColor": stone_color,
+        "stoneSize": stone_size,
+        "setContents": set_contents,
+        "material": "AAA+ Austrian Cubic Zirconia",
+        "coating": "Micro-Plated Anti-Tarnish Protective Shield",
+        "dispatch": "1-3 Business Days",
+        "origin": "Crafted in India",
+    }
+    valid_czm_date = normalize_design_date(added_date)
+    if added_date:
+        more_details["czmAddedDate"] = valid_czm_date or str(added_date)
+
+    return {
+        'pid': pid_str,
+        'id': f"czm_{pid_str}",
+        'sku': f"SRV-{model_sku}",
+        'modelSku': model_sku,
+        'name': soreva_name,
+        'category': cat_resolved,
+        'subCategory': subcat_resolved,
+        'wholesaleINR': wholesale_inr,
+        'priceINR': retail_inr,
+        'originalPriceINR': orig_inr,
+        'plating': plating,
+        'primaryImg': primary_img,
+        'hoverImg': hover_img,
+        'videoUrl': video_url,
+        'gallery': gallery,
+        'stoneColor': stone_color,
+        'variantColor': stone_color,
+        'variantHex': variant_hex,
+        'hasAuthoritativeStone': has_auth_stone,
+        'hasAuthoritativePlating': has_auth_plating,
+        'stoneSize': stone_size,
+        'setContents': set_contents,
+        'czmAddedDate': valid_czm_date,
+        'more_details': more_details,
+        'description': desc,
+        'badge': '',
+        'isOutOfStock': is_card_oos,
+    }
+
+
+def parse_filter_json_products(raw_products, cat_slug, cat_default, subcat_default, default_subcat_id="", profit_markup=2.2, profit_flat=0):
+    """
+    Parses the `result.products` array from CZMakers' `/filter` JSON endpoint.
+    """
+    if not raw_products or cat_default.lower() in BYPASS_CATEGORIES or cat_slug.lower() in BYPASS_CATEGORIES:
+        return []
+
+    products = []
+    for raw in raw_products:
+        if not isinstance(raw, dict):
+            continue
+        pid = str(raw.get('productId') or '').strip()
+        model_sku = str(raw.get('productModel') or '').strip()
+        if not pid or not model_sku:
+            continue
+
+        raw_cat_id = str(raw.get('categoryId') or default_subcat_id or '').strip()
+        if raw_cat_id in BYPASS_DATA_CATS:
+            continue
+
+        try:
+            raw_price = float(raw.get('afterPrice') or raw.get('productBasePrice') or raw.get('productPrice') or 0.0)
+        except (ValueError, TypeError):
+            raw_price = 0.0
+
+        login_country = str(raw.get('loginCountry') or '').strip().lower()
+        if raw_price > 0:
+            if login_country == 'india':
+                wholesale_inr = round(raw_price, 2)
+            else:
+                # Non-India session returns USD prices; convert to exact CZMakers INR wholesale price
+                wholesale_inr = convert_czm_usd_to_inr(raw_price)
+        else:
+            wholesale_inr = 0.0
+
+        try:
+            czm_qty = int(float(raw.get('productQuantity') or 0))
+        except (ValueError, TypeError):
+            czm_qty = 0
+
+        is_card_oos = (wholesale_inr <= 0) or (str(raw.get('productQuantity', '')).strip() == '0' and czm_qty <= 0)
+
+        img_thumb = str(raw.get('productImage') or '').strip()
+        primary_img = (
+            img_thumb.replace('/product_medium_images/', '/product_images/')
+                     .replace('/product_small_images/', '/product_images/')
+        ) if img_thumb else ''
+        hover_img = primary_img.replace('.jpg', 'A.jpg') if primary_img else ''
+
+        video_status = str(raw.get('videoFoundStatus') or '0').strip()
+        raw_video = str(raw.get('productVideo') or '').strip()
+        if video_status == '1' and raw_video and raw_video.endswith('.mp4'):
+            video_url = raw_video.replace('/product_images/', '/product_videos/')
+        else:
+            video_url = ''
+
+        title = str(raw.get('productName') or '').strip()
+        added_date = str(raw.get('addedDate') or '').strip()
+
+        rec = build_product_record(
+            pid=pid,
+            model_sku=model_sku,
+            title=title,
+            wholesale_inr=wholesale_inr,
+            primary_img=primary_img,
+            hover_img=hover_img,
+            video_url=video_url,
+            cat_slug=cat_slug,
+            cat_default=cat_default,
+            subcat_default=subcat_default,
+            raw_cat_id=raw_cat_id,
+            profit_markup=profit_markup,
+            profit_flat=profit_flat,
+            is_card_oos=is_card_oos,
+            czm_qty=czm_qty if czm_qty > 0 else 15,
+            added_date=added_date,
+        )
+        if rec:
+            products.append(rec)
+
+    return products
+
+
 def parse_category_cards(html, cat_slug, cat_default, subcat_default, profit_markup=2.2, profit_flat=0):
     """
     Parses CZMakers category listing HTML.
     Accurately splits cards by the `product_list` container so that
-    data-model, data-price, PID, title, and images are perfectly paired.
+    data-model, data-price, data-cat, PID, title, images, and video are paired 1:1.
     """
-    if not html:
+    if not html or cat_default.lower() in BYPASS_CATEGORIES or cat_slug.lower() in BYPASS_CATEGORIES:
         return []
 
-    # Split HTML by each product card container
+    # Check page-level currency declaration (e.g. var currencyName = "USD" or "INR")
+    curr_m = re.search(r'var\s+currencyName\s*=\s*[\"\']([A-Z]+)[\"\']', html)
+    page_currency = curr_m.group(1).upper() if curr_m else "USD"
+
     parts = re.split(r'(?=<div[^>]+class=[\"\'][^\"\']*product_list)', html)
     products = []
 
@@ -360,33 +1400,47 @@ def parse_category_cards(html, cat_slug, cat_default, subcat_default, profit_mar
         if 'data-model=' not in part or 'data-price=' not in part:
             continue
 
-        # Extract SKU from data-model
         dm = re.search(r'data-model=[\"\']([^\"\']+)[\"\']', part)
         if not dm:
             continue
         model_sku = dm.group(1).strip()
 
-        # Extract wholesale INR price from data-price
+        dcat_m = re.search(r'data-cat=[\"\'](\d+)[\"\']', part)
+        raw_cat_id = dcat_m.group(1).strip() if dcat_m else ""
+        if raw_cat_id in BYPASS_DATA_CATS:
+            continue
+
         dp = re.search(r'data-price=[\"\']([0-9.]+)[\"\']', part)
         try:
-            wholesale_inr = float(dp.group(1)) if dp else 0.0
+            raw_price = float(dp.group(1)) if dp else 0.0
         except ValueError:
+            raw_price = 0.0
+
+        inr_m = re.search(r'(?:₹|rs\.?|inr)\s*([\d,]+(?:\.\d+)?)', part, re.I)
+        if inr_m:
+            try:
+                wholesale_inr = float(inr_m.group(1).replace(',', ''))
+            except ValueError:
+                wholesale_inr = 0.0
+        elif raw_price > 0:
+            if page_currency == "INR":
+                wholesale_inr = round(raw_price, 2)
+            else:
+                wholesale_inr = convert_czm_usd_to_inr(raw_price)
+        else:
             wholesale_inr = 0.0
 
-        # Check if the card explicitly says Out of Stock, Sold Out, Unavailable or has 0 stock/price
         part_lower = part.lower()
         is_card_oos = bool(re.search(r'\b(out\s*of\s*stock|sold\s*out|unavailable|not\s*in\s*stock|not\s*available|stock\s*:\s*0|qty\s*:\s*0)\b', part_lower))
         if wholesale_inr <= 0:
             is_card_oos = True
 
-        # Extract PID and Slug from product link (supports with or without trailing slug)
         pid_m = re.search(r'product/(\d+)(?:/([^\"\'>\s]+))?', part)
         if not pid_m:
             continue
         pid = pid_m.group(1)
         slug = pid_m.group(2) or ''
 
-        # Extract Title
         title_m = re.search(r'class=[\"\']product_titles[\"\'][^>]*>[\s\S]*?<a[^>]*>([^<]+)</a>', part)
         if title_m:
             title = title_m.group(1).strip()
@@ -394,296 +1448,281 @@ def parse_category_cards(html, cat_slug, cat_default, subcat_default, profit_mar
             title = slug.replace('___', ' | ').replace('_', ' ').strip()
         else:
             title = f"{subcat_default} - Model {model_sku}"
-        title = title.replace('&amp;', '&').replace('&quot;', '"').replace('&#039;', "'")
-        title = re.sub(r'[\s_]+', ' ', title).strip()
 
-        # Extract primary image and high-resolution URL
         img_m = re.search(r'<img[^>]+(?:src|data-src)=[\"\']([^\"\']+)[\"\']', part)
         img_thumb = img_m.group(1) if img_m else ''
-        primary_img = img_thumb.replace('/product_medium_images/', '/product_images/') if img_thumb else ''
-        hover_img = primary_img.replace('.jpg', 'A.jpg') if primary_img else ''
-        # High-definition video URL mapping pointing to supplier video repository
-        video_url = primary_img.replace('/product_medium_images/', '/product_videos/').replace('/product_images/', '/product_videos/').replace('.jpg', 'V1.mp4') if primary_img else ''
-        gallery = [primary_img, hover_img] if hover_img else [primary_img]
+        primary_img = (
+            img_thumb.replace('/product_medium_images/', '/product_images/')
+                     .replace('/product_small_images/', '/product_images/')
+        ) if img_thumb else ''
 
-        retail_inr, orig_inr = calculate_retail_pricing(wholesale_inr, profit_markup, profit_flat)
-        title_lower = title.lower()
-
-        if cat_default == 'silver' or 'silver' in cat_slug.lower() or 'sterling' in cat_slug.lower():
-            plating = 'silver'
-        elif any(w in title_lower for w in ['rose gold', 'rosegold', 'pink gold']):
-            plating = 'rosegold'
-        elif any(w in title_lower for w in ['two tone', 'two-tone', 'dual tone']):
-            plating = 'two-tone'
-        elif any(w in title_lower for w in ['oxidise', 'oxidize']):
-            plating = 'oxidised'
-        elif any(w in title_lower for w in ['antique', 'mehndi', 'mehendi']):
-            plating = 'antique'
-        elif any(w in title_lower for w in ['silver', 'rhodium', 'sterling', '925']):
-            plating = 'silver'
+        hover_m = re.search(r'<img[^>]+(?:data-hover|data-secondary-image|data-hover-src)=[\"\']([^\"\']+)[\"\']', part)
+        if hover_m:
+            hover_img = (
+                hover_m.group(1).replace('/product_medium_images/', '/product_images/')
+                                .replace('/product_small_images/', '/product_images/')
+            )
         else:
-            plating = 'gold'
+            hover_img = primary_img.replace('.jpg', 'A.jpg') if primary_img else ''
 
-        # Stone Colour detection
-        if any(w in title_lower for w in ['ruby', 'red', 'garnet', 'maroon']):
-            stone_color = 'Ruby'
-        elif any(w in title_lower for w in ['emerald', 'green']):
-            stone_color = 'Green'
-        elif any(w in title_lower for w in ['sapphire', 'blue']):
-            stone_color = 'Blue'
-        elif any(w in title_lower for w in ['mint', 'mint green', 'pista']):
-            stone_color = 'Mint Green'
-        elif any(w in title_lower for w in ['multi', 'rainbow', 'navratna']):
-            stone_color = 'Multi Color'
-        else:
-            stone_color = 'Full White'
+        # Extract verified video URL only if present on the card (data-path, data-video, href, or src)
+        video_m = re.search(r'(?:data-path|href|src|data-video)=[\"\']([^\"\']+\.mp4)[\"\']', part)
+        video_url = video_m.group(1).replace('/product_images/', '/product_videos/') if video_m else ''
 
-        # Stone Size detection
-        if 'big' in subcat_default.lower() or 'big' in title_lower:
-            stone_size = 'All Big'
-        elif 'small' in subcat_default.lower() or 'small' in title_lower:
-            stone_size = 'All Small'
-        else:
-            stone_size = 'Mix'
-
-        # Set Contents detection
-        if 'mangtika' in title_lower or subcat_default == 'Mangtika':
-            set_contents = 'With Mangtika'
-        elif any(w in title_lower for w in ['choker', 'round neck', 'collar']):
-            set_contents = 'Full Round Neck'
-        elif cat_default == 'necklace' or 'set' in title_lower or 'combo' in title_lower:
-            set_contents = 'Necklace & Earrings Only'
-        elif cat_default == 'pendants' or 'pendant set' in subcat_default.lower():
-            set_contents = 'Pendant Set'
-        else:
-            set_contents = 'Solo Piece'
-
-        desc = (
-            f"Exquisitely crafted from the Sorèva Haute Joaillerie collection, the {title} features "
-            f"hand-selected diamond-grade Austrian cubic zirconia crystals micro-set in enduring 24K gold plating with "
-            f"anti-tarnish protective sealing. Authenticity Reference: SRV-{model_sku}."
+        rec = build_product_record(
+            pid=pid,
+            model_sku=model_sku,
+            title=title,
+            wholesale_inr=wholesale_inr,
+            primary_img=primary_img,
+            hover_img=hover_img,
+            video_url=video_url,
+            cat_slug=cat_slug,
+            cat_default=cat_default,
+            subcat_default=subcat_default,
+            raw_cat_id=raw_cat_id,
+            profit_markup=profit_markup,
+            profit_flat=profit_flat,
+            is_card_oos=is_card_oos,
         )
-
-        more_details = {
-            "sku": f"SRV-{model_sku}",
-            "modelNo": model_sku,
-            "czmId": str(pid),
-            "category": cat_default,
-            "subCategory": subcat_default,
-            "plating": plating,
-            "stoneColor": stone_color,
-            "stoneSize": stone_size,
-            "setContents": set_contents,
-            "material": "AAA+ Austrian Cubic Zirconia",
-            "coating": "Micro-Plated Anti-Tarnish Protective Shield",
-            "dispatch": "1-3 Business Days",
-            "warranty": "Lifetime Polish & Anti-Tarnish Assurance",
-            "origin": "Crafted in India"
-        }
-
-        products.append({
-            'pid': pid,
-            'id': f"czm_{pid}",
-            'sku': f"SRV-{model_sku}",
-            'modelSku': model_sku,
-            'name': title,
-            'category': cat_default,
-            'subCategory': subcat_default,
-            'wholesaleINR': wholesale_inr,
-            'priceINR': retail_inr,
-            'originalPriceINR': orig_inr,
-            'plating': plating,
-            'primaryImg': primary_img,
-            'hoverImg': hover_img,
-            'videoUrl': video_url,
-            'gallery': gallery,
-            'stoneColor': stone_color,
-            'stoneSize': stone_size,
-            'setContents': set_contents,
-            'more_details': more_details,
-            'description': desc,
-            'badge': '',
-            'isOutOfStock': is_card_oos,
-        })
+        if rec:
+            products.append(rec)
 
     return products
 
 
-def fetch_category_page(url, ssl_ctx, retries=2):
-    """Fetch a category URL with headers, timeout, and retry."""
-    req = urllib.request.Request(url, headers=HEADERS)
+def fetch_category_filter_json(cat_id, subcat_id, page, ssl_ctx, retries=2, tracker=None):
+    """
+    Fetch products for a (catId, subCatId) subcategory page via CZMakers' native `/filter` JSON endpoint.
+    Returns (total_result, raw_products_list) or None if fallback to HTML is needed.
+    """
+    url = f"{BASE_URL}/filter?page={page}&catId%5B%5D={cat_id}&subCatId={subcat_id}"
+    opener = get_czm_opener(ssl_ctx)
     for attempt in range(retries + 1):
         try:
-            with urllib.request.urlopen(req, context=ssl_ctx, timeout=18) as resp:
+            req_headers = dict(HEADERS)
+            req_headers['Accept'] = 'application/json, text/javascript, */*; q=0.01'
+            req_headers['X-Requested-With'] = 'XMLHttpRequest'
+            req = urllib.request.Request(url, headers=req_headers)
+            with opener.open(req, timeout=35) as resp:
+                final_url = resp.geturl()
+                if "/login" in final_url:
+                    if tracker:
+                        tracker.log(f"⚠ CZMakers session redirected to login on /filter. Re-authenticating...")
+                    with _AUTH_LOCK:
+                        setup_auth_headers(ssl_ctx, tracker=tracker)
+                    continue
                 if resp.status == 200:
-                    return resp.read().decode('utf-8', errors='ignore')
+                    raw_text = resp.read().decode('utf-8', errors='ignore')
+                    if "One moment, please" in raw_text or "wsidchk" in raw_text:
+                        if tracker:
+                            tracker.log(f"⚡ Anti-bot challenge on /filter page={page}. Solving...")
+                        solve_czm_antibot_challenge(raw_text, opener, HEADERS)
+                        continue
+                    data = json.loads(raw_text)
+                    res = data.get('result') or {}
+                    total_result = int(res.get('totalResult') or 0)
+                    raw_products = res.get('products') or []
+                    return total_result, raw_products
+        except urllib.error.HTTPError as e:
+            if e.code in (401, 403):
+                with _AUTH_LOCK:
+                    setup_auth_headers(ssl_ctx, tracker=tracker)
+                time.sleep(1.0)
+            elif attempt < retries:
+                time.sleep(1.0)
         except Exception:
             if attempt < retries:
-                time.sleep(0.5)
+                time.sleep(1.0)
+    return None
+
+
+def fetch_category_page(url, ssl_ctx, retries=2, tracker=None):
+    """Fetch a category URL with headers, timeout, retry, and auto-reauth."""
+    opener = get_czm_opener(ssl_ctx)
+    for attempt in range(retries + 1):
+        try:
+            req = urllib.request.Request(url, headers=HEADERS)
+            with opener.open(req, timeout=35) as resp:
+                final_url = resp.geturl()
+                if "/login" in final_url and "category" not in final_url:
+                    if tracker:
+                        tracker.log(f"⚠ CZMakers session redirected to login on {url}. Re-authenticating...")
+                    with _AUTH_LOCK:
+                        setup_auth_headers(ssl_ctx, tracker=tracker)
+                    continue
+                if resp.status == 200:
+                    html = resp.read().decode('utf-8', errors='ignore')
+                    if "One moment, please" in html or "wsidchk" in html:
+                        if tracker:
+                            tracker.log(f"⚡ Anti-bot challenge on category page {url}. Solving...")
+                        solve_czm_antibot_challenge(html, opener, HEADERS)
+                        retry_resp = opener.open(req, timeout=35)
+                        return retry_resp.read().decode('utf-8', errors='ignore')
+                    return html
+        except urllib.error.HTTPError as e:
+            if e.code in (401, 403):
+                if tracker:
+                    tracker.log(f"⚠ HTTP {e.code} on {url}. Session expired or restricted. Re-authenticating...")
+                with _AUTH_LOCK:
+                    setup_auth_headers(ssl_ctx, tracker=tracker)
+                time.sleep(1.0)
+            else:
+                if tracker and attempt == retries:
+                    tracker.log(f"⚠ HTTP {e.code} on {url}: {e.reason}")
+                if attempt < retries:
+                    time.sleep(1.0)
+        except urllib.error.URLError as e:
+            if tracker and attempt == retries:
+                tracker.log(f"⚠ Network error fetching {url}: {e.reason}")
+            if attempt < retries:
+                time.sleep(1.0)
+        except Exception as e:
+            if tracker and attempt == retries:
+                tracker.log(f"⚠ Request error on {url}: {e}")
+            if attempt < retries:
+                time.sleep(1.0)
     return ""
 
 
 # ─── FIFO New Launch Policy Enforcement ──────────────────────────────
+
+DEFAULT_DISABLED_CATEGORIES = []
+DEFAULT_DISABLED_SUBCATEGORIES = ["Aurous Collection", "Traditional Necklaces"]
+_CZM_SUB_ALIASES = {
+    "traditional sets": "traditional necklaces",
+    "traditional necklace": "traditional necklaces",
+    "traditional-necklaces": "traditional necklaces",
+    "aurous-collection": "aurous collection",
+    "aurous": "aurous collection",
+}
+_CZM_CAT_ALIASES = {
+    "necklaces": "necklace",
+    "earring": "earrings",
+    "ring": "rings",
+    "finger rings": "rings",
+    "pendant": "pendants",
+}
+
+def enforce_disabled_categories_on_refresh(conn, sd, sd_products, tracker):
+    """Ensure all products belonging to admin-disabled categories/collections stay disabled during every refresh."""
+    settings = sd.setdefault('settings', {}) if isinstance(sd, dict) else {}
+    if settings.get('disabledCategories') is None:
+        settings['disabledCategories'] = list(DEFAULT_DISABLED_CATEGORIES)
+    if settings.get('disabledSubCategories') is None:
+        settings['disabledSubCategories'] = list(DEFAULT_DISABLED_SUBCATEGORIES)
+
+    dis_cats = {_CZM_CAT_ALIASES.get(str(c).strip().lower(), str(c).strip().lower()) for c in (settings.get('disabledCategories') or []) if str(c).strip()}
+    for cobj in (sd.get('categories') or [] if isinstance(sd, dict) else []):
+        if isinstance(cobj, dict) and cobj.get('disabled'):
+            sl = str(cobj.get('slug') or cobj.get('name') or '').strip().lower()
+            if sl:
+                dis_cats.add(_CZM_CAT_ALIASES.get(sl, sl))
+    dis_subs = {_CZM_SUB_ALIASES.get(str(s).strip().lower(), str(s).strip().lower()) for s in (settings.get('disabledSubCategories') or []) if str(s).strip()}
+
+    if not dis_cats and not dis_subs:
+        return 0
+
+    disabled_ids = []
+    for item in (sd_products or []):
+        if not isinstance(item, dict):
+            continue
+        ck = _CZM_CAT_ALIASES.get(str(item.get('category') or '').strip().lower(), str(item.get('category') or '').strip().lower())
+        sk = _CZM_SUB_ALIASES.get(str(item.get('subCategory') or '').strip().lower(), str(item.get('subCategory') or '').strip().lower())
+        if ck in dis_cats or sk in dis_subs:
+            item['disabled'] = 1
+            item['active'] = 0
+            item['stockStatus'] = 'Disabled'
+            item['disabledByCategory'] = True
+            if item.get('badge') == 'New Launch':
+                item['badge'] = ''
+            pid = str(item.get('id') or '').strip()
+            if pid:
+                disabled_ids.append(pid)
+
+    if conn and disabled_ids:
+        cur = conn.cursor()
+        for i in range(0, len(disabled_ids), 400):
+            batch = disabled_ids[i:i+400]
+            ph = ",".join(["?"] * len(batch))
+            cur.execute(f"UPDATE products SET disabled = 1, active = 0, badge = '' WHERE id IN ({ph})", batch)
+            cur.execute(f"UPDATE inventory SET status = 'Disabled' WHERE id IN ({ph})", batch)
+        conn.commit()
+
+    labels = list(settings.get('disabledCategories') or []) + list(settings.get('disabledSubCategories') or [])
+    tracker.log(f"🚫 Disabled-category refresh rule applied: {len(disabled_ids)} products kept disabled ({', '.join(labels)}).")
+    return len(disabled_ids)
+
+
 def enforce_new_launch_fifo(conn, sd_products, new_launch_capacity=30, newly_added_ids=None):
     """
-    Enforce balanced multi-category First-In-First-Out (FIFO) policy for 'New Launch' collection:
-    1. Ensures New Launch showcases a diverse mix of products across all main jewellery categories
-       (Necklaces, Earrings, Rings, Wristwear/Bracelets, Pendants, Silver, Accessories).
-    2. Newly discovered products added during catalog stock refresh are prioritized and distributed
-       proportionately across their respective categories rather than letting a single category dominate.
-    3. If newly discovered pieces don't fill all slots or if certain categories lack new arrivals,
-       remaining slots are backfilled from the newest active in-stock pieces in each category.
-    4. Selected pieces are interleaved in round-robin order across categories so that customers
-       browsing New Launch experience a varied, alternating showcase (e.g. Necklace -> Earrings -> Ring -> Wristwear...).
-    5. Clears 'New Launch' badge for any Out of Stock, disabled, or demoted pieces.
-    6. Synchronizes changes across SQLite products table and in-memory/store-data products.
+    Enforce First-In-First-Out (FIFO) policy for 'New Launch' collection strictly for Collar Necklaces:
+    1. Ensures ONLY Collar Necklaces (subCategory = 'Collar Necklaces') carry the 'New Launch' badge.
+    2. Newly discovered Collar Necklaces are prioritized first, followed by existing New Launch Collar Necklaces,
+       and backfilled from the newest active in-stock Collar Necklaces up to new_launch_capacity.
+    3. Clears 'New Launch' badge from any non-Collar Necklace, Out of Stock, disabled, or demoted pieces.
     """
     c = conn.cursor()
     sync_time_iso = datetime.utcnow().isoformat() + "Z"
 
-    # 1. Clear badge for any Out of Stock or disabled products
+    # 1. Clear New Launch badge for any non-Collar Necklace, Out of Stock, or disabled products
     c.execute("""
         UPDATE products 
         SET badge = '' 
         WHERE (LOWER(badge) LIKE '%new%' OR LOWER(badge) LIKE '%launch%') 
-          AND (disabled = 1 OR active = 0)
+          AND (disabled = 1 OR active = 0 OR COALESCE(subCategory, '') != 'Collar Necklaces')
     """)
 
-    # 2. Discover all active categories in canonical aesthetic order
-    preferred_order = ['necklace', 'earrings', 'rings', 'bracelets', 'pendants', 'silver', 'accessories']
-    cat_rows = c.execute("""
-        SELECT DISTINCT category 
-        FROM products 
-        WHERE disabled = 0 AND active = 1 AND category IS NOT NULL AND category != ''
-        ORDER BY category ASC
-    """).fetchall()
-    active_cats = [r[0] for r in cat_rows]
-
-    ordered_cats = [cat for cat in preferred_order if cat in active_cats] + [cat for cat in active_cats if cat not in preferred_order]
-    if not ordered_cats:
-        ordered_cats = active_cats or ['necklace']
-
-    # 3. Map newly added IDs to their categories
+    # 2. Rank all active in-stock Collar Necklaces by Latest Design first (prioritizing newly discovered arrivals)
     newly_added_set = set(str(nid).strip() for nid in (newly_added_ids or []))
-    new_by_cat = {cat: [] for cat in ordered_cats}
-    if newly_added_set:
-        placeholders_new = ','.join('?' for _ in newly_added_set)
-        new_prod_rows = c.execute(f"""
-            SELECT id, category 
-            FROM products 
-            WHERE id IN ({placeholders_new}) AND disabled = 0 AND active = 1
-            ORDER BY rowid DESC
-        """, list(newly_added_set)).fetchall()
-        for pid, pcat in new_prod_rows:
-            if pcat in new_by_cat:
-                new_by_cat[pcat].append(pid)
-            elif ordered_cats:
-                new_by_cat[ordered_cats[0]].append(pid)
-
-    # 4. Existing active products currently tagged New Launch
-    existing_nl_rows = c.execute("""
-        SELECT id, category 
-        FROM products 
-        WHERE (LOWER(badge) LIKE '%new%' OR LOWER(badge) LIKE '%launch%')
-          AND disabled = 0 AND active = 1
-        ORDER BY 
-            CASE WHEN dateAdded IS NOT NULL AND dateAdded != '' THEN dateAdded ELSE lastRefreshed END DESC,
-            rowid DESC
-    """).fetchall()
-    existing_nl_by_cat = {cat: [] for cat in ordered_cats}
-    for pid, pcat in existing_nl_rows:
-        if pid not in newly_added_set:
-            if pcat in existing_nl_by_cat:
-                existing_nl_by_cat[pcat].append(pid)
-
-    # 5. Build candidate pool for each category (new arrivals first, then existing New Launch, then in-stock backfill)
-    cat_pools = {}
-    needed_per_cat = max(1, (new_launch_capacity // len(ordered_cats)) + 2)
-
-    for cat in ordered_cats:
-        pool = []
-        seen_in_pool = set()
-
-        for pid in new_by_cat[cat]:
-            if pid not in seen_in_pool:
-                seen_in_pool.add(pid)
-                pool.append(pid)
-
-        for pid in existing_nl_by_cat[cat]:
-            if pid not in seen_in_pool:
-                seen_in_pool.add(pid)
-                pool.append(pid)
-
-        if len(pool) < needed_per_cat:
-            limit_needed = (needed_per_cat - len(pool)) * 3
-            backfill_rows = c.execute("""
-                SELECT id 
-                FROM products 
-                WHERE category = ? AND disabled = 0 AND active = 1
-                ORDER BY 
-                    CASE WHEN dateAdded IS NOT NULL AND dateAdded != '' THEN dateAdded ELSE lastRefreshed END DESC,
-                    rowid DESC
-                LIMIT ?
-            """, (cat, limit_needed)).fetchall()
-            for (bf_id,) in backfill_rows:
-                if bf_id not in seen_in_pool:
-                    seen_in_pool.add(bf_id)
-                    pool.append(bf_id)
-                    if len(pool) >= needed_per_cat * 2:
-                        break
-
-        cat_pools[cat] = pool
-
-    # 6. Target quota per category
-    num_cats = len(ordered_cats)
-    base_quota = new_launch_capacity // num_cats
-    extra = new_launch_capacity % num_cats
-    category_quotas = {cat: base_quota + (1 if i < extra else 0) for i, cat in enumerate(ordered_cats)}
-
-    # 7. Round-Robin Selection and Interleaving across categories
     retained_ids = []
     retained_set = set()
-    max_rounds = max(category_quotas.values()) if category_quotas else 5
 
-    for round_idx in range(max_rounds):
-        for cat in ordered_cats:
-            if len(retained_ids) >= new_launch_capacity:
-                break
-            if round_idx < category_quotas.get(cat, 0):
-                pool = cat_pools.get(cat, [])
-                if round_idx < len(pool):
-                    cand_id = pool[round_idx]
-                    if cand_id not in retained_set:
-                        retained_set.add(cand_id)
-                        retained_ids.append(cand_id)
+    if sd_products:
+        collar_candidates = [
+            item for item in sd_products
+            if isinstance(item, dict)
+            and item.get('subCategory') == 'Collar Necklaces'
+            and not item.get('disabled')
+            and item.get('active') not in (0, False)
+            and str(item.get('stockStatus') or 'In Stock').lower() != 'out of stock'
+        ]
+        collar_candidates.sort(
+            key=lambda it: (1 if str(it.get('id', '')).strip() in newly_added_set else 0,) + latest_design_sort_key(it),
+            reverse=True
+        )
+        for item in collar_candidates:
+            pid = str(item.get('id', '')).strip()
+            if pid and pid not in retained_set and len(retained_ids) < new_launch_capacity:
+                retained_set.add(pid)
+                retained_ids.append(pid)
 
-    # If any slots remain unfilled, fill remaining slots round-robin from spare items
+    # Fallback from SQLite if sd_products had fewer than capacity
     if len(retained_ids) < new_launch_capacity:
-        round_idx = max_rounds
-        while len(retained_ids) < new_launch_capacity:
-            added_any = False
-            for cat in ordered_cats:
-                if len(retained_ids) >= new_launch_capacity:
-                    break
-                pool = cat_pools.get(cat, [])
-                if round_idx < len(pool):
-                    cand_id = pool[round_idx]
-                    if cand_id not in retained_set:
-                        retained_set.add(cand_id)
-                        retained_ids.append(cand_id)
-                        added_any = True
-            round_idx += 1
-            if not added_any:
-                break
+        backfill_rows = c.execute("""
+            SELECT id, more_details, dateAdded
+            FROM products
+            WHERE subCategory = 'Collar Necklaces' AND disabled = 0 AND active = 1
+        """).fetchall()
+        bf_items = [{'id': r[0], 'more_details': r[1], 'dateAdded': r[2], 'active': 1, 'disabled': 0, 'stockStatus': 'In Stock'} for r in backfill_rows]
+        bf_items.sort(
+            key=lambda it: (1 if str(it.get('id', '')).strip() in newly_added_set else 0,) + latest_design_sort_key(it),
+            reverse=True
+        )
+        for it in bf_items:
+            bf_id = str(it['id']).strip()
+            if bf_id and bf_id not in retained_set and len(retained_ids) < new_launch_capacity:
+                retained_set.add(bf_id)
+                retained_ids.append(bf_id)
 
-    # 8. Identify demoted IDs (pieces that had New Launch badge previously, but were rotated out)
+    # 5. Identify demoted IDs
     all_prev_nl_rows = c.execute("""
         SELECT id FROM products 
         WHERE (LOWER(badge) LIKE '%new%' OR LOWER(badge) LIKE '%launch%')
     """).fetchall()
     demoted_ids = [r[0] for r in all_prev_nl_rows if r[0] not in retained_set]
 
-    # 9. Update SQLite database with balanced New Launch pieces and timestamps
+    # 6. Update SQLite database
     if retained_ids:
         placeholders_ret = ','.join('?' for _ in retained_ids)
         c.execute(f"""
@@ -699,14 +1738,15 @@ def enforce_new_launch_fifo(conn, sd_products, new_launch_capacity=30, newly_add
 
     conn.commit()
 
-    # 10. Synchronize in-memory/store-data products dictionary
+    # 7. Synchronize in-memory/store-data products dictionary
     if sd_products:
         for item in sd_products:
             pid = str(item.get('id', '')).strip()
             if pid in retained_set:
                 item['badge'] = 'New Launch'
-            elif pid in demoted_ids:
-                item['badge'] = ''
+            elif pid in demoted_ids or item.get('subCategory') != 'Collar Necklaces':
+                if item.get('badge') and ('new' in item['badge'].lower() or 'launch' in item['badge'].lower()):
+                    item['badge'] = ''
             elif item.get('stockStatus') == 'Out of Stock' or item.get('disabled') == 1 or item.get('active') == 0:
                 if item.get('badge') and ('new' in item['badge'].lower() or 'launch' in item['badge'].lower()):
                     item['badge'] = ''
@@ -714,14 +1754,701 @@ def enforce_new_launch_fifo(conn, sd_products, new_launch_capacity=30, newly_add
     return len(retained_ids), len(demoted_ids)
 
 
+# ─── Authoritative CZMakers Stone/Plating Facet Sync & Variant Clubbing Engine ──
+CZM_STONE_FACET_MAP = {
+    'Pink':        ('Rose Pink',       '#ec4899'),
+    'Ruby':        ('Ruby Crimson',    '#be123c'),
+    'Red':         ('Crimson Red',     '#dc2626'),
+    'Blue':        ('Royal Sapphire',  '#1d4ed8'),
+    'Aqua':        ('Aqua Blue',       '#0284c7'),
+    'Mint':        ('Mint Green',      '#14b8a6'),
+    'Emerald':     ('Emerald Green',   '#047857'),
+    'Green':       ('Green',           '#16a34a'),
+    'Purple':      ('Amethyst Purple', '#7e22ce'),
+    'Yellow':      ('Citrine Yellow',  '#eab308'),
+    'Champagne':   ('Champagne Gold',  '#d4af37'),
+    'Full White':  ('Diamond Clear',   '#e5e7eb'),
+    'Multi Color': ('Multi Color',     '#db2777'),
+    'Black':       ('Onyx Black',      '#1f2937'),
+    'Rare Colors': ('Coral Peach',     '#f97316'),
+}
+
+CZM_PLATING_FACET_MAP = {
+    'Golden':           'gold',
+    'Full Silver':      'silver',
+    'Two Tone':         'two-tone',
+    'Rose Gold':        'rosegold',
+    'Oxidised':         'oxidised',
+    'Antique (Mehndi)': 'antique',
+}
+
+PLATING_DISPLAY_META = {
+    'gold':     ('Gold',      '#f5d77f'),
+    'silver':   ('Silver',    '#cbd5e1'),
+    'rosegold': ('Rose Gold', '#f3cfc6'),
+    'two-tone': ('Two Tone',  '#e2d6b5'),
+    'antique':  ('Antique',   '#c2a878'),
+    'oxidised': ('Oxidised',  '#64748b'),
+}
+
+HSV_GEMSTONE_PALETTE = [
+    ('Ruby Crimson',    '#be123c', (340, 11)),
+    ('Crimson Red',     '#dc2626', (11, 20)),
+    ('Coral Peach',     '#f97316', (20, 35)),
+    ('Champagne Gold',  '#d4af37', (35, 53)),
+    ('Citrine Yellow',  '#eab308', (53, 76)),
+    ('Emerald Green',   '#047857', (76, 155)),
+    ('Mint Green',      '#14b8a6', (155, 185)),
+    ('Aqua Blue',       '#0284c7', (185, 214)),
+    ('Royal Sapphire',  '#1d4ed8', (214, 256)),
+    ('Amethyst Purple', '#7e22ce', (256, 300)),
+    ('Rose Pink',       '#ec4899', (300, 340)),
+]
+
+CANONICAL_COLOR_HEX = {n: hx for n, hx, _ in HSV_GEMSTONE_PALETTE}
+CANONICAL_COLOR_HEX.update({
+    'Diamond Clear': '#e5e7eb',
+    'Onyx Black':    '#1f2937',
+    'Green':         '#16a34a',
+    'Multi Color':   '#db2777',
+    'Mint Aqua':     '#14b8a6',
+    'Turquoise Blue':'#0284c7',
+    'Antique Pearl': '#e7e5e4',
+})
+
+
+def sync_czm_stone_and_plating_facets(ssl_ctx, tracker=None):
+    """
+    Incrementally syncs CZMakers' `/filter?stone=...` and `/filter?platingColor=...` facets
+    into `data/czm-stone-colors.json` so newly added products receive authoritative stone & finish tags.
+    """
+    color_path = os.path.join(PROJECT_DIR, 'data', 'czm-stone-colors.json')
+    cmap = {}
+    if os.path.exists(color_path):
+        try:
+            with open(color_path, 'r', encoding='utf-8') as f:
+                cmap = json.load(f)
+        except Exception:
+            cmap = {}
+
+    by_pid = cmap.setdefault('by_pid', {})
+    by_model = cmap.setdefault('by_model', {})
+    plat_by_pid = cmap.setdefault('plating_by_pid', {})
+    plat_by_model = cmap.setdefault('plating_by_model', {})
+
+    opener = get_czm_opener(ssl_ctx)
+
+    def _fetch_facet_incremental(param_name, param_val, existing_dict):
+        if check_stop_requested():
+            return param_name, param_val, []
+        q_val = urllib.parse.quote(param_val)
+        pairs = []
+        for p in (1, 2, 4):
+            url = f"{BASE_URL}/filter?page={p}&{param_name}={q_val}"
+            hdrs = dict(HEADERS)
+            hdrs['Accept'] = 'application/json, text/javascript, */*; q=0.01'
+            hdrs['X-Requested-With'] = 'XMLHttpRequest'
+            hdrs['Referer'] = f"{BASE_URL}/category/collar-bone-necklace"
+            req = urllib.request.Request(url, headers=hdrs)
+            try:
+                with opener.open(req, timeout=22) as resp:
+                    txt = resp.read().decode('utf-8', errors='ignore')
+                    if 'wsidchk' in txt or 'One moment, please' in txt:
+                        solve_czm_antibot_challenge(txt, opener, HEADERS)
+                        with opener.open(req, timeout=22) as r2:
+                            txt = r2.read().decode('utf-8', errors='ignore')
+                    data = json.loads(txt)
+                    res = data.get('result') or {}
+                    prods = res.get('products') or []
+                    tot = int(res.get('totalResult') or 0)
+            except Exception:
+                break
+            if not prods:
+                break
+            for x in prods:
+                pid = str(x.get('productId') or '').strip()
+                mdl = str(x.get('productModel') or '').strip()
+                if pid or mdl:
+                    pairs.append((pid, mdl))
+            tail_pids = [str(x.get('productId') or '').strip() for x in prods[-10:] if x.get('productId')]
+            if tail_pids and all(param_val in existing_dict.get(tp, []) for tp in tail_pids):
+                break
+            if (p * 2 - 1) * 80 >= tot:
+                break
+        return param_name, param_val, pairs
+
+    tasks = [('stone', sc, by_pid) for sc in CZM_STONE_FACET_MAP.keys()] + [
+        ('platingColor', pl, plat_by_pid) for pl in CZM_PLATING_FACET_MAP.keys()
+    ]
+
+    new_stone_tags = 0
+    new_plat_tags = 0
+    try:
+        with ThreadPoolExecutor(max_workers=6) as pool:
+            futs = [pool.submit(_fetch_facet_incremental, pn, pv, ed) for pn, pv, ed in tasks]
+            for fut in as_completed(futs):
+                try:
+                    pn, pv, pairs = fut.result()
+                except Exception:
+                    continue
+                if pn == 'stone':
+                    for pid, mdl in pairs:
+                        if pid:
+                            lst = by_pid.setdefault(pid, [])
+                            if pv not in lst:
+                                lst.append(pv)
+                                new_stone_tags += 1
+                        if mdl:
+                            mlst = by_model.setdefault(mdl, [])
+                            if pv not in mlst:
+                                mlst.append(pv)
+                else:
+                    for pid, mdl in pairs:
+                        if pid:
+                            lst = plat_by_pid.setdefault(pid, [])
+                            if pv not in lst:
+                                lst.append(pv)
+                                new_plat_tags += 1
+                        if mdl:
+                            mlst = plat_by_model.setdefault(mdl, [])
+                            if pv not in mlst:
+                                mlst.append(pv)
+
+        cmap['updatedAt'] = int(time.time())
+        os.makedirs(os.path.dirname(color_path), exist_ok=True)
+        tmp_path = f"{color_path}.tmp.{os.getpid()}"
+        with open(tmp_path, 'w', encoding='utf-8') as f:
+            json.dump(cmap, f, indent=2)
+        os.replace(tmp_path, color_path)
+        build_product_record._czm_color_cache = cmap
+        if tracker:
+            tracker.log(
+                f"🎨 Synced CZMakers stone & plating facets ({new_stone_tags} new stone tags, {new_plat_tags} new plating tags)."
+            )
+    except Exception as e:
+        if tracker:
+            tracker.log(f"⚠ Stone/plating facet sync notice: {e}")
+
+
+def _parse_design_code_and_serial(item):
+    """Extract (design_code, serial_num, img_stem) from a product's primaryImg filename."""
+    img = str(item.get('primaryImg') or '').split('/')[-1].split('?')[0].strip()
+    stem = re.sub(r'(_sm)?\.(jpg|jpeg|png|webp)$', '', img, flags=re.I).strip()
+    clean_base = re.sub(r'-\d+(?:\.\d+)?$', '', stem)
+    m = re.match(r'^([0-9]+[A-Za-z]{2}[0-9]{2}[A-Za-z]{2,3})([0-9]+)$', clean_base)
+    if m:
+        return m.group(1).upper(), int(m.group(2)), stem
+    return clean_base.upper(), 0, stem
+
+
+def _profile_cached_gemstone_image(img_stem, img_cache_dir):
+    """Score gemstone hue bins on cached product image, discounting skin tones and neutral frames."""
+    scores = {n: 0.0 for n, _, _ in HSV_GEMSTONE_PALETTE}
+    clear_sc = 0.0
+    black_sc = 0.0
+    if not img_stem:
+        return scores, clear_sc, black_sc
+    img_path = None
+    for ext in ('_sm.webp', '.webp', '.jpg', '.jpeg', '.png'):
+        cand = os.path.join(img_cache_dir, f"{img_stem}{ext}")
+        if os.path.exists(cand):
+            img_path = cand
+            break
+    if not img_path:
+        return scores, clear_sc, black_sc
+    try:
+        from PIL import Image
+        with Image.open(img_path) as raw_im:
+            im = raw_im.convert('RGB').resize((112, 144))
+        w, h = im.size
+        im = im.crop((int(w * 0.14), int(h * 0.12), int(w * 0.86), int(h * 0.86)))
+        for r, g, b in im.getdata():
+            rf, gf, bf = r / 255.0, g / 255.0, b / 255.0
+            hv, sv, vv = colorsys.rgb_to_hsv(rf, gf, bf)
+            deg = (hv * 360.0) % 360.0
+            if vv > 0.72 and sv < 0.16:
+                clear_sc += 1.0
+                continue
+            if 0.05 <= vv <= 0.22 and sv < 0.24:
+                black_sc += 1.0
+                continue
+            if vv < 0.07 or vv > 0.97:
+                continue
+            if sv < 0.25 or (vv < 0.18 and sv < 0.34):
+                continue
+            if 10.0 <= deg <= 46.0 and sv < 0.66 and r > g > b:
+                continue
+            w_px = sv * (0.55 + 0.45 * min(vv * 1.6, 1.0))
+            for cname, _, (hs, he) in HSV_GEMSTONE_PALETTE:
+                if (deg >= hs or deg < he) if hs > he else (hs <= deg < he):
+                    scores[cname] += w_px
+                    break
+    except Exception:
+        pass
+    return scores, clear_sc, black_sc
+
+
+def reconcile_variant_groups_and_colors(conn, sd_products, tracker=None):
+    """
+    Ensures every product in SQLite `products` and `sd_products` has:
+    - Authoritative stoneColor & plating from `data/czm-stone-colors.json` where available
+    - Accurate `designGroup` clustering (joining existing sibling groups or forming serial-contiguous clusters)
+    - Distinct, accurate `variantColor` & `variantHex` across every multi-variant design group
+      (combining CZMakers stone facets, cluster-minimum HSV gemstone image analysis, and plating differentiation).
+    """
+    if not sd_products:
+        return 0
+
+    c = conn.cursor()
+    existing_cols = {r[1] for r in c.execute("PRAGMA table_info(products)").fetchall()}
+    for col_name, col_type in (
+        ('designGroup', 'TEXT'),
+        ('baseName', 'TEXT'),
+        ('variantColor', 'TEXT'),
+        ('variantHex', 'TEXT'),
+        ('variantCount', 'INTEGER'),
+        ('isPrimaryVariant', 'INTEGER'),
+    ):
+        if col_name not in existing_cols:
+            c.execute(f"ALTER TABLE products ADD COLUMN {col_name} {col_type}")
+
+    color_path = os.path.join(PROJECT_DIR, 'data', 'czm-stone-colors.json')
+    cmap = {}
+    if os.path.exists(color_path):
+        try:
+            with open(color_path, 'r', encoding='utf-8') as f:
+                cmap = json.load(f)
+        except Exception:
+            cmap = {}
+
+    by_pid = cmap.get('by_pid', {})
+    by_model = cmap.get('by_model', {})
+    plat_by_pid = cmap.get('plating_by_pid', {})
+    plat_by_model = cmap.get('plating_by_model', {})
+    img_cache_dir = os.path.join(PROJECT_DIR, 'data', 'img_cache')
+
+    def _lookup_auth_tags(item):
+        raw_id = str(item.get('id') or '').strip()
+        pid = raw_id[4:] if raw_id.startswith('czm_') else raw_id
+        sku = str(item.get('sku') or '').strip()
+        mdl = sku[4:] if sku.upper().startswith('SRV-') else sku
+        md = item.get('more_details')
+        if isinstance(md, dict):
+            if not pid and md.get('czmId'):
+                pid = str(md['czmId']).strip()
+            if not mdl and md.get('modelNo'):
+                mdl = str(md['modelNo']).strip()
+
+        st_list = by_pid.get(pid) or by_model.get(mdl) or []
+        if isinstance(st_list, str):
+            st_list = [st_list]
+        chosen_st = None
+        if st_list:
+            chosen_st = next((s for s in st_list if s != 'Full White' and s in CZM_STONE_FACET_MAP), None)
+            if not chosen_st and st_list[0] in CZM_STONE_FACET_MAP:
+                chosen_st = st_list[0]
+
+        pl_list = plat_by_pid.get(pid) or plat_by_model.get(mdl) or []
+        if isinstance(pl_list, str):
+            pl_list = [pl_list]
+        chosen_pl = pl_list[0] if (pl_list and pl_list[0] in CZM_PLATING_FACET_MAP) else None
+        return (
+            CZM_STONE_FACET_MAP[chosen_st] if chosen_st else None,
+            CZM_PLATING_FACET_MAP[chosen_pl] if chosen_pl else None,
+        )
+
+    dirty_groups = set()
+    dirty_item_ids = set()
+    max_seq = 5000
+
+    # 1. Index existing designGroups and apply newly discovered authoritative CZM tags
+    existing_groups_meta = {}
+    for item in sd_products:
+        if not isinstance(item, dict):
+            continue
+        dg = str(item.get('designGroup') or '').strip()
+        if dg:
+            m_seq = re.search(r'_(\d+)$', dg)
+            if m_seq:
+                max_seq = max(max_seq, int(m_seq.group(1)))
+            dc, ser, _ = _parse_design_code_and_serial(item)
+            cat_k = str(item.get('category') or '').strip().lower()
+            sub_k = str(item.get('subCategory') or '').strip().lower()
+            price_v = float(item.get('priceINR') or 0.0)
+            gmeta = existing_groups_meta.get(dg)
+            if not gmeta:
+                existing_groups_meta[dg] = {
+                    'cat': cat_k, 'sub': sub_k, 'dc': dc,
+                    'min_ser': ser if ser > 0 else 999999999,
+                    'max_ser': ser,
+                    'price': price_v,
+                    'count': 1,
+                }
+            else:
+                if ser > 0:
+                    gmeta['min_ser'] = min(gmeta['min_ser'], ser)
+                    gmeta['max_ser'] = max(gmeta['max_ser'], ser)
+                gmeta['count'] += 1
+
+        auth_st, auth_pl = _lookup_auth_tags(item)
+        if auth_pl and item.get('plating') != auth_pl:
+            item['plating'] = auth_pl
+            if isinstance(item.get('more_details'), dict):
+                item['more_details']['plating'] = auth_pl
+            dirty_item_ids.add(item.get('id'))
+            if dg:
+                dirty_groups.add(dg)
+        if auth_st:
+            st_name, st_hex = auth_st
+            if item.get('stoneColor') != st_name:
+                item['stoneColor'] = st_name
+                if isinstance(item.get('more_details'), dict):
+                    item['more_details']['stoneColor'] = st_name
+                dirty_item_ids.add(item.get('id'))
+                if dg:
+                    dirty_groups.add(dg)
+
+    # 2. Assign designGroup to any un-grouped items (attaching to existing sibling group or forming new clusters)
+    by_dc_key = defaultdict(list)
+    for idx_g, gmeta in existing_groups_meta.items():
+        by_dc_key[(gmeta['cat'], gmeta['sub'], gmeta['dc'])].append((idx_g, gmeta))
+
+    still_ungrouped = defaultdict(list)
+    for item in sd_products:
+        if not isinstance(item, dict) or str(item.get('designGroup') or '').strip():
+            continue
+        dc, ser, _ = _parse_design_code_and_serial(item)
+        cat_k = str(item.get('category') or 'jewellery').strip().lower()
+        sub_k = str(item.get('subCategory') or '').strip().lower()
+        price_v = float(item.get('priceINR') or 0.0)
+
+        attached_dg = None
+        if ser > 0:
+            for cand_dg, gmeta in by_dc_key.get((cat_k, sub_k, dc), []):
+                if gmeta['count'] >= 10 or gmeta['max_ser'] <= 0:
+                    continue
+                if (gmeta['min_ser'] - 5) <= ser <= (gmeta['max_ser'] + 5):
+                    ref_p = gmeta['price']
+                    if ref_p <= 0 or price_v <= 0 or abs(price_v - ref_p) / max(ref_p, price_v) <= 0.15:
+                        attached_dg = cand_dg
+                        gmeta['min_ser'] = min(gmeta['min_ser'], ser)
+                        gmeta['max_ser'] = max(gmeta['max_ser'], ser)
+                        gmeta['count'] += 1
+                        break
+
+        if attached_dg:
+            item['designGroup'] = attached_dg
+            dirty_groups.add(attached_dg)
+            dirty_item_ids.add(item.get('id'))
+        else:
+            still_ungrouped[(cat_k, sub_k, dc)].append((ser, price_v, item))
+
+    for (cat_k, sub_k, dc), entries in still_ungrouped.items():
+        entries.sort(key=lambda x: (x[0], str(x[2].get('id') or '')))
+        clusters = []
+        cur = [entries[0][2]]
+        prev_ser = entries[0][0]
+        prev_price = entries[0][1]
+        for ser, prc, it in entries[1:]:
+            price_ok = (prev_price <= 0 or prc <= 0 or abs(prc - prev_price) / max(prev_price, prc) <= 0.15)
+            if prev_ser > 0 and ser > 0 and (ser - prev_ser) <= 5 and len(cur) < 10 and price_ok:
+                cur.append(it)
+            else:
+                clusters.append(cur)
+                cur = [it]
+            prev_ser = ser
+            if prc > 0:
+                prev_price = prc
+        clusters.append(cur)
+
+        for cl in clusters:
+            max_seq += 1
+            new_dg = f"{cat_k}_{dc}_{max_seq}"
+            for it in cl:
+                it['designGroup'] = new_dg
+                dirty_item_ids.add(it.get('id'))
+            dirty_groups.add(new_dg)
+
+    # 3. Also flag any existing multi-variant group that has >=2 indistinguishable white or duplicate swatches
+    groups_map = defaultdict(list)
+    for item in sd_products:
+        if isinstance(item, dict) and item.get('designGroup'):
+            groups_map[str(item['designGroup'])].append(item)
+
+    for dg, members in groups_map.items():
+        if dg in dirty_groups or len(members) <= 1:
+            continue
+        active_m = [m for m in members if not m.get('disabled') and m.get('active') not in (0, False)]
+        check_m = active_m if len(active_m) > 1 else members
+        seen_pairs = set()
+        white_plain = 0
+        has_dup = False
+        for m in check_m:
+            vc = str(m.get('variantColor') or '').strip()
+            vh = str(m.get('variantHex') or '').strip().lower()
+            if not vc or not vh:
+                has_dup = True
+                break
+            if vh in ('#e5e7eb', '#f3f4f6'):
+                white_plain += 1
+            pair = (vc.lower(), vh)
+            if pair in seen_pairs:
+                has_dup = True
+                break
+            seen_pairs.add(pair)
+        if has_dup or white_plain >= 2:
+            dirty_groups.add(dg)
+
+    # 4. Reconcile colors, baseName, variantHex, variantCount, and isPrimaryVariant for all dirty groups
+    for dg in dirty_groups:
+        c_items = groups_map.get(dg, [])
+        if not c_items:
+            continue
+        c_items.sort(key=latest_design_sort_key, reverse=True)
+
+        existing_bn = next((str(x.get('baseName') or '').strip() for x in c_items if x.get('baseName')), '')
+        base_name = existing_bn or str(c_items[0].get('name') or 'Sorèva Jewellery Piece').split(' — ')[0].strip()
+        is_multi = len(c_items) > 1
+
+        if not is_multi:
+            it = c_items[0]
+            auth_st, _ = _lookup_auth_tags(it)
+            if auth_st:
+                v_col, v_hex = auth_st
+            else:
+                cur_sc = str(it.get('stoneColor') or it.get('variantColor') or '').split('(')[0].strip()
+                if cur_sc and cur_sc not in ('Diamond Clear', 'Full White'):
+                    v_col = cur_sc
+                    v_hex = CANONICAL_COLOR_HEX.get(v_col, str(it.get('variantHex') or '#e5e7eb'))
+                else:
+                    _, _, stem = _parse_design_code_and_serial(it)
+                    sc_map, _, _ = _profile_cached_gemstone_image(stem, img_cache_dir)
+                    non_skin = [(k, v) for k, v in sc_map.items() if k not in ('Coral Peach', 'Champagne Gold')]
+                    best_k, best_v = max(non_skin, key=lambda x: x[1]) if non_skin else ('Diamond Clear', 0.0)
+                    if best_v > 165.0:
+                        v_col, v_hex = best_k, CANONICAL_COLOR_HEX[best_k]
+                    else:
+                        v_col, v_hex = 'Diamond Clear', '#e5e7eb'
+
+            it['baseName'] = base_name
+            it['name'] = base_name
+            it['stoneColor'] = v_col
+            it['variantColor'] = v_col
+            it['variantHex'] = v_hex
+            it['variantCount'] = 1
+            it['isPrimaryVariant'] = True
+            if isinstance(it.get('more_details'), dict):
+                it['more_details']['stoneColor'] = v_col
+            dirty_item_ids.add(it.get('id'))
+            continue
+
+        # Multi-variant cluster resolution
+        assigned_base = [None] * len(c_items)
+        used_colors = set()
+        need_hsv = False
+
+        for idx, it in enumerate(c_items):
+            auth_st, _ = _lookup_auth_tags(it)
+            if auth_st:
+                assigned_base[idx] = auth_st
+                used_colors.add(auth_st[0])
+            else:
+                prev_vc = str(it.get('variantColor') or '').split('(')[0].split('—')[0].strip()
+                if prev_vc and prev_vc not in ('Diamond Clear', 'Full White') and it.get('variantHex') not in (None, '', '#e5e7eb', '#f3f4f6'):
+                    assigned_base[idx] = (prev_vc, CANONICAL_COLOR_HEX.get(prev_vc, str(it.get('variantHex'))))
+                    used_colors.add(prev_vc)
+                else:
+                    need_hsv = True
+
+        profiles = []
+        for it in c_items:
+            _, _, stem = _parse_design_code_and_serial(it)
+            profiles.append(_profile_cached_gemstone_image(stem, img_cache_dir))
+
+        min_sc = {n: min(pr[0][n] for pr in profiles) for n, _, _ in HSV_GEMSTONE_PALETTE}
+        min_cl = min(pr[1] for pr in profiles)
+        min_bk = min(pr[2] for pr in profiles)
+
+        if need_hsv:
+            cands = []
+            for idx, (sc_map, cl_sc, bk_sc) in enumerate(profiles):
+                if assigned_base[idx] is not None:
+                    continue
+                chroma_delta_sum = 0.0
+                for cname, _, _ in HSV_GEMSTONE_PALETTE:
+                    d = sc_map[cname] - min_sc[cname]
+                    wt = 0.45 if cname in ('Coral Peach', 'Champagne Gold') else 1.0
+                    # Ignore small noise on hues with high background baseline (e.g. navy velvet stand)
+                    if min_sc[cname] > 45.0 and d < 22.0:
+                        continue
+                    chroma_delta_sum += max(0.0, d * wt)
+                    cands.append((d * wt, idx, cname))
+                cl_d = (cl_sc - min_cl) * 0.4
+                bk_d = (bk_sc - min_bk) * 0.12
+                if chroma_delta_sum < 16.0:
+                    cands.append((22.0 + cl_d, idx, 'Diamond Clear'))
+                    if bk_d > 35.0:
+                        cands.append((20.0 + bk_d, idx, 'Onyx Black'))
+                elif bk_d > 90.0 and chroma_delta_sum < 45.0:
+                    cands.append((35.0 + bk_d * 0.2, idx, 'Onyx Black'))
+
+            cands.sort(reverse=True, key=lambda x: x[0])
+            for score_val, idx, cname in cands:
+                if assigned_base[idx] is not None or cname in used_colors:
+                    continue
+                if score_val >= 4.5:
+                    assigned_base[idx] = (cname, CANONICAL_COLOR_HEX[cname])
+                    used_colors.add(cname)
+
+            fb_order = [
+                'Diamond Clear', 'Champagne Gold', 'Rose Pink', 'Ruby Crimson',
+                'Emerald Green', 'Royal Sapphire', 'Aqua Blue', 'Amethyst Purple',
+                'Mint Green', 'Coral Peach', 'Citrine Yellow', 'Onyx Black',
+            ]
+            for idx in range(len(c_items)):
+                if assigned_base[idx] is None:
+                    for fb in fb_order:
+                        if fb not in used_colors:
+                            assigned_base[idx] = (fb, CANONICAL_COLOR_HEX[fb])
+                            used_colors.add(fb)
+                            break
+                    if assigned_base[idx] is None:
+                        assigned_base[idx] = ('Diamond Clear', '#e5e7eb')
+
+        # Disambiguate siblings that share the same stone color (via plating first, then secondary HSV hue)
+        by_base_color = defaultdict(list)
+        for idx, (sc_name, _) in enumerate(assigned_base):
+            by_base_color[sc_name].append(idx)
+
+        final_vc = [None] * len(c_items)
+        for idx, (sc_name, sc_hex) in enumerate(assigned_base):
+            final_vc[idx] = (sc_name, sc_name, sc_hex)
+
+        for sc_name, idxs in by_base_color.items():
+            if len(idxs) <= 1:
+                continue
+            plat_counts = defaultdict(list)
+            for i in idxs:
+                pl_norm = normalize_czm_plating(c_items[i].get('plating') or 'gold')
+                plat_counts[pl_norm].append(i)
+
+            for pl_norm, pl_idxs in plat_counts.items():
+                pl_label, pl_hex = PLATING_DISPLAY_META.get(pl_norm, ('Gold', '#f5d77f'))
+                if len(plat_counts) > 1 or sc_name == 'Diamond Clear':
+                    v_label = f"{sc_name} ({pl_label})"
+                    v_hx = pl_hex if sc_name == 'Diamond Clear' else CANONICAL_COLOR_HEX.get(sc_name, '#d4af37')
+                    for i in pl_idxs:
+                        final_vc[i] = (sc_name, v_label, v_hx)
+
+            # If >=2 items STILL collide on exact (variantColor, variantHex), differentiate by secondary HSV hue
+            sub_coll = defaultdict(list)
+            for i in idxs:
+                sub_coll[(final_vc[i][1], final_vc[i][2])].append(i)
+            for (_, _), c_idxs in sub_coll.items():
+                if len(c_idxs) <= 1:
+                    continue
+                taken_accents = {final_vc[j][2] for j in range(len(c_items)) if j not in c_idxs}
+                for rank_k, i in enumerate(c_idxs):
+                    sc_map = profiles[i][0]
+                    ranked_hues = sorted(
+                        [(cname, sc_map[cname] - min_sc[cname]) for cname, _, _ in HSV_GEMSTONE_PALETTE],
+                        key=lambda x: x[1],
+                        reverse=True,
+                    )
+                    chosen_acc = None
+                    for h_name, _ in ranked_hues:
+                        hx = CANONICAL_COLOR_HEX[h_name]
+                        if hx not in taken_accents:
+                            chosen_acc = (h_name, hx)
+                            break
+                    if not chosen_acc:
+                        for fb_pl, (_, fb_hx) in PLATING_DISPLAY_META.items():
+                            if fb_hx not in taken_accents:
+                                chosen_acc = (PLATING_DISPLAY_META[fb_pl][0], fb_hx)
+                                break
+                    if chosen_acc:
+                        acc_name, acc_hex = chosen_acc
+                        taken_accents.add(acc_hex)
+                        if sc_name == 'Multi Color':
+                            final_vc[i] = (sc_name, f"Multi Color ({acc_name})", acc_hex)
+                        elif rank_k > 0 or sc_name == 'Diamond Clear':
+                            final_vc[i] = (acc_name if sc_name == 'Diamond Clear' else sc_name, acc_name if sc_name == 'Diamond Clear' else f"{sc_name} ({acc_name})", acc_hex)
+
+        for idx, it in enumerate(c_items):
+            st_col, var_col, var_hex = final_vc[idx]
+            it['baseName'] = base_name
+            it['stoneColor'] = st_col
+            it['variantColor'] = var_col
+            it['variantHex'] = var_hex
+            it['variantCount'] = len(c_items)
+            it['isPrimaryVariant'] = (idx == 0)
+            it['name'] = f"{base_name} — {var_col}"
+            if isinstance(it.get('more_details'), dict):
+                it['more_details']['stoneColor'] = st_col
+            plat_str = PLATING_DISPLAY_META.get(normalize_czm_plating(it.get('plating') or 'gold'), ('24K Gold', '#f5d77f'))[0]
+            sku_ref = str(it.get('sku') or it.get('id') or '')
+            it['description'] = (
+                f"Handcrafted {it['name']} featuring {var_col} AAA+ Austrian cubic zirconia stones "
+                f"set in hypoallergenic {plat_str} plating with anti-tarnish protective sealing. "
+                f"Authenticity Reference: {sku_ref}."
+            )
+            dirty_item_ids.add(it.get('id'))
+
+    # 5. Persist all reconciled variant metadata to SQLite `products` and `inventory`
+    updated_rows = 0
+    for item in sd_products:
+        if not isinstance(item, dict) or item.get('id') not in dirty_item_ids:
+            continue
+        md_val = item.get('more_details')
+        md_json = json.dumps(md_val) if isinstance(md_val, dict) else (md_val or '{}')
+        c.execute("""
+            UPDATE products
+               SET name = ?,
+                   description = ?,
+                   plating = ?,
+                   stoneColor = ?,
+                   designGroup = ?,
+                   baseName = ?,
+                   variantColor = ?,
+                   variantHex = ?,
+                   variantCount = ?,
+                   isPrimaryVariant = ?,
+                   more_details = ?
+             WHERE id = ?
+        """, (
+            item.get('name', ''),
+            item.get('description', ''),
+            item.get('plating', 'gold'),
+            item.get('stoneColor', 'Diamond Clear'),
+            item.get('designGroup', ''),
+            item.get('baseName', ''),
+            item.get('variantColor', 'Diamond Clear'),
+            item.get('variantHex', '#e5e7eb'),
+            int(item.get('variantCount') or 1),
+            1 if item.get('isPrimaryVariant') else 0,
+            md_json,
+            item['id'],
+        ))
+        c.execute("UPDATE inventory SET productName = ? WHERE id = ?", (item.get('name', ''), item['id']))
+        updated_rows += 1
+
+    conn.commit()
+    if tracker and updated_rows:
+        tracker.log(
+            f"🎨 Variant color & design-group reconciliation complete: {len(dirty_groups)} design groups, {updated_rows} pieces updated."
+        )
+    return updated_rows
+
+
 
 # ─── Main Co-Worker Agent Execution ──────────────────────────────────
-def run_czm_coworker_agent(mode="full_discovery", max_pages=0, remove_missing=False, verify_unseen=False, wipe_products=False, mark_unmatched_oos=True):
+def run_czm_coworker_agent(mode="full_discovery", max_pages=0, remove_missing=False, verify_unseen=False, wipe_products=False, mark_unmatched_oos=True, category="all"):
     """
     Main entry point for the CZMakers Co-Worker Agent.
     - Matches existing stock by ID and SKU, updating prices and marking In Stock while preserving inventory.
     - If mode is 'complete_refresh' or wipe_products is True, deletes all products & inventory and performs a fresh reload.
-    - Categorizes, sub-categorizes, and applies pricing markup across all 32 categories.
+    - If category is provided, refreshes only the specified category without touching others.
+    - Categorizes, sub-categorizes, and applies pricing markup across CZMakers categories.
     - Marks items whose data is not matching as per CZMakers website as Out of Stock (inventory preserved, never deleted).
     """
     email, _ = get_stored_credentials()
@@ -729,17 +2456,35 @@ def run_czm_coworker_agent(mode="full_discovery", max_pages=0, remove_missing=Fa
     tracker.log("🤖 CZMakers Stock & Price Refresh Co-Worker Agent initializing...")
     tracker.log("🔒 CRITICAL SAFEGUARD: Customer records and orders are strictly isolated & preserved.")
 
+    target_cat = str(category or 'all').strip().lower()
+    cat_aliases = {
+        'bracelets': 'wristwear', 'bracelet': 'wristwear', 'bangles': 'wristwear', 'bangle': 'wristwear',
+        'wristwear': 'wristwear', 'necklaces': 'necklace', 'necklace': 'necklace', 'earrings': 'earrings',
+        'earring': 'earrings', 'rings': 'rings', 'ring': 'rings', 'finger-rings': 'rings',
+        'pendants': 'pendants', 'pendant': 'pendants',
+    }
+    canonical_cat = cat_aliases.get(target_cat, target_cat)
+    if target_cat in BYPASS_CATEGORIES or canonical_cat in BYPASS_CATEGORIES:
+        tracker.log(f"🚫 Category '{category}' is BYPASSED (removed from Sorèva store & inventory). No sync performed.")
+        tracker.finish(status="completed", message=f"Category '{category}' is removed and bypassed from Sorèva store & inventory.")
+        return
+
     ssl_ctx = ssl.create_default_context()
-    auth_ok, logged_in_email = setup_auth_headers(ssl_ctx)
+    auth_ok, logged_in_email = setup_auth_headers(ssl_ctx, tracker=tracker)
     if auth_ok:
         tracker.log(f"🔑 Successfully authenticated as: {logged_in_email} on czmakers.com")
         tracker.stats["authenticatedUser"] = logged_in_email
+        sync_czm_stone_and_plating_facets(ssl_ctx=ssl_ctx, tracker=tracker)
     else:
-        tracker.log(f"⚠ Warning: Could not complete login for {logged_in_email}; proceeding with available session.")
+        tracker.finish(
+            status="failed",
+            message=f"❌ Authentication Failed: Could not log in to czmakers.com as {email}. Existing store catalog and orders are 100% preserved."
+        )
+        return
 
     # Pricing setup
     profit_markup, profit_flat = get_profit_config()
-    tracker.log(f"📊 Pricing Formula: Wholesale INR × {profit_markup} Markup + ₹{profit_flat} Flat (Minimum Retail: ₹1,499)")
+    tracker.log(f"📊 Pricing Formula: Wholesale INR × {profit_markup} Markup + ₹{profit_flat} Flat")
 
     # Connect DB
     conn = sqlite3.connect(DB_PATH)
@@ -751,6 +2496,11 @@ def run_czm_coworker_agent(mode="full_discovery", max_pages=0, remove_missing=Fa
     tracker.stats["preservedOrders"] = init_ord_count
     tracker.stats["preservedCustomers"] = init_cust_count
     tracker.log(f"🔒 Checkpoint verified: {init_ord_count} Orders and {init_cust_count} Customers locked & protected.")
+
+    # ── Hard purge & safeguard: Silver & Accessories removed from store & inventory ──
+    c.execute("DELETE FROM products WHERE LOWER(category) IN ('silver', 'accessories')")
+    c.execute("DELETE FROM inventory WHERE LOWER(category) IN ('silver', 'accessories')")
+    conn.commit()
 
     # Backup files
     ts = int(time.time())
@@ -765,18 +2515,44 @@ def run_czm_coworker_agent(mode="full_discovery", max_pages=0, remove_missing=Fa
         except Exception as e:
             tracker.log(f"⚠ Backup notice: {e}")
 
-    # Load existing products from DB
+    # Load existing products from DB (index by ID, raw PID, and SKU from more_details)
     existing_db_products = {}
-    for r in c.execute("SELECT id, name, category, subCategory, priceINR, originalPriceINR, usdWholesale, disabled, active FROM products").fetchall():
-        existing_db_products[str(r['id'])] = dict(r)
+    existing_by_sku = {}
+    for r in c.execute("SELECT id, name, category, subCategory, priceINR, originalPriceINR, usdWholesale, disabled, active, more_details FROM products WHERE LOWER(category) NOT IN ('silver', 'accessories')").fetchall():
+        r_dict = dict(r)
+        db_id = str(r['id'])
+        existing_db_products[db_id] = r_dict
+        if db_id.startswith('czm_'):
+            existing_db_products[db_id[4:]] = r_dict
+        md_raw = r_dict.get('more_details')
+        if md_raw:
+            try:
+                md = json.loads(md_raw) if isinstance(md_raw, str) else md_raw
+                if isinstance(md, dict):
+                    m_sku = str(md.get('sku') or '').strip().upper()
+                    m_no = str(md.get('modelNo') or '').strip().upper()
+                    m_czm = str(md.get('czmId') or '').strip()
+                    if m_sku:
+                        existing_by_sku[m_sku] = db_id
+                        if m_sku.startswith('SRV-'): existing_by_sku[m_sku[4:]] = db_id
+                        if m_sku.startswith('CZM-'): existing_by_sku[m_sku[4:]] = db_id
+                    if m_no:
+                        existing_by_sku[m_no] = db_id
+                        existing_by_sku[f"SRV-{m_no}"] = db_id
+                    if m_czm:
+                        existing_db_products[m_czm] = r_dict
+                        existing_db_products[f"czm_{m_czm}"] = r_dict
+            except Exception:
+                pass
 
     # Index by SKU and ID from inventory table
-    existing_by_sku = {}
     inventory_by_id = {}
-    for r in c.execute("SELECT id, sku, productName, category, status, stockQty, usdWholesale FROM inventory").fetchall():
+    for r in c.execute("SELECT id, sku, productName, category, status, stockQty, usdWholesale FROM inventory WHERE LOWER(category) NOT IN ('silver', 'accessories')").fetchall():
         r_dict = dict(r)
         db_id = str(r['id'])
         inventory_by_id[db_id] = r_dict
+        if db_id.startswith('czm_'):
+            inventory_by_id[db_id[4:]] = r_dict
         raw_sku = str(r['sku'] or '').strip().upper()
         if raw_sku:
             existing_by_sku[raw_sku] = db_id
@@ -794,11 +2570,13 @@ def run_czm_coworker_agent(mode="full_discovery", max_pages=0, remove_missing=Fa
         try:
             with open(STORE_DATA_PATH, 'r', encoding='utf-8') as f:
                 sd = json.load(f)
-            sd_products = sd.get('products', [])
+            sd_products = [p for p in sd.get('products', []) if str(p.get('category', '')).lower() not in BYPASS_CATEGORIES]
             for item in sd_products:
                 item_id = str(item.get('id', '')).strip()
                 if item_id:
                     sd_by_id[item_id] = item
+                    if item_id.startswith('czm_'):
+                        sd_by_id[item_id[4:]] = item
                 item_sku = str(item.get('sku', '')).strip().upper()
                 if item_sku:
                     sd_by_sku[item_sku] = item
@@ -809,188 +2587,422 @@ def run_czm_coworker_agent(mode="full_discovery", max_pages=0, remove_missing=Fa
         except Exception as e:
             tracker.log(f"⚠ store-data.json load notice: {e}")
 
-    initial_catalog_size = len(existing_db_products)
+    unique_db_ids = {str(v.get('id')) for v in existing_db_products.values() if v.get('id')}
+    initial_catalog_size = len(unique_db_ids)
     tracker.log(f"📦 Current catalog size in Sorèva store: {initial_catalog_size} pieces.")
 
-    # Complete Stock Refresh: wipe products & inventory first, then reload fresh
     if mode == "complete_refresh" or wipe_products:
-        tracker.log("⚠️ COMPLETE STOCK REFRESH INITIATED: Deleting all existing products from catalog & inventory...")
-        c.execute("DELETE FROM products")
-        c.execute("DELETE FROM inventory")
-        conn.commit()
-        existing_db_products.clear()
-        existing_by_sku.clear()
-        inventory_by_id.clear()
-        sd_products = []
-        sd_by_id.clear()
-        sd_by_sku.clear()
-        if 'products' in sd:
-            sd['products'] = []
-        initial_catalog_size = 0
-        tracker.log("🗑️ All prior products and inventory items cleared. Starting fresh loading of all products from CZMakers...")
+        tracker.log("⚠️ Complete Stock Refresh Mode: Discovering all fresh stock from CZMakers first; catalog will be replaced only after successful verification.")
 
-    # Select categories to scan
-    if mode == "refresh_stock" and max_pages > 0 and max_pages <= 3:
-        # Quick refresh of top 10 categories
-        category_list = ALL_CZM_CATEGORIES[:10]
-        effective_max_pages = max_pages
-    else:
-        # Full scan: all 32 categories, up to max_pages or UNLIMITED (0)
+    # Resolve target category filter (Supports main category families and individual subcategory slugs)
+    target_cat = str(category or 'all').strip().lower()
+    cat_aliases = {
+        'bracelets': 'wristwear',
+        'bracelet': 'wristwear',
+        'bangles': 'wristwear',
+        'bangle': 'wristwear',
+        'wristwear': 'wristwear',
+        'necklaces': 'necklace',
+        'necklace': 'necklace',
+        'earrings': 'earrings',
+        'earring': 'earrings',
+        'rings': 'rings',
+        'ring': 'rings',
+        'finger-rings': 'rings',
+        'pendants': 'pendants',
+        'pendant': 'pendants',
+    }
+    slug_aliases = {
+        'cz-bracelets': 'cz-braclets',
+        'cz-bangles & bracelets': 'cz-braclets',
+    }
+    effective_target_slug = slug_aliases.get(target_cat, target_cat)
+    canonical_cat = cat_aliases.get(target_cat, effective_target_slug)
+
+    if target_cat in BYPASS_CATEGORIES or canonical_cat in BYPASS_CATEGORIES:
+        tracker.log(f"🚫 Category '{category}' is BYPASSED (removed from Sorèva store & inventory). No sync performed.")
+        tracker.finish(status="completed", message=f"Category '{category}' is removed and bypassed from Sorèva store.")
+        return
+
+    is_main_family_target = canonical_cat in ('necklace', 'earrings', 'rings', 'wristwear', 'pendants')
+
+    if canonical_cat and canonical_cat not in ('all', ''):
+        # 1. Match entire category family (e.g. necklace, earrings, rings, wristwear, pendants)
+        cat_matches = [c for c in ALL_CZM_CATEGORIES if c[1].lower() == canonical_cat]
+        # 2. If not a main family, match specific CZMakers subcategory slug or title
+        if not cat_matches:
+            cat_matches = [
+                c for c in ALL_CZM_CATEGORIES
+                if c[0].lower() == effective_target_slug
+                or effective_target_slug in c[0].lower()
+                or c[2].lower() == effective_target_slug
+                or effective_target_slug in c[2].lower()
+            ]
+
+        if cat_matches:
+            category_list = cat_matches
+            cat_display_name = category_list[0][2] if len(category_list) == 1 else canonical_cat.title()
+            tracker.log(f"🎯 Category-Specific Refresh: Targeting {len(category_list)} CZMakers subcategories for '{cat_display_name}'.")
+        else:
+            tracker.log(f"⚠ Category '{category}' not found in catalog mapping; scanning all categories.")
+            category_list = ALL_CZM_CATEGORIES
+    elif mode == "refresh_stock" and max_pages > 0 and max_pages <= 3:
+        # Quick refresh of all 18 subcategories (1st page each)
         category_list = ALL_CZM_CATEGORIES
-        effective_max_pages = max_pages if max_pages > 0 else 50  # 50 pages per category is effectively unlimited
+    else:
+        # Full scan: all 18 authoritative subcategories
+        category_list = ALL_CZM_CATEGORIES
+
+    effective_max_pages = max_pages if max_pages > 0 else 25
 
     tracker.total_categories = len(category_list)
-    tracker.log(f"🚀 Scanning each and every stock across {len(category_list)} CZMakers categories...")
+    tracker.log(f"🚀 Scanning each and every stock across {len(category_list)} CZMakers subcategories...")
 
     seen_czm_pids = set()
     discovered_products = {}  # key = czm_id
     total_scanned_count = 0
+    categories_done = 0
+    crawl_lock = threading.Lock()
+    fully_exhausted_categories = set()
+    fully_exhausted_subcategories = set()
+
+    def crawl_category_worker(cat_info, cat_idx):
+        nonlocal categories_done, total_scanned_count
+        cat_slug, cat_default, cat_name = cat_info
+
+        if check_stop_requested():
+            return
+
+        tracker.update_progress(cat=cat_name, page=1)
+        tracker.log(f"[{cat_idx}/{len(category_list)}] 📂 Scanning subcategory: {cat_name} ({cat_slug})...")
+
+        cat_seen_pids = set()
+        cat_exhausted = False
+        cat_items = []
+        filter_ids = CZM_SLUG_FILTER_IDS.get(cat_slug)
+
+        # Primary Strategy: Native CZMakers /filter JSON endpoint with power-of-2 pagination
+        # On CZMakers, page=p executes skip((p-1)*80)->take(p*80), returning range [(p-1)*80, (2p-1)*80).
+        # Stepping p = 1, 2, 4, 8, 16, 32, 64 fetches contiguous non-overlapping blocks with 0 gaps!
+        used_json_api = False
+        if filter_ids:
+            cat_id_num, subcat_id_num = filter_ids
+            page_steps = [1, 2, 4, 8, 16, 32, 64]
+            if max_pages > 0:
+                page_steps = page_steps[:max_pages]
+
+            total_expected = None
+            for step_idx, p_val in enumerate(page_steps, 1):
+                if check_stop_requested():
+                    break
+                tracker.update_progress(cat=cat_name, page=step_idx)
+                res_tuple = fetch_category_filter_json(cat_id_num, subcat_id_num, p_val, ssl_ctx, tracker=tracker)
+                if res_tuple is None:
+                    if step_idx == 1:
+                        # Fallback to HTML if /filter JSON unavailable on first request
+                        used_json_api = False
+                    break
+
+                used_json_api = True
+                total_result, raw_products = res_tuple
+                if total_expected is None:
+                    total_expected = total_result
+
+                if not raw_products:
+                    cat_exhausted = True
+                    break
+
+                items = parse_filter_json_products(
+                    raw_products=raw_products,
+                    cat_slug=cat_slug,
+                    cat_default=cat_default,
+                    subcat_default=cat_name,
+                    default_subcat_id=str(subcat_id_num),
+                    profit_markup=profit_markup,
+                    profit_flat=profit_flat,
+                )
+
+                new_in_page = 0
+                for item in items:
+                    pid = item['pid']
+                    if pid not in cat_seen_pids:
+                        cat_seen_pids.add(pid)
+                        new_in_page += 1
+                        cat_items.append(item)
+
+                # Check if we have covered the entire totalResult for this subcategory
+                upper_bound_fetched = (2 * p_val - 1) * 80
+                if total_expected is not None and upper_bound_fetched >= total_expected:
+                    cat_exhausted = True
+                    break
+                if new_in_page == 0:
+                    cat_exhausted = True
+                    break
+
+                time.sleep(PAGE_DELAY * 0.5)
+
+        # Fallback Strategy: HTML Category Page Parsing (also uses power-of-2 pagination)
+        if not used_json_api:
+            empty_page_count = 0
+            page_steps = [1, 2, 4, 8, 16, 32] if max_pages == 0 else [2 ** i for i in range(max_pages)]
+            for step_idx, p_val in enumerate(page_steps, 1):
+                if check_stop_requested():
+                    break
+
+                tracker.update_progress(cat=cat_name, page=step_idx)
+                url = f"{BASE_URL}/category/{cat_slug}?page={p_val}"
+                html = fetch_category_page(url, ssl_ctx, tracker=tracker)
+
+                if not html:
+                    empty_page_count += 1
+                    if empty_page_count >= 2:
+                        cat_exhausted = True
+                        break
+                    continue
+
+                items = parse_category_cards(html, cat_slug, cat_default, cat_name, profit_markup, profit_flat)
+                if not items:
+                    cat_exhausted = True
+                    break
+
+                new_in_page = 0
+                for item in items:
+                    pid = item['pid']
+                    if pid not in cat_seen_pids:
+                        cat_seen_pids.add(pid)
+                        new_in_page += 1
+                        cat_items.append(item)
+
+                if new_in_page == 0:
+                    cat_exhausted = True
+                    break
+
+                time.sleep(PAGE_DELAY)
+
+        with crawl_lock:
+            categories_done += 1
+            for item in cat_items:
+                seen_czm_pids.add(item['pid'])
+                discovered_products[item['id']] = item
+            total_scanned_count = len(discovered_products)
+            tracker.stats["scanned"] = total_scanned_count
+            if cat_exhausted or (max_pages == 0):
+                fully_exhausted_categories.add(cat_default.lower())
+                fully_exhausted_subcategories.add(cat_name.lower())
+            tracker.log(f"  ✓ {cat_name}: Found {len(cat_seen_pids)} pieces with verified wholesale pricing & category mapping. ({categories_done}/{len(category_list)} subcategories done)")
+
+    with ThreadPoolExecutor(max_workers=2) as executor:
+        futures = [executor.submit(crawl_category_worker, cat, idx) for idx, cat in enumerate(category_list, 1)]
+        for f in as_completed(futures):
+            if check_stop_requested():
+                executor.shutdown(wait=False, cancel_futures=True)
+                tracker.finish(status="stopped", message="🛑 Agent stopped by user request.")
+                conn.close()
+                return
+            try:
+                f.result()
+            except Exception as e:
+                tracker.log(f"⚠ Category worker error: {e}")
+
+    tracker.log(f"\n✨ Total live CZMakers pieces discovered across all categories: {len(discovered_products)}")
+
+    # ─── CRITICAL ZERO-DATA-LOSS SAFETY CHECK ──────────────────────────
+    if len(discovered_products) == 0:
+        tracker.finish(
+            status="failed",
+            message=f"❌ Sync Aborted: 0 products could be pulled from czmakers.com (website unreachable, blocked, or credentials expired). Existing catalog ({initial_catalog_size} pieces) protected and 100% preserved."
+        )
+        conn.close()
+        return
+
+    # ─── ATOMIC WIPE & FRESH RELOAD (ONLY AFTER SUCCESSFUL DISCOVERY) ──
+    if mode == "complete_refresh" or wipe_products:
+        if target_cat and target_cat not in ('all', ''):
+            if is_main_family_target:
+                scanned_cat_names = {canonical_cat.lower()}
+                tracker.log(f"⚠️ CATEGORY REFRESH: Replacing catalog pieces for category '{canonical_cat}' with {len(discovered_products)} freshly discovered pieces...")
+                placeholders_cat = ','.join('?' for _ in scanned_cat_names)
+                c.execute(f"DELETE FROM products WHERE LOWER(category) IN ({placeholders_cat})", list(scanned_cat_names))
+                c.execute(f"DELETE FROM inventory WHERE LOWER(category) IN ({placeholders_cat})", list(scanned_cat_names))
+                conn.commit()
+                existing_db_products = {k: v for k, v in existing_db_products.items() if str(v.get('category', '')).lower() not in scanned_cat_names}
+                inventory_by_id = {k: v for k, v in inventory_by_id.items() if str(v.get('category', '')).lower() not in scanned_cat_names}
+                sd_products = [p for p in sd_products if str(p.get('category', '')).lower() not in scanned_cat_names]
+                sd_by_id = {k: v for k, v in sd_by_id.items() if str(v.get('category', '')).lower() not in scanned_cat_names}
+                sd_by_sku = {k: v for k, v in sd_by_sku.items() if str(v.get('category', '')).lower() not in scanned_cat_names}
+            else:
+                scanned_subcat_names = {c[2].lower() for c in category_list}
+                tracker.log(f"⚠️ SUBCATEGORY REFRESH: Replacing catalog pieces for {scanned_subcat_names} with {len(discovered_products)} freshly discovered pieces...")
+                placeholders_sub = ','.join('?' for _ in scanned_subcat_names)
+                c.execute(f"DELETE FROM products WHERE LOWER(subCategory) IN ({placeholders_sub})", list(scanned_subcat_names))
+                c.execute(f"DELETE FROM inventory WHERE LOWER(subCategory) IN ({placeholders_sub})", list(scanned_subcat_names))
+                conn.commit()
+                existing_db_products = {k: v for k, v in existing_db_products.items() if str(v.get('subCategory', '')).lower() not in scanned_subcat_names}
+                inventory_by_id = {k: v for k, v in inventory_by_id.items() if str(v.get('subCategory', '')).lower() not in scanned_subcat_names}
+                sd_products = [p for p in sd_products if str(p.get('subCategory', '')).lower() not in scanned_subcat_names]
+                sd_by_id = {k: v for k, v in sd_by_id.items() if str(v.get('subCategory', '')).lower() not in scanned_subcat_names}
+                sd_by_sku = {k: v for k, v in sd_by_sku.items() if str(v.get('subCategory', '')).lower() not in scanned_subcat_names}
+        else:
+            tracker.log(f"⚠️ COMPLETE STOCK REFRESH: Replacing catalog with {len(discovered_products)} freshly discovered pieces from CZMakers...")
+            c.execute("DELETE FROM products")
+            c.execute("DELETE FROM inventory")
+            conn.commit()
+            existing_db_products.clear()
+            existing_by_sku.clear()
+            inventory_by_id.clear()
+            sd_products = []
+            sd_by_id.clear()
+            sd_by_sku.clear()
+            if 'products' in sd:
+                sd['products'] = []
+            initial_catalog_size = 0
+
+    # ─── STEP 2: Match Existing Stock & Add New Stock ─────────────────
+    tracker.log("⚙️ Synchronizing inventory: updating matched stock, adding new arrivals...")
+
+    matched_existing_ids = set()
+    sync_time_iso = datetime.utcnow().isoformat() + "Z"
     updated_price_count = 0
     new_added_count = 0
     out_of_stock_count = 0
     new_added_ids = []
-    fully_exhausted_categories = set()
-
-    for cat_idx, (cat_slug, cat_default, cat_name) in enumerate(category_list, 1):
-        if check_stop_requested():
-            tracker.finish(status="stopped", message="🛑 Agent stopped by user request.")
-            conn.close()
-            return
-
-        tracker.update_progress(cat=cat_name, page=1)
-        tracker.log(f"[{cat_idx}/{len(category_list)}] 📂 Scanning category: {cat_name} ({cat_slug})...")
-
-        cat_seen_pids = set()
-        empty_page_count = 0
-        cat_exhausted = False
-
-        for page in range(1, effective_max_pages + 1):
-            if check_stop_requested():
-                tracker.finish(status="stopped", message="🛑 Agent stopped by user request.")
-                conn.close()
-                return
-
-            tracker.update_progress(cat=cat_name, page=page)
-            url = f"{BASE_URL}/category/{cat_slug}?page={page}"
-            html = fetch_category_page(url, ssl_ctx)
-
-            if not html:
-                empty_page_count += 1
-                if empty_page_count >= 2:
-                    cat_exhausted = True
-                    break
-                continue
-
-            items = parse_category_cards(html, cat_slug, cat_default, cat_name, profit_markup, profit_flat)
-            if not items:
-                cat_exhausted = True
-                break
-
-            new_in_page = 0
-            for item in items:
-                pid = item['pid']
-                seen_czm_pids.add(pid)
-                if pid not in cat_seen_pids:
-                    cat_seen_pids.add(pid)
-                    new_in_page += 1
-                    total_scanned_count += 1
-                    discovered_products[item['id']] = item
-
-            tracker.stats["scanned"] = total_scanned_count
-
-            if new_in_page == 0:
-                # No new unique items on this page; category reached its natural end
-                cat_exhausted = True
-                break
-
-            time.sleep(PAGE_DELAY)
-
-        if cat_exhausted or (max_pages == 0):
-            fully_exhausted_categories.add(cat_default)
-
-        tracker.log(f"  ✓ {cat_name}: Found {len(cat_seen_pids)} pieces with verified wholesale pricing.")
-
-    tracker.log(f"\n✨ Total live CZMakers pieces discovered across all categories: {len(discovered_products)}")
-
-    # ─── STEP 2: Match Existing Stock & Just Add New Stock ───────────
-    tracker.log("⚙️ Matching inventory: updating matched stock, adding new stock (existing stock is never replaced)...")
-
-    matched_existing_ids = set()
-    sync_time_iso = datetime.utcnow().isoformat() + "Z"
 
     for czm_id, p in discovered_products.items():
+        if p.get('category', '').lower() in BYPASS_CATEGORIES or p.get('subCategory', '').lower() in BYPASS_CATEGORIES:
+            continue
         raw_pid = str(p['pid']).strip()
         model_sku = str(p.get('modelSku') or '').strip().upper()
         srv_sku = str(p.get('sku') or '').strip().upper()
 
-        # Find match by ID or SKU across products, inventory, and store-data
+        # Find match by ID first, and only fall back to SKU for legacy non-czm_ IDs
         matched_id = None
         if czm_id in existing_db_products:
-            matched_id = czm_id
+            matched_id = str(existing_db_products[czm_id].get('id') or czm_id)
         elif raw_pid in existing_db_products:
-            matched_id = raw_pid
-        elif srv_sku and srv_sku in existing_by_sku:
-            matched_id = existing_by_sku[srv_sku]
-        elif model_sku and model_sku in existing_by_sku:
-            matched_id = existing_by_sku[model_sku]
+            matched_id = str(existing_db_products[raw_pid].get('id') or raw_pid)
         elif czm_id in inventory_by_id:
-            matched_id = czm_id
+            matched_id = str(inventory_by_id[czm_id].get('id') or czm_id)
         elif raw_pid in inventory_by_id:
-            matched_id = raw_pid
+            matched_id = str(inventory_by_id[raw_pid].get('id') or raw_pid)
         elif czm_id in sd_by_id:
-            matched_id = czm_id
-        elif srv_sku and srv_sku in sd_by_sku:
+            matched_id = str(sd_by_id[czm_id].get('id') or czm_id)
+        elif srv_sku and srv_sku in existing_by_sku and not str(existing_by_sku[srv_sku]).startswith('czm_'):
+            matched_id = existing_by_sku[srv_sku]
+        elif model_sku and model_sku in existing_by_sku and not str(existing_by_sku[model_sku]).startswith('czm_'):
+            matched_id = existing_by_sku[model_sku]
+        elif srv_sku and srv_sku in sd_by_sku and not str(sd_by_sku[srv_sku].get('id', '')).startswith('czm_'):
             matched_id = str(sd_by_sku[srv_sku].get('id'))
-        elif model_sku and model_sku in sd_by_sku:
+        elif model_sku and model_sku in sd_by_sku and not str(sd_by_sku[model_sku].get('id', '')).startswith('czm_'):
             matched_id = str(sd_by_sku[model_sku].get('id'))
 
         if matched_id:
+            # Record all alias forms of the matched ID so Step 3 never marks matched products as Out of Stock
             matched_existing_ids.add(matched_id)
+            matched_existing_ids.add(czm_id)
+            matched_existing_ids.add(raw_pid)
+            if matched_id.startswith('czm_'):
+                matched_existing_ids.add(matched_id[4:])
+            else:
+                matched_existing_ids.add(f"czm_{matched_id}")
 
             if p.get('isOutOfStock'):
                 # CZMakers card explicitly marked Out of Stock / Sold Out or invalid price
                 c.execute("""
                     UPDATE products 
-                    SET disabled = 1, active = 0, usdWholesale = ?, priceINR = ?, originalPriceINR = ?,
-                        category = CASE WHEN ? != '' THEN ? ELSE category END,
-                        subCategory = CASE WHEN ? != '' THEN ? ELSE subCategory END,
+                    SET name = ?, disabled = 1, active = 0, usdWholesale = ?, priceINR = ?, originalPriceINR = ?,
+                        category = ?,
+                        subCategory = ?,
                         lastRefreshed = ?
                     WHERE id = ?
-                """, (p['wholesaleINR'], p['priceINR'], p['originalPriceINR'], p['category'], p['category'], p['subCategory'], p['subCategory'], sync_time_iso, matched_id))
+                """, (p['name'], p['wholesaleINR'], p['priceINR'], p['originalPriceINR'], p['category'], p['subCategory'], sync_time_iso, matched_id))
+                if c.rowcount == 0:
+                    c.execute("""
+                        INSERT OR REPLACE INTO products (
+                            id, name, category, subCategory, priceINR, originalPriceINR, usdWholesale,
+                            plating, primaryImg, hoverImg, videoUrl, badge, description, disabled, active, rating, reviews,
+                            gallery, setContents, stoneColor, stoneSize, more_details,
+                            lastRefreshed, dateAdded
+                        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, '', ?, 1, 0, 4.9, 14, ?, ?, ?, ?, ?, ?, ?)
+                    """, (
+                        matched_id, p['name'], p['category'], p['subCategory'], p['priceINR'], p['originalPriceINR'],
+                        p['wholesaleINR'], p['plating'], p['primaryImg'], p['hoverImg'], p['videoUrl'],
+                        p['description'], json.dumps(p['gallery']),
+                        p['setContents'], p['stoneColor'], p['stoneSize'],
+                        json.dumps(p['more_details']),
+                        sync_time_iso, sync_time_iso
+                    ))
 
                 c.execute("""
                     UPDATE inventory 
-                    SET status = 'Out of Stock', 
+                    SET productName = ?,
+                        status = 'Out of Stock', 
                         stockQty = 0, 
                         usdWholesale = ?,
-                        category = CASE WHEN ? != '' THEN ? ELSE category END,
-                        subCategory = CASE WHEN ? != '' THEN ? ELSE subCategory END,
+                        category = ?,
+                        subCategory = ?,
                         lastRefreshed = ?
                     WHERE id = ? OR sku = ? OR sku = ?
-                """, (p['wholesaleINR'], p['category'], p['category'], p['subCategory'], p['subCategory'], sync_time_iso, matched_id, p['sku'], p['modelSku']))
+                """, (p['name'], p['wholesaleINR'], p['category'], p['subCategory'], sync_time_iso, matched_id, p['sku'], p['modelSku']))
+                if c.rowcount == 0:
+                    c.execute("""
+                        INSERT OR REPLACE INTO inventory (
+                            id, productName, sku, category, subCategory, stockQty, lowStockThreshold, status, usdWholesale, lastRefreshed, dateAdded
+                        ) VALUES (?, ?, ?, ?, ?, 0, 3, 'Out of Stock', ?, ?, ?)
+                    """, (matched_id, p['name'], p['sku'], p['category'], p['subCategory'], p['wholesaleINR'], sync_time_iso, sync_time_iso))
 
                 sd_item = sd_by_id.get(matched_id) or sd_by_sku.get(srv_sku) or sd_by_sku.get(model_sku)
                 if sd_item:
+                    eff_stone = p['stoneColor'] if (p.get('hasAuthoritativeStone') or not sd_item.get('stoneColor') or sd_item.get('stoneColor') == 'Diamond Clear') else sd_item['stoneColor']
+                    eff_vc = p.get('variantColor') if p.get('hasAuthoritativeStone') else (sd_item.get('variantColor') or eff_stone)
+                    eff_vh = p.get('variantHex') if p.get('hasAuthoritativeStone') else (sd_item.get('variantHex') or CANONICAL_COLOR_HEX.get(eff_stone, '#e5e7eb'))
+                    if sd_item.get('baseName') and ' — ' in str(sd_item.get('name', '')):
+                        sd_item['name'] = f"{sd_item['baseName']} — {eff_vc}"
+                    else:
+                        sd_item['name'] = p['name']
                     sd_item['priceINR'] = p['priceINR']
                     sd_item['originalPriceINR'] = p['originalPriceINR']
                     sd_item['usdWholesale'] = p['wholesaleINR']
                     if p.get('category'): sd_item['category'] = p['category']
                     if p.get('subCategory'): sd_item['subCategory'] = p['subCategory']
+                    sd_item['stoneColor'] = eff_stone
+                    sd_item['variantColor'] = eff_vc or eff_stone
+                    sd_item['variantHex'] = eff_vh or '#e5e7eb'
                     sd_item['disabled'] = 1
                     sd_item['active'] = 0
                     sd_item['stockStatus'] = 'Out of Stock'
                     sd_item['stockQty'] = 0
                     if sd_item.get('badge') == 'New Launch':
                         sd_item['badge'] = ''
+                    if p.get('czmAddedDate'):
+                        sd_item['czmAddedDate'] = p['czmAddedDate']
+                    elif not sd_item.get('czmAddedDate'):
+                        sd_item['czmAddedDate'] = extract_valid_design_date(sd_item)
                     sd_item['lastRefreshed'] = sync_time_iso
                 out_of_stock_count += 1
             else:
                 # MATCHED & LIVE: Existing product in inventory. Full refresh of details, images, video, pricing, and category
+                sd_existing_ref = sd_by_id.get(matched_id) or sd_by_sku.get(srv_sku) or sd_by_sku.get(model_sku)
+                if not p.get('hasAuthoritativeStone') and isinstance(sd_existing_ref, dict):
+                    prev_sc = sd_existing_ref.get('stoneColor')
+                    if prev_sc and prev_sc != 'Diamond Clear':
+                        p['stoneColor'] = prev_sc
+                        p['variantColor'] = sd_existing_ref.get('variantColor') or prev_sc
+                        p['variantHex'] = sd_existing_ref.get('variantHex') or CANONICAL_COLOR_HEX.get(prev_sc, '#e5e7eb')
+                        if isinstance(p.get('more_details'), dict):
+                            p['more_details']['stoneColor'] = prev_sc
+                if not p.get('hasAuthoritativePlating') and isinstance(sd_existing_ref, dict) and sd_existing_ref.get('plating') and p.get('plating') == 'gold':
+                    p['plating'] = sd_existing_ref['plating']
+                    if isinstance(p.get('more_details'), dict):
+                        p['more_details']['plating'] = p['plating']
+                if isinstance(sd_existing_ref, dict) and sd_existing_ref.get('baseName') and int(sd_existing_ref.get('variantCount') or 1) > 1:
+                    eff_vc_live = sd_existing_ref.get('variantColor') if (not p.get('hasAuthoritativeStone') and sd_existing_ref.get('variantColor')) else p['stoneColor']
+                    p['name'] = f"{sd_existing_ref['baseName']} — {eff_vc_live}"
+
                 c.execute("""
                     UPDATE products 
                     SET name = ?,
-                        category = CASE WHEN ? != '' THEN ? ELSE category END,
-                        subCategory = CASE WHEN ? != '' THEN ? ELSE subCategory END,
+                        category = ?,
+                        subCategory = ?,
                         priceINR = ?,
                         originalPriceINR = ?,
                         usdWholesale = ?,
@@ -1010,8 +3022,8 @@ def run_czm_coworker_agent(mode="full_discovery", max_pages=0, remove_missing=Fa
                     WHERE id = ?
                 """, (
                     p['name'],
-                    p['category'], p['category'],
-                    p['subCategory'], p['subCategory'],
+                    p['category'],
+                    p['subCategory'],
                     p['priceINR'], p['originalPriceINR'], p['wholesaleINR'],
                     p['plating'],
                     p['primaryImg'], p['hoverImg'], p['videoUrl'],
@@ -1022,6 +3034,22 @@ def run_czm_coworker_agent(mode="full_discovery", max_pages=0, remove_missing=Fa
                     sync_time_iso,
                     matched_id
                 ))
+                if c.rowcount == 0:
+                    c.execute("""
+                        INSERT OR REPLACE INTO products (
+                            id, name, category, subCategory, priceINR, originalPriceINR, usdWholesale,
+                            plating, primaryImg, hoverImg, videoUrl, badge, description, disabled, active, rating, reviews,
+                            gallery, setContents, stoneColor, stoneSize, more_details,
+                            lastRefreshed, dateAdded
+                        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'New Launch', ?, 0, 1, 4.9, 14, ?, ?, ?, ?, ?, ?, ?)
+                    """, (
+                        matched_id, p['name'], p['category'], p['subCategory'], p['priceINR'], p['originalPriceINR'],
+                        p['wholesaleINR'], p['plating'], p['primaryImg'], p['hoverImg'], p['videoUrl'],
+                        p['description'], json.dumps(p['gallery']),
+                        p['setContents'], p['stoneColor'], p['stoneSize'],
+                        json.dumps(p['more_details']),
+                        sync_time_iso, sync_time_iso
+                    ))
 
                 c.execute("""
                     UPDATE inventory 
@@ -1029,15 +3057,65 @@ def run_czm_coworker_agent(mode="full_discovery", max_pages=0, remove_missing=Fa
                         status = 'In Stock', 
                         stockQty = CASE WHEN stockQty <= 0 THEN 15 ELSE stockQty END, 
                         usdWholesale = ?,
-                        category = CASE WHEN ? != '' THEN ? ELSE category END,
-                        subCategory = CASE WHEN ? != '' THEN ? ELSE subCategory END,
+                        category = ?,
+                        subCategory = ?,
                         lastRefreshed = ?
                     WHERE id = ? OR sku = ? OR sku = ?
-                """, (p['name'], p['wholesaleINR'], p['category'], p['category'], p['subCategory'], p['subCategory'], sync_time_iso, matched_id, p['sku'], p['modelSku']))
+                """, (p['name'], p['wholesaleINR'], p['category'], p['subCategory'], sync_time_iso, matched_id, p['sku'], p['modelSku']))
+                if c.rowcount == 0:
+                    c.execute("""
+                        INSERT OR REPLACE INTO inventory (
+                            id, productName, sku, category, subCategory, stockQty, lowStockThreshold, status, usdWholesale, lastRefreshed, dateAdded
+                        ) VALUES (?, ?, ?, ?, ?, 15, 3, 'In Stock', ?, ?, ?)
+                    """, (matched_id, p['name'], p['sku'], p['category'], p['subCategory'], p['wholesaleINR'], sync_time_iso, sync_time_iso))
 
                 sd_item = sd_by_id.get(matched_id) or sd_by_sku.get(srv_sku) or sd_by_sku.get(model_sku)
-                if sd_item:
-                    sd_item['name'] = p['name']
+                if not sd_item:
+                    sd_item = {
+                        "id": matched_id,
+                        "sku": p['sku'],
+                        "name": p['name'],
+                        "category": p['category'],
+                        "subCategory": p['subCategory'],
+                        "priceINR": p['priceINR'],
+                        "originalPriceINR": p['originalPriceINR'],
+                        "usdWholesale": p['wholesaleINR'],
+                        "rating": 4.9,
+                        "reviews": 14,
+                        "plating": p['plating'],
+                        "availableFinishes": ["24K Gold", "Rose Gold", "Rhodium Silver"],
+                        "badge": "New Launch",
+                        "disabled": 0,
+                        "active": 1,
+                        "stockStatus": "In Stock",
+                        "stockQty": 15,
+                        "primaryImg": p['primaryImg'],
+                        "hoverImg": p['hoverImg'],
+                        "videoUrl": p['videoUrl'],
+                        "gallery": p['gallery'],
+                        "description": p['description'],
+                        "setContents": p['setContents'],
+                        "stoneColor": p['stoneColor'],
+                        "variantColor": p.get('variantColor') or p['stoneColor'],
+                        "variantHex": p.get('variantHex') or '#e5e7eb',
+                        "stoneSize": p['stoneSize'],
+                        "czmAddedDate": p.get('czmAddedDate') or "",
+                        "more_details": p['more_details'],
+                        "lastRefreshed": sync_time_iso,
+                        "dateAdded": sync_time_iso
+                    }
+                    sd_products.append(sd_item)
+                    sd_by_id[matched_id] = sd_item
+                    if srv_sku: sd_by_sku[srv_sku] = sd_item
+                    if model_sku: sd_by_sku[model_sku] = sd_item
+                else:
+                    existing_valid_czm_date = extract_valid_design_date(sd_item)
+                    eff_vc_sd = p.get('variantColor') if p.get('hasAuthoritativeStone') else (sd_item.get('variantColor') or p.get('variantColor') or p['stoneColor'])
+                    eff_vh_sd = p.get('variantHex') if p.get('hasAuthoritativeStone') else (sd_item.get('variantHex') or p.get('variantHex') or '#e5e7eb')
+                    if sd_item.get('baseName') and int(sd_item.get('variantCount') or 1) > 1:
+                        sd_item['name'] = f"{sd_item['baseName']} — {eff_vc_sd}"
+                    else:
+                        sd_item['name'] = p['name']
                     sd_item['priceINR'] = p['priceINR']
                     sd_item['originalPriceINR'] = p['originalPriceINR']
                     sd_item['usdWholesale'] = p['wholesaleINR']
@@ -1053,8 +3131,13 @@ def run_czm_coworker_agent(mode="full_discovery", max_pages=0, remove_missing=Fa
                     sd_item['description'] = p['description']
                     sd_item['setContents'] = p['setContents']
                     sd_item['stoneColor'] = p['stoneColor']
+                    sd_item['variantColor'] = eff_vc_sd
+                    sd_item['variantHex'] = eff_vh_sd
                     sd_item['stoneSize'] = p['stoneSize']
+                    sd_item['czmAddedDate'] = p.get('czmAddedDate') or existing_valid_czm_date
                     sd_item['more_details'] = p['more_details']
+                    if sd_item['czmAddedDate'] and isinstance(sd_item.get('more_details'), dict) and not sd_item['more_details'].get('czmAddedDate'):
+                        sd_item['more_details']['czmAddedDate'] = sd_item['czmAddedDate']
                     sd_item['disabled'] = 0
                     sd_item['active'] = 1
                     sd_item['stockStatus'] = 'In Stock'
@@ -1114,7 +3197,10 @@ def run_czm_coworker_agent(mode="full_discovery", max_pages=0, remove_missing=Fa
                 "description": p['description'],
                 "setContents": p['setContents'],
                 "stoneColor": p['stoneColor'],
+                "variantColor": p.get('variantColor') or p['stoneColor'],
+                "variantHex": p.get('variantHex') or '#e5e7eb',
                 "stoneSize": p['stoneSize'],
+                "czmAddedDate": p.get('czmAddedDate') or datetime.utcnow().strftime('%Y-%m-%d'),
                 "more_details": p['more_details'],
                 "lastRefreshed": sync_time_iso,
                 "dateAdded": sync_time_iso
@@ -1123,8 +3209,105 @@ def run_czm_coworker_agent(mode="full_discovery", max_pages=0, remove_missing=Fa
             sd_by_id[p['id']] = new_item
             if srv_sku:
                 sd_by_sku[srv_sku] = new_item
+            existing_db_products[p['id']] = new_item
+            existing_db_products[raw_pid] = new_item
+            inventory_by_id[p['id']] = new_item
+            inventory_by_id[raw_pid] = new_item
+            sd_by_id[p['id']] = new_item
+            sd_by_id[raw_pid] = new_item
             matched_existing_ids.add(p['id'])
+            matched_existing_ids.add(raw_pid)
+            if srv_sku:
+                existing_by_sku[srv_sku] = p['id']
+                sd_by_sku[srv_sku] = new_item
+                if srv_sku.startswith('SRV-'):
+                    existing_by_sku[srv_sku[4:]] = p['id']
+                    sd_by_sku[srv_sku[4:]] = new_item
+            if model_sku:
+                existing_by_sku[model_sku] = p['id']
+                existing_by_sku[f"SRV-{model_sku}"] = p['id']
+                sd_by_sku[model_sku] = new_item
+                sd_by_sku[f"SRV-{model_sku}"] = new_item
             new_added_count += 1
+            new_added_ids.append(p['id'])
+        else:
+            # UNMATCHED & Out of Stock on CZMakers: insert as disabled / Out of Stock
+            c.execute("""
+                INSERT OR IGNORE INTO products (
+                    id, name, category, subCategory, priceINR, originalPriceINR, usdWholesale,
+                    plating, primaryImg, hoverImg, videoUrl, badge, description, disabled, active, rating, reviews,
+                    gallery, setContents, stoneColor, stoneSize, more_details,
+                    lastRefreshed, dateAdded
+                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, '', ?, 1, 0, 4.9, 14, ?, ?, ?, ?, ?, ?, ?)
+            """, (
+                p['id'], p['name'], p['category'], p['subCategory'], p['priceINR'], p['originalPriceINR'],
+                p['wholesaleINR'], p['plating'], p['primaryImg'], p['hoverImg'], p['videoUrl'],
+                p['description'], json.dumps(p['gallery']),
+                p['setContents'], p['stoneColor'], p['stoneSize'],
+                json.dumps(p['more_details']),
+                sync_time_iso, sync_time_iso
+            ))
+
+            c.execute("""
+                INSERT OR IGNORE INTO inventory (
+                    id, productName, sku, category, subCategory, stockQty, lowStockThreshold, status, usdWholesale, lastRefreshed, dateAdded
+                ) VALUES (?, ?, ?, ?, ?, 0, 3, 'Out of Stock', ?, ?, ?)
+            """, (p['id'], p['name'], p['sku'], p['category'], p['subCategory'], p['wholesaleINR'], sync_time_iso, sync_time_iso))
+
+            new_item = {
+                "id": p['id'],
+                "sku": p['sku'],
+                "name": p['name'],
+                "category": p['category'],
+                "subCategory": p['subCategory'],
+                "priceINR": p['priceINR'],
+                "originalPriceINR": p['originalPriceINR'],
+                "usdWholesale": p['wholesaleINR'],
+                "rating": 4.9,
+                "reviews": 14,
+                "plating": p['plating'],
+                "availableFinishes": ["24K Gold", "Rose Gold", "Rhodium Silver"],
+                "badge": "",
+                "disabled": 1,
+                "active": 0,
+                "stockStatus": "Out of Stock",
+                "stockQty": 0,
+                "primaryImg": p['primaryImg'],
+                "hoverImg": p['hoverImg'],
+                "videoUrl": p['videoUrl'],
+                "gallery": p['gallery'],
+                "description": p['description'],
+                "setContents": p['setContents'],
+                "stoneColor": p['stoneColor'],
+                "variantColor": p.get('variantColor') or p['stoneColor'],
+                "variantHex": p.get('variantHex') or '#e5e7eb',
+                "stoneSize": p['stoneSize'],
+                "czmAddedDate": p.get('czmAddedDate') or "",
+                "more_details": p['more_details'],
+                "lastRefreshed": sync_time_iso,
+                "dateAdded": sync_time_iso
+            }
+            sd_products.append(new_item)
+            sd_by_id[p['id']] = new_item
+            sd_by_id[raw_pid] = new_item
+            existing_db_products[p['id']] = new_item
+            existing_db_products[raw_pid] = new_item
+            inventory_by_id[p['id']] = new_item
+            inventory_by_id[raw_pid] = new_item
+            matched_existing_ids.add(p['id'])
+            matched_existing_ids.add(raw_pid)
+            if srv_sku:
+                sd_by_sku[srv_sku] = new_item
+                existing_by_sku[srv_sku] = p['id']
+                if srv_sku.startswith('SRV-'):
+                    existing_by_sku[srv_sku[4:]] = p['id']
+                    sd_by_sku[srv_sku[4:]] = new_item
+            if model_sku:
+                sd_by_sku[model_sku] = new_item
+                sd_by_sku[f"SRV-{model_sku}"] = new_item
+                existing_by_sku[model_sku] = p['id']
+                existing_by_sku[f"SRV-{model_sku}"] = p['id']
+            out_of_stock_count += 1
             new_added_ids.append(p['id'])
 
     conn.commit()
@@ -1134,22 +3317,63 @@ def run_czm_coworker_agent(mode="full_discovery", max_pages=0, remove_missing=Fa
 
     # ─── STEP 3: Handle Unmatched Stock (Mark as Out of Stock) ──────────
     tracker.log("🔍 Identifying stock not matching CZMakers live website data...")
-    all_existing_ids = set(existing_db_products.keys()) | set(inventory_by_id.keys()) | set(sd_by_id.keys())
-    unmatched_db_ids = [
-        db_id for db_id in all_existing_ids
-        if db_id not in matched_existing_ids
-    ]
+    canonical_existing_ids = set()
+    for d in (existing_db_products, inventory_by_id, sd_by_id):
+        for k, v in d.items():
+            cid = str(v.get('id') or k).strip()
+            if cid:
+                canonical_existing_ids.add(cid)
+
+    def is_id_matched(db_id):
+        raw = db_id[4:] if db_id.startswith('czm_') else db_id
+        return (
+            db_id in matched_existing_ids
+            or raw in matched_existing_ids
+            or f"czm_{raw}" in matched_existing_ids
+        )
+
+    # If a specific category or subcategory was scanned, only evaluate existing products in that scope!
+    if target_cat and target_cat not in ('all', ''):
+        if is_main_family_target:
+            scanned_cat_defs = {canonical_cat.lower()}
+            unmatched_db_ids = [
+                db_id for db_id in canonical_existing_ids
+                if not is_id_matched(db_id)
+                and (
+                    str(existing_db_products.get(db_id, {}).get('category', '')).lower() in scanned_cat_defs
+                    or str(inventory_by_id.get(db_id, {}).get('category', '')).lower() in scanned_cat_defs
+                    or str(sd_by_id.get(db_id, {}).get('category', '')).lower() in scanned_cat_defs
+                )
+            ]
+        else:
+            scanned_subcat_defs = {c[2].lower() for c in category_list}
+            unmatched_db_ids = [
+                db_id for db_id in canonical_existing_ids
+                if not is_id_matched(db_id)
+                and (
+                    str(existing_db_products.get(db_id, {}).get('subCategory', '')).lower() in scanned_subcat_defs
+                    or str(inventory_by_id.get(db_id, {}).get('subCategory', '')).lower() in scanned_subcat_defs
+                    or str(sd_by_id.get(db_id, {}).get('subCategory', '')).lower() in scanned_subcat_defs
+                )
+            ]
+        tracker.log(f"  Filtering evaluation to {len(unmatched_db_ids)} pieces in scope '{category}'...")
+    else:
+        unmatched_db_ids = [
+            db_id for db_id in canonical_existing_ids
+            if not is_id_matched(db_id)
+        ]
 
     missing_to_mark = []
-    if unmatched_db_ids:
+    if unmatched_db_ids and mark_unmatched_oos:
         tracker.log(f"  Evaluating {len(unmatched_db_ids)} pieces whose data was not matched as per CZMakers website in current run...")
         if verify_unseen:
             tracker.log(f"  Verifying availability directly on https://czmakers.com for {len(unmatched_db_ids)} unmatched pieces...")
+            opener = get_czm_opener(ssl_ctx)
             def check_single_avail(db_id):
                 pid = db_id.replace('czm_', '')
                 url = f"{BASE_URL}/product/{pid}/slug"
                 try:
-                    with urllib.request.urlopen(urllib.request.Request(url, headers=HEADERS), context=ssl_ctx, timeout=10) as resp:
+                    with opener.open(urllib.request.Request(url, headers=HEADERS), timeout=10) as resp:
                         final_url = resp.geturl()
                         if "/product/" not in final_url or final_url.rstrip("/") == BASE_URL:
                             return db_id, False
@@ -1172,15 +3396,20 @@ def run_czm_coworker_agent(mode="full_discovery", max_pages=0, remove_missing=Fa
                     except Exception:
                         pass
         else:
-            if mark_unmatched_oos or mode in ["full_discovery", "complete_refresh", "refresh_stock"]:
-                # Default stock refresh behavior: mark any piece not matching CZMakers website data as Out of Stock
+            # SAFETY GUARD: If this was a partial/page-limited scan, DO NOT mark unscanned products as Out of Stock!
+            if mode == "complete_refresh" and (max_pages == 0) and (not target_cat or target_cat == 'all'):
                 missing_to_mark = unmatched_db_ids
             else:
-                # Partial scan: only mark out of stock for categories that were fully exhausted
                 missing_to_mark = [
                     db_id for db_id in unmatched_db_ids
-                    if existing_db_products.get(db_id, {}).get('category') in fully_exhausted_categories
+                    if (
+                        str(existing_db_products.get(db_id, {}).get('category', '')).lower() in fully_exhausted_categories
+                        or str(inventory_by_id.get(db_id, {}).get('category', '')).lower() in fully_exhausted_categories
+                        or str(sd_by_id.get(db_id, {}).get('category', '')).lower() in fully_exhausted_categories
+                        or str(existing_db_products.get(db_id, {}).get('subCategory', '')).lower() in fully_exhausted_subcategories
+                    )
                 ]
+                tracker.log(f"  Safeguard active: Preserving stock status for {len(unmatched_db_ids) - len(missing_to_mark)} unscanned products in catalog.")
 
     if missing_to_mark:
         tracker.log(f"🔴 Marking {len(missing_to_mark)} non-matching pieces as Out of Stock (inventory preserved, never deleted)...")
@@ -1211,6 +3440,9 @@ def run_czm_coworker_agent(mode="full_discovery", max_pages=0, remove_missing=Fa
 
     # ─── STEP 3.5: Enforce First-In-First-Out (FIFO) New Launch Policy ─
     tracker.log("✨ Applying First-In-First-Out (FIFO) policy for 'New Launch' collection...")
+    # ─── STEP 3.80: Disable products in admin-disabled categories/collections by default ─
+    enforce_disabled_categories_on_refresh(conn=conn, sd=sd, sd_products=sd_products, tracker=tracker)
+
     new_launch_capacity = int(sd.get('settings', {}).get('newLaunchCapacity', 30))
     retained_nl, demoted_nl = enforce_new_launch_fifo(
         conn=conn,
@@ -1223,20 +3455,49 @@ def run_czm_coworker_agent(mode="full_discovery", max_pages=0, remove_missing=Fa
         f"{demoted_nl} older pieces rotated to normal category (Capacity: {new_launch_capacity})."
     )
 
-    # ─── STEP 4: Save store-data.json ─────────────────────────────────
-    tracker.log("🔄 Saving updated store-data.json (public storefront)...")
+    # ─── STEP 3.9: Pull & Resize Product Images for Fast Storefront Loading ─
+    if not check_stop_requested():
+        sync_and_resize_product_images(sd_products=sd_products, ssl_ctx=ssl_ctx, tracker=tracker)
+
+    # ─── STEP 3.95: Reconcile Design Variant Groups & Gemstone Swatch Colors ─
+    try:
+        reconcile_variant_groups_and_colors(conn=conn, sd_products=sd_products, tracker=tracker)
+    except Exception as e:
+        tracker.log(f"⚠ Variant color reconciliation notice: {e}")
+
+    # ─── STEP 4: Sort Latest Designs First & Save store-data.json ───────────
+    tracker.log("🔄 Ordering catalog (Latest Designs first in every category) & saving store-data.json...")
     if os.path.exists(STORE_DATA_PATH):
-        try:
-            sd['products'] = sd_products
-            if 'settings' in sd:
-                sd['settings']['lastStockSync'] = datetime.utcnow().isoformat() + "Z"
+        existing_sd_count = len(sd.get('products', []))
+        if len(sd_products) == 0 and existing_sd_count > 0:
+            tracker.log(f"🛑 SAFETY HALT: Refusing to overwrite store-data.json with 0 products when {existing_sd_count} products exist! Catalog preserved.")
+        else:
+            try:
+                sd_products = [p for p in sd_products if str(p.get('category', '')).lower() not in BYPASS_CATEGORIES]
+                for item in sd_products:
+                    if isinstance(item, dict) and not item.get('czmAddedDate'):
+                        vd = extract_valid_design_date(item)
+                        if vd:
+                            item['czmAddedDate'] = vd
+                sd_products.sort(key=latest_design_sort_key, reverse=True)
+                sd['products'] = sd_products
+                if 'categories' in sd and isinstance(sd['categories'], list):
+                    sd['categories'] = [c for c in sd['categories'] if (c.get('slug') if isinstance(c, dict) else str(c)).lower() not in BYPASS_CATEGORIES]
+                if 'settings' in sd:
+                    sd['settings']['lastStockSync'] = datetime.utcnow().isoformat() + "Z"
 
-            with open(STORE_DATA_PATH, 'w', encoding='utf-8') as f:
-                json.dump(sd, f, ensure_ascii=False, indent=2)
+                with open(STORE_DATA_PATH, 'w', encoding='utf-8') as f:
+                    json.dump(sd, f, ensure_ascii=False, indent=2)
 
-            tracker.log(f"✓ store-data.json successfully updated with {len(sd_products)} total products.")
-        except Exception as e:
-            tracker.log(f"⚠ store-data.json save error: {e}")
+                # Keep store-metadata.json in sync
+                metadata_path = os.path.join(PROJECT_DIR, 'data', 'store-metadata.json')
+                meta = {k: v for k, v in sd.items() if k != 'products'}
+                with open(metadata_path, 'w', encoding='utf-8') as mf:
+                    json.dump(meta, mf, ensure_ascii=False, indent=2)
+
+                tracker.log(f"✓ store-data.json & store-metadata.json successfully updated with {len(sd_products)} total products.")
+            except Exception as e:
+                tracker.log(f"⚠ store-data.json save error: {e}")
 
     # ─── STEP 5: Final Isolation Verification & Audit Log ──────────────
     final_ord_count, final_cust_count = verify_customer_order_isolation(conn)
@@ -1286,6 +3547,8 @@ if __name__ == '__main__':
                         help="Mark all unmatched/non-matching CZMakers products as Out of Stock")
     parser.add_argument('--no-mark-unmatched-oos', dest='mark_unmatched_oos', action='store_false',
                         help="Do not mark unmatched products as Out of Stock")
+    parser.add_argument('--category', type=str, default='all',
+                        help="Specific category or collection to refresh (e.g. 'necklaces', 'earrings', 'rings', 'bracelets', 'pendants', 'silver', 'accessories', or specific slug like 'choker-necklaces')")
     args = parser.parse_args()
 
     run_czm_coworker_agent(
@@ -1294,5 +3557,6 @@ if __name__ == '__main__':
         remove_missing=args.remove_missing,
         verify_unseen=args.verify_unseen,
         wipe_products=args.wipe_products,
-        mark_unmatched_oos=args.mark_unmatched_oos
+        mark_unmatched_oos=args.mark_unmatched_oos,
+        category=args.category
     )

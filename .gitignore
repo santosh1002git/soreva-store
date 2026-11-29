@@ -2,9 +2,19 @@
 data/czm-credentials.json
 data/czm-cookie.json
 data/czm-sync-status.json
+data/*.flag
 data/razorpay-config.json
 data/notifications-config.json
+data/admin-credentials.json
+data/meta-pixel-config.json
+data/meta-pixel-events.json
+data/meta-ad-spend-ledger.json
+data/circle-vouchers.json
+data/newsletter-subscribers.json
+data/popup-subscribers.json
+data/return-claims.json
 data/inquiries.json
+data/video_cache/
 .env
 .env.*
 !.env.*.example
@@ -18,6 +28,7 @@ data/inquiries.json
 *.backup
 data/*.backup.*
 data/*.backup
+data/store-data.backup.json
 data/store-data.backup.*.json
 pb/pb_data/*.backup.*
 pb/pb_data/*.backup.*.db
