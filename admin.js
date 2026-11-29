@@ -6244,8 +6244,11 @@ function renderOrders() {
                         <a href="/api/orders/invoice?id=${o.id}" target="_blank" class="btn-admin-outline btn-sm" style="color: var(--gold-light); border-color: rgba(197,160,89,0.35); text-decoration: none; padding: 6px 10px; display: inline-flex; align-items: center; gap: 4px;" title="View & Print Official Digital Tax Invoice">
                             <i class="fa-solid fa-file-invoice-dollar"></i> Invoice
                         </a>
-                        <button class="btn-admin-outline btn-sm" onclick="openOrderModal('${o.id}')" style="color: #fff; border-color: rgba(255,255,255,0.3); padding: 6px 10px;" title="Inspect Full Order Details">
+                        <button type="button" class="btn-admin-outline btn-sm" onclick="openOrderModal('${o.id}')" style="color: #fff; border-color: rgba(255,255,255,0.3); padding: 6px 10px;" title="Inspect Full Order Details">
                             <i class="fa-solid fa-receipt"></i> Inspect
+                        </button>
+                        <button type="button" class="btn-admin-outline btn-sm" onclick="openOrderModal('${o.id}', 'refund')" style="color: #f4cdd5; border-color: rgba(229,174,184,0.5); background: rgba(229,174,184,0.1); padding: 6px 10px; display: inline-flex; align-items: center; gap: 4px; font-weight: 600;" title="Process Full or Partial Refund via Razorpay API">
+                            <i class="fa-solid fa-rotate-left"></i> Refund
                         </button>
                         ${cleanWaDigits ? `
                         <a href="${waLink}" target="_blank" rel="noopener" class="btn-admin-outline btn-sm" style="color: #25D366; border-color: rgba(37,211,102,0.35); text-decoration: none; padding: 6px 10px; display: inline-flex; align-items: center; gap: 4px;" title="Open WhatsApp Chat with ${o.customerName}">
@@ -6549,8 +6552,8 @@ window.saveInlineOrderTracking = async function(orderId, sendEmail = false, send
 
 let currentModalOrder = null;
 
-function openOrderModal(orderId) {
-    const o = ordersData.find(item => item.id === orderId);
+function openOrderModal(orderId, focusSection) {
+    const o = ordersData.find(item => String(item.id) === String(orderId));
     if (!o) return;
     currentModalOrder = o;
 
@@ -6771,7 +6774,19 @@ function openOrderModal(orderId) {
     renderModalOrderTrackingDesk(o);
 
     const backdrop = document.getElementById('orderModalBackdrop');
-    if (backdrop) backdrop.style.display = 'flex';
+    if (backdrop) {
+        backdrop.style.display = 'flex';
+        backdrop.classList.add('active');
+    }
+
+    if (focusSection === 'refund') {
+        setTimeout(() => {
+            const refundBox = document.getElementById('inspectReturnClaimContainer');
+            if (refundBox) {
+                refundBox.scrollIntoView({ behavior: 'smooth', block: 'center' });
+            }
+        }, 120);
+    }
 }
 
 function renderModalOrderTrackingDesk(o) {
@@ -7599,7 +7614,11 @@ window.processAdminReturnFinanceRefund = async function(btnEl) {
 };
 
 function closeOrderModal() {
-    document.getElementById('orderModalBackdrop').style.display = 'none';
+    const backdrop = document.getElementById('orderModalBackdrop');
+    if (backdrop) {
+        backdrop.classList.remove('active');
+        backdrop.style.display = '';
+    }
 }
 
 window.toggleInvoiceEditDrawer = function() {
