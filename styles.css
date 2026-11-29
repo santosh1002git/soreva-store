@@ -16707,3 +16707,173 @@ img.has-custom-frame,
         gap: 11px;
     }
 }
+
+
+/* ==========================================================================
+   SORÈVA PROMISE — ILLUSTRATED ROUND-ROBIN ANIMATED CAROUSEL (v117)
+   ========================================================================== */
+#promiseSection.v102-atelier-promise .promise-charter-layout {
+    display: grid;
+    grid-template-columns: 310px minmax(0, 1fr);
+    gap: 28px;
+    align-items: stretch;
+}
+
+.promise-carousel-controls {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    margin-top: 18px;
+    padding-top: 14px;
+    border-top: 1px solid rgba(244, 205, 213, 0.18);
+    position: relative;
+    z-index: 2;
+}
+
+.promise-dots {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+}
+
+.promise-dot {
+    width: 7px;
+    height: 7px;
+    border-radius: 999px;
+    border: none;
+    padding: 0;
+    background: rgba(255, 255, 255, 0.25);
+    cursor: pointer;
+    transition: width 0.3s ease, background-color 0.25s ease;
+}
+
+.promise-dot.is-active {
+    width: 24px;
+    background: #f4cdd5;
+}
+
+.promise-arrow-group {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+}
+
+.promise-arrow-btn {
+    width: 34px;
+    height: 34px;
+    border-radius: 50%;
+    border: 1px solid rgba(244, 205, 213, 0.35);
+    background: rgba(255, 255, 255, 0.05);
+    color: #ffffff;
+    font-size: 0.78rem;
+    cursor: pointer;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    transition: all 0.22s ease;
+}
+
+.promise-arrow-btn:hover {
+    background: #f4cdd5;
+    border-color: #f4cdd5;
+    color: #111111;
+}
+
+.promise-carousel-viewport {
+    overflow: hidden;
+    position: relative;
+    width: 100%;
+    padding: 4px 0 8px;
+    mask-image: linear-gradient(90deg, #000 0%, #000 94%, transparent 100%);
+    -webkit-mask-image: linear-gradient(90deg, #000 0%, #000 94%, transparent 100%);
+}
+
+.promise-carousel-track {
+    display: flex;
+    gap: 16px;
+    will-change: transform;
+    transition: transform 0.68s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.promise-carousel-track.is-instant {
+    transition: none !important;
+}
+
+#promiseSection.v102-atelier-promise .promise-carousel-track .promise-card {
+    flex: 0 0 calc((100% - 32px) / 3) !important;
+    min-width: 0;
+    padding: 0 !important;
+    overflow: hidden !important;
+    display: flex !important;
+    flex-direction: column !important;
+    background: rgba(255, 255, 255, 0.04) !important;
+    border: 1px solid rgba(244, 205, 213, 0.18) !important;
+    border-radius: 16px !important;
+    box-shadow: 0 10px 26px rgba(0, 0, 0, 0.28) !important;
+    transition: transform 0.35s cubic-bezier(0.16, 1, 0.3, 1), border-color 0.3s ease, box-shadow 0.35s ease !important;
+}
+
+#promiseSection.v102-atelier-promise .promise-carousel-track .promise-card.is-active-promise {
+    border-color: rgba(244, 205, 213, 0.62) !important;
+    box-shadow: 0 16px 36px rgba(0, 0, 0, 0.42), 0 0 22px rgba(229, 174, 184, 0.16) !important;
+}
+
+.promise-card-media {
+    position: relative;
+    width: 100%;
+    aspect-ratio: 16 / 10;
+    overflow: hidden;
+    background: #141417;
+}
+
+.promise-card-media img {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+    display: block;
+    transition: transform 0.7s cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+#promiseSection.v102-atelier-promise .promise-carousel-track .promise-card:hover .promise-card-media img,
+#promiseSection.v102-atelier-promise .promise-carousel-track .promise-card.is-active-promise .promise-card-media img {
+    transform: scale(1.06);
+}
+
+.promise-card-body {
+    padding: 18px 18px 20px;
+    display: flex;
+    flex-direction: column;
+    flex: 1;
+}
+
+@media (max-width: 1120px) {
+    #promiseSection.v102-atelier-promise .promise-charter-layout {
+        grid-template-columns: 1fr;
+        gap: 20px;
+    }
+    #promiseSection.v102-atelier-promise .promise-carousel-track .promise-card {
+        flex: 0 0 calc((100% - 16px) / 2) !important;
+    }
+}
+
+@media (max-width: 680px) {
+    .promise-carousel-viewport {
+        mask-image: linear-gradient(90deg, #000 0%, #000 92%, transparent 100%);
+        -webkit-mask-image: linear-gradient(90deg, #000 0%, #000 92%, transparent 100%);
+    }
+    #promiseSection.v102-atelier-promise .promise-carousel-track {
+        gap: 12px;
+    }
+    #promiseSection.v102-atelier-promise .promise-carousel-track .promise-card,
+    #promiseSection.v102-atelier-promise .promise-carousel-track .promise-card:last-child {
+        flex: 0 0 82% !important;
+        padding: 0 !important;
+        flex-direction: column !important;
+        align-items: stretch !important;
+        gap: 0 !important;
+    }
+    .promise-card-body {
+        padding: 14px 14px 16px;
+    }
+}

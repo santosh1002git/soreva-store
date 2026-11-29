@@ -15148,3 +15148,166 @@ document.addEventListener('keydown', function(e) {
         _renderIntoContainers();
     }
 })();
+
+
+// ==========================================================================
+// SORÈVA PROMISE — SEAMLESS ROUND-ROBIN ANIMATED CAROUSEL (v117)
+// ==========================================================================
+(function initPromiseRoundRobinCarousel() {
+    let idx = 0;
+    let totalOriginals = 0;
+    let timer = null;
+    let paused = false;
+    let initialized = false;
+    let touchStartX = 0;
+
+    function getTrack() {
+        return document.getElementById('promiseCarouselTrack');
+    }
+
+    function getCardStepPx(track) {
+        const firstCard = track && track.querySelector('.promise-card');
+        if (!firstCard) return 0;
+        const style = window.getComputedStyle(track);
+        const gap = parseFloat(style.columnGap || style.gap || '16') || 16;
+        return firstCard.getBoundingClientRect().width + gap;
+    }
+
+    function syncActiveUi(track) {
+        const realIdx = ((idx % totalOriginals) + totalOriginals) % totalOriginals;
+        const dots = document.querySelectorAll('#promiseCarouselDots .promise-dot');
+        dots.forEach((d, i) => d.classList.toggle('is-active', i === realIdx));
+        if (track) {
+            track.querySelectorAll('.promise-card').forEach((card, i) => {
+                card.classList.toggle('is-active-promise', i === idx);
+            });
+        }
+    }
+
+    function applyTransform(instant = false) {
+        const track = getTrack();
+        if (!track || !totalOriginals) return;
+        const stepPx = getCardStepPx(track);
+        if (!stepPx) return;
+        if (instant) {
+            track.classList.add('is-instant');
+        } else {
+            track.classList.remove('is-instant');
+        }
+        track.style.transform = `translate3d(-${idx * stepPx}px, 0, 0)`;
+        if (instant) {
+            // Force layout flush so subsequent animated moves transition smoothly
+            void track.offsetWidth;
+            track.classList.remove('is-instant');
+        }
+        syncActiveUi(track);
+    }
+
+    function advance(delta = 1) {
+        const track = getTrack();
+        if (!track || !totalOriginals) return;
+        if (delta > 0) {
+            idx += delta;
+            applyTransform(false);
+            if (idx >= totalOriginals) {
+                setTimeout(() => {
+                    if (idx >= totalOriginals) {
+                        idx = idx % totalOriginals;
+                        applyTransform(true);
+                    }
+                }, 700);
+            }
+        } else {
+            if (idx <= 0) {
+                idx = totalOriginals;
+                applyTransform(true);
+            }
+            idx += delta;
+            applyTransform(false);
+        }
+    }
+
+    window.stepPromiseCarousel = function(delta) {
+        advance(delta);
+        restartAutoplay();
+    };
+
+    window.goToPromiseSlide = function(targetIdx) {
+        if (!totalOriginals) return;
+        idx = Math.max(0, Math.min(totalOriginals - 1, Number(targetIdx) || 0));
+        applyTransform(false);
+        restartAutoplay();
+    };
+
+    function restartAutoplay() {
+        if (timer) clearInterval(timer);
+        if (window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+        timer = setInterval(() => {
+            if (!paused && !document.hidden) {
+                advance(1);
+            }
+        }, 3200);
+    }
+
+    function setup() {
+        if (initialized) return;
+        const track = getTrack();
+        const viewport = document.getElementById('promiseCarouselViewport');
+        const section = document.getElementById('promiseSection');
+        if (!track || !viewport) return;
+
+        const originals = Array.from(track.querySelectorAll('.promise-card'));
+        totalOriginals = originals.length;
+        if (totalOriginals < 2) return;
+
+        // Clone first 3 slides at tail for seamless infinite round-robin glide
+        for (let i = 0; i < Math.min(3, totalOriginals); i++) {
+            const clone = originals[i].cloneNode(true);
+            clone.setAttribute('aria-hidden', 'true');
+            clone.classList.add('is-promise-clone');
+            track.appendChild(clone);
+        }
+
+        // Bind dot clicks
+        document.querySelectorAll('#promiseCarouselDots .promise-dot').forEach(dot => {
+            dot.addEventListener('click', () => {
+                goToPromiseSlide(dot.getAttribute('data-promise-idx'));
+            });
+        });
+
+        // Pause cleanly on hover or focus so users can read or click View Policy
+        if (section) {
+            section.addEventListener('mouseenter', () => { paused = true; });
+            section.addEventListener('mouseleave', () => { paused = false; });
+            section.addEventListener('focusin', () => { paused = true; });
+            section.addEventListener('focusout', () => { paused = false; });
+        }
+
+        // Touch swipe support on mobile
+        viewport.addEventListener('touchstart', (e) => {
+            paused = true;
+            touchStartX = e.touches && e.touches[0] ? e.touches[0].clientX : 0;
+        }, { passive: true });
+        viewport.addEventListener('touchend', (e) => {
+            const endX = e.changedTouches && e.changedTouches[0] ? e.changedTouches[0].clientX : 0;
+            const diff = touchStartX - endX;
+            if (Math.abs(diff) > 36) {
+                advance(diff > 0 ? 1 : -1);
+            }
+            paused = false;
+            restartAutoplay();
+        }, { passive: true });
+
+        window.addEventListener('resize', () => applyTransform(true));
+
+        initialized = true;
+        applyTransform(true);
+        restartAutoplay();
+    }
+
+    if (document.readyState === 'loading') {
+        document.addEventListener('DOMContentLoaded', setup);
+    } else {
+        setup();
+    }
+})();

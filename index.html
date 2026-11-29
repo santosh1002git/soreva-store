@@ -121,7 +121,7 @@
     <link rel="icon" href="data:image/svg+xml,<svg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 100 100%22><text y=%22.9em%22 font-size=%2290%22>💎</text></svg>">
 
     <!-- Custom Stylesheet with Cache-Buster -->
-    <link rel="stylesheet" href="styles.css?v=luxury_v116">
+    <link rel="stylesheet" href="styles.css?v=luxury_v117">
 
     <!-- Meta Pixel Code -->
     <script>
@@ -956,63 +956,113 @@
                                 <span>Skin-Safe</span>
                             </div>
                         </div>
+                        <div class="promise-carousel-controls" aria-label="Sorèva Promise Carousel Controls">
+                            <div class="promise-dots" id="promiseCarouselDots" role="tablist" aria-label="Select Promise Pillar">
+                                <button type="button" class="promise-dot is-active" data-promise-idx="0" aria-label="Promise 1: Hand-Set Gemstones"></button>
+                                <button type="button" class="promise-dot" data-promise-idx="1" aria-label="Promise 2: 24K Gold &amp; Rhodium"></button>
+                                <button type="button" class="promise-dot" data-promise-idx="2" aria-label="Promise 3: Skin-Safe Daily Wear"></button>
+                                <button type="button" class="promise-dot" data-promise-idx="3" aria-label="Promise 4: 5-Point Atelier Inspection"></button>
+                                <button type="button" class="promise-dot" data-promise-idx="4" aria-label="Promise 5: Free Insured Shipping"></button>
+                                <button type="button" class="promise-dot" data-promise-idx="5" aria-label="Promise 6: 7-Day Easy Exchange"></button>
+                            </div>
+                            <div class="promise-arrow-group">
+                                <button type="button" class="promise-arrow-btn" onclick="stepPromiseCarousel(-1)" aria-label="Previous Promise">
+                                    <i class="fa-solid fa-chevron-left"></i>
+                                </button>
+                                <button type="button" class="promise-arrow-btn" onclick="stepPromiseCarousel(1)" aria-label="Next Promise">
+                                    <i class="fa-solid fa-chevron-right"></i>
+                                </button>
+                            </div>
+                        </div>
                     </div>
 
-                    <!-- Right: Balanced 6-Pillar Responsive Grid (3x2 Desktop, 2x3 Tablet/Mobile) -->
-                    <div class="promise-grid">
-                        <article class="promise-card">
-                            <div class="promise-card-head">
-                                <div class="promise-icon-wrap"><i class="fa-solid fa-hands-holding-circle"></i></div>
-                                <span class="promise-num" aria-hidden="true">01</span>
-                            </div>
-                            <h3 class="promise-card-title">Hand-Set Gemstones</h3>
-                            <p class="promise-card-desc">Every Austrian CZ stone is individually hand-set for diamond-grade brilliance &amp; fire.</p>
-                        </article>
+                    <!-- Right: Illustrated Round-Robin Animated Carousel (6 Pillars) -->
+                    <div class="promise-carousel-viewport" id="promiseCarouselViewport" aria-live="polite">
+                        <div class="promise-carousel-track" id="promiseCarouselTrack">
+                            <article class="promise-card" data-promise-slide="0">
+                                <div class="promise-card-media">
+                                    <img src="assets/promise/promise-01-gemstones.jpg" alt="Hand-Set Gemstones — Precision AAA+ Cubic Zirconia Setting" loading="lazy" decoding="async">
+                                </div>
+                                <div class="promise-card-body">
+                                    <div class="promise-card-head">
+                                        <div class="promise-icon-wrap"><i class="fa-solid fa-hands-holding-circle"></i></div>
+                                        <span class="promise-num" aria-hidden="true">01</span>
+                                    </div>
+                                    <h3 class="promise-card-title">Hand-Set Gemstones</h3>
+                                    <p class="promise-card-desc">Every Austrian CZ stone is individually hand-set for diamond-grade brilliance &amp; fire.</p>
+                                </div>
+                            </article>
 
-                        <article class="promise-card">
-                            <div class="promise-card-head">
-                                <div class="promise-icon-wrap"><i class="fa-solid fa-droplet"></i></div>
-                                <span class="promise-num" aria-hidden="true">02</span>
-                            </div>
-                            <h3 class="promise-card-title">24K Gold &amp; Rhodium</h3>
-                            <p class="promise-card-desc">Multi-layer 24K gold &amp; rhodium plating sealed for enduring anti-tarnish lustre.</p>
-                        </article>
+                            <article class="promise-card" data-promise-slide="1">
+                                <div class="promise-card-media">
+                                    <img src="assets/promise/promise-02-plating.jpg" alt="24K Gold &amp; Rhodium Multi-Layer Anti-Tarnish Plating" loading="lazy" decoding="async">
+                                </div>
+                                <div class="promise-card-body">
+                                    <div class="promise-card-head">
+                                        <div class="promise-icon-wrap"><i class="fa-solid fa-droplet"></i></div>
+                                        <span class="promise-num" aria-hidden="true">02</span>
+                                    </div>
+                                    <h3 class="promise-card-title">24K Gold &amp; Rhodium</h3>
+                                    <p class="promise-card-desc">Multi-layer 24K gold &amp; rhodium plating sealed for enduring anti-tarnish lustre.</p>
+                                </div>
+                            </article>
 
-                        <article class="promise-card">
-                            <div class="promise-card-head">
-                                <div class="promise-icon-wrap"><i class="fa-solid fa-shield-heart"></i></div>
-                                <span class="promise-num" aria-hidden="true">03</span>
-                            </div>
-                            <h3 class="promise-card-title">Skin-Safe Daily Wear</h3>
-                            <p class="promise-card-desc">100% hypoallergenic, nickel &amp; lead-free craftsmanship for effortless all-day comfort.</p>
-                        </article>
+                            <article class="promise-card" data-promise-slide="2">
+                                <div class="promise-card-media">
+                                    <img src="assets/promise/promise-03-skinsafe.jpg" alt="Skin-Safe Daily Wear — Hypoallergenic &amp; Nickel-Free Jewellery" loading="lazy" decoding="async">
+                                </div>
+                                <div class="promise-card-body">
+                                    <div class="promise-card-head">
+                                        <div class="promise-icon-wrap"><i class="fa-solid fa-shield-heart"></i></div>
+                                        <span class="promise-num" aria-hidden="true">03</span>
+                                    </div>
+                                    <h3 class="promise-card-title">Skin-Safe Daily Wear</h3>
+                                    <p class="promise-card-desc">100% hypoallergenic, nickel &amp; lead-free craftsmanship for effortless all-day comfort.</p>
+                                </div>
+                            </article>
 
-                        <article class="promise-card">
-                            <div class="promise-card-head">
-                                <div class="promise-icon-wrap"><i class="fa-solid fa-certificate"></i></div>
-                                <span class="promise-num" aria-hidden="true">04</span>
-                            </div>
-                            <h3 class="promise-card-title">5-Point Atelier Inspection</h3>
-                            <p class="promise-card-desc">Every clasp, prong, and stone setting passes five artisanal quality checks prior to dispatch.</p>
-                        </article>
+                            <article class="promise-card" data-promise-slide="3">
+                                <div class="promise-card-media">
+                                    <img src="assets/promise/promise-04-inspection.jpg" alt="5-Point Atelier Inspection with Precision Loupe" loading="lazy" decoding="async">
+                                </div>
+                                <div class="promise-card-body">
+                                    <div class="promise-card-head">
+                                        <div class="promise-icon-wrap"><i class="fa-solid fa-certificate"></i></div>
+                                        <span class="promise-num" aria-hidden="true">04</span>
+                                    </div>
+                                    <h3 class="promise-card-title">5-Point Atelier Inspection</h3>
+                                    <p class="promise-card-desc">Every clasp, prong, and stone setting passes five artisanal quality checks prior to dispatch.</p>
+                                </div>
+                            </article>
 
-                        <article class="promise-card">
-                            <div class="promise-card-head">
-                                <div class="promise-icon-wrap"><i class="fa-solid fa-truck-fast"></i></div>
-                                <span class="promise-num" aria-hidden="true">05</span>
-                            </div>
-                            <h3 class="promise-card-title">Free Insured Shipping</h3>
-                            <p class="promise-card-desc">Complimentary express delivery across India in our signature luxury velvet keepsake box.</p>
-                        </article>
+                            <article class="promise-card" data-promise-slide="4">
+                                <div class="promise-card-media">
+                                    <img src="assets/promise/promise-05-shipping.jpg" alt="Free Insured Express Shipping in Luxury Velvet Keepsake Box" loading="lazy" decoding="async">
+                                </div>
+                                <div class="promise-card-body">
+                                    <div class="promise-card-head">
+                                        <div class="promise-icon-wrap"><i class="fa-solid fa-truck-fast"></i></div>
+                                        <span class="promise-num" aria-hidden="true">05</span>
+                                    </div>
+                                    <h3 class="promise-card-title">Free Insured Shipping</h3>
+                                    <p class="promise-card-desc">Complimentary express delivery across India in our signature luxury velvet keepsake box.</p>
+                                </div>
+                            </article>
 
-                        <article class="promise-card">
-                            <div class="promise-card-head">
-                                <div class="promise-icon-wrap"><i class="fa-solid fa-arrows-rotate"></i></div>
-                                <span class="promise-num" aria-hidden="true">06</span>
-                            </div>
-                            <h3 class="promise-card-title">7-Day Easy Exchange</h3>
-                            <p class="promise-card-desc">7-day exchange on unused pieces &amp; free replacement or refund on defects — no mandatory video. <a href="return-exchange-policy.html" class="promise-policy-link">View Policy</a></p>
-                        </article>
+                            <article class="promise-card" data-promise-slide="5">
+                                <div class="promise-card-media">
+                                    <img src="assets/promise/promise-06-exchange.jpg" alt="7-Day Easy Exchange &amp; Customer-First Care" loading="lazy" decoding="async">
+                                </div>
+                                <div class="promise-card-body">
+                                    <div class="promise-card-head">
+                                        <div class="promise-icon-wrap"><i class="fa-solid fa-arrows-rotate"></i></div>
+                                        <span class="promise-num" aria-hidden="true">06</span>
+                                    </div>
+                                    <h3 class="promise-card-title">7-Day Easy Exchange</h3>
+                                    <p class="promise-card-desc">7-day exchange on unused pieces &amp; free replacement or refund on defects — no mandatory video. <a href="return-exchange-policy.html" class="promise-policy-link">View Policy</a></p>
+                                </div>
+                            </article>
+                        </div>
                     </div>
                 </div>
             </div>
@@ -1796,7 +1846,7 @@
         </div>
     </div>
 
-    <script src="app.js?v=luxury_v114"></script>
+    <script src="app.js?v=luxury_v117"></script>
 
     </body>
 </html>
