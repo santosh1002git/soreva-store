@@ -580,6 +580,41 @@ def get_occasions_config(sd=None, products_for_counts=None):
     return occasions
 
 
+def extract_product_bangle_size(p):
+    """Extract canonical bangle size (e.g. 2.4, 2.6, 2.8, 2.10, 2.12) for bangle items from explicit metadata, SKU, modelNo, or image filename."""
+    if not isinstance(p, dict):
+        return ""
+    md = p.get("more_details")
+    if isinstance(md, str) and md.strip().startswith("{"):
+        try:
+            md = json.loads(md)
+        except Exception:
+            md = {}
+    elif not isinstance(md, dict):
+        md = {}
+
+    explicit = str(p.get("bangleSize") or md.get("bangleSize") or md.get("size") or "").strip()
+    if explicit:
+        return explicit
+
+    sub = str(p.get("subCategory") or md.get("subCategory") or "").lower()
+    cat = str(p.get("category") or md.get("category") or "").lower()
+    nm = str(p.get("name") or "").lower()
+    if "bangle" not in sub and "bangle" not in cat and "bangle" not in nm:
+        return ""
+
+    for src in (str(md.get("modelNo") or ""), str(p.get("sku") or md.get("sku") or ""), str(p.get("primaryImg") or "")):
+        if not src:
+            continue
+        m = re.search(r'(?:[-_/\s]|^)(2\.(?:2|4|6|8|10|12))(?:\b|$)', src)
+        if m:
+            return m.group(1)
+        m2 = re.search(r'(2\.(?:2|4|6|8|10|12))', src)
+        if m2:
+            return m2.group(1)
+    return ""
+
+
 def _build_slim_storefront_product(p):
     """Builds a compact storefront product dict (~75% smaller JSON) while preserving all UI, filter, swatch & sort fields."""
     p_img = _rewrite_czm_img_url(p.get('primaryImg'))
@@ -633,6 +668,9 @@ def _build_slim_storefront_product(p):
     occ_list = normalize_product_occasions(p.get("occasions"))
     if occ_list:
         slim["occasions"] = occ_list
+    b_sz = extract_product_bangle_size(p)
+    if b_sz:
+        slim["bangleSize"] = b_sz
     return slim
 
 
@@ -1614,8 +1652,9 @@ def init_extended_tables():
                 except Exception:
                     pass
 
-            all_prod_rows = c.execute("SELECT id, name, description, category, subCategory, plating, badge, stoneColor, designGroup, baseName, variantColor, variantHex, variantCount, isPrimaryVariant, occasions FROM products").fetchall()
+            all_prod_rows = c.execute("SELECT id, name, description, category, subCategory, plating, badge, stoneColor, designGroup, baseName, variantColor, variantHex, variantCount, isPrimaryVariant, occasions, primaryImg, more_details FROM products").fetchall()
             name_updates = []
+            md_bangle_updates = []
             inv_name_updates = []
             db_prod_map = {}
             for pr in all_prod_rows:
@@ -1624,6 +1663,16 @@ def init_extended_tables():
                 sub_val = pr['subCategory'] or ''
                 plat_val = pr['plating'] or 'gold'
                 cur_name = (pr['name'] or '').strip()
+                pr_bsz = extract_product_bangle_size(dict(pr))
+                if pr_bsz and pr['more_details']:
+                    try:
+                        md_obj = json.loads(pr['more_details']) if isinstance(pr['more_details'], str) else dict(pr['more_details'])
+                        if isinstance(md_obj, dict) and (md_obj.get('bangleSize') != pr_bsz or md_obj.get('size') != pr_bsz):
+                            md_obj['bangleSize'] = pr_bsz
+                            md_obj['size'] = pr_bsz
+                            md_bangle_updates.append((json.dumps(md_obj, ensure_ascii=False), pid_val))
+                    except Exception:
+                        pass
                 has_variant_group = bool(pr['designGroup'] or (' — ' in cur_name))
                 if has_variant_group and cur_name and not is_code_like_product_name(cur_name):
                     target_name = cur_name
@@ -1654,10 +1703,13 @@ def init_extended_tables():
                     'variantHex': pr['variantHex'],
                     'variantCount': pr['variantCount'],
                     'isPrimaryVariant': bool(pr['isPrimaryVariant']) if pr['isPrimaryVariant'] is not None else False,
-                    'occasions': normalize_product_occasions(pr['occasions'])
+                    'occasions': normalize_product_occasions(pr['occasions']),
+                    'bangleSize': pr_bsz
                 }
             if name_updates:
                 c.executemany("UPDATE products SET name = ?, description = ? WHERE id = ?", name_updates)
+            if md_bangle_updates:
+                c.executemany("UPDATE products SET more_details = ? WHERE id = ?", md_bangle_updates)
             if inv_name_updates:
                 c.executemany("UPDATE inventory SET productName = ? WHERE id = ?", inv_name_updates)
             conn.commit()
@@ -1692,6 +1744,15 @@ def init_extended_tables():
                             db_occs = db_info.get('occasions') or []
                             if db_occs and not normalize_product_occasions(sp.get('occasions')):
                                 sp['occasions'] = list(db_occs)
+                                sd_changed = True
+                        sp_bsz = extract_product_bangle_size(sp) or (db_info.get('bangleSize') if db_info else '')
+                        if sp_bsz:
+                            if sp.get('bangleSize') != sp_bsz:
+                                sp['bangleSize'] = sp_bsz
+                                sd_changed = True
+                            if isinstance(sp.get('more_details'), dict) and (sp['more_details'].get('bangleSize') != sp_bsz or sp['more_details'].get('size') != sp_bsz):
+                                sp['more_details']['bangleSize'] = sp_bsz
+                                sp['more_details']['size'] = sp_bsz
                                 sd_changed = True
                             target_sp_name = db_info['name'] or sp.get('name')
                         else:
@@ -2134,6 +2195,12 @@ def save_stored_data(data, allow_hero_overwrite=False):
                         db_occs = db_occ_map.get(pid_str) or db_occ_map.get(f"czm_{pid_str}")
                         if db_occs:
                             inc_p['occasions'] = list(db_occs)
+                    inc_bsz = extract_product_bangle_size(inc_p) or (extract_product_bangle_size(ex_p) if ex_p else '')
+                    if inc_bsz:
+                        inc_p['bangleSize'] = inc_bsz
+                        if isinstance(inc_p.get('more_details'), dict):
+                            inc_p['more_details']['bangleSize'] = inc_bsz
+                            inc_p['more_details']['size'] = inc_bsz
 
                     db_vals = db_price_map.get(pid_str)
                     auth_w = db_vals[0] if (db_vals and db_vals[0] > 0) else (float(ex_p.get('usdWholesale') or 0.0) if ex_p else 0.0)
@@ -12011,6 +12078,12 @@ class SorevaHandler(SimpleHTTPRequestHandler):
                                 prod_dict['more_details'] = json.loads(prod_dict['more_details'])
                             except:
                                 prod_dict['more_details'] = {}
+                        p_bsz = extract_product_bangle_size(prod_dict)
+                        if p_bsz:
+                            prod_dict['bangleSize'] = p_bsz
+                            if isinstance(prod_dict.get('more_details'), dict):
+                                prod_dict['more_details']['bangleSize'] = p_bsz
+                                prod_dict['more_details']['size'] = p_bsz
                         self._send_json({"success": True, "product": prod_dict})
                         return
             except Exception as e:

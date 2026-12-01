@@ -1244,6 +1244,14 @@ def build_product_record(
         f"anti-tarnish protective sealing. Authenticity Reference: SRV-{model_sku}."
     )
 
+    bangle_size = ""
+    if "bangle" in subcat_resolved.lower() or "bangle" in cat_resolved.lower():
+        for cand_str in (str(model_sku or ""), str(title or ""), str(primary_img or "")):
+            m_bsz = re.search(r'(?:[-_/\s]|^)(2\.(?:2|4|6|8|10|12))(?:\b|$)', cand_str)
+            if m_bsz:
+                bangle_size = m_bsz.group(1)
+                break
+
     more_details = {
         "sku": f"SRV-{model_sku}",
         "modelNo": model_sku,
@@ -1262,11 +1270,14 @@ def build_product_record(
         "dispatch": "1-3 Business Days",
         "origin": "Crafted in India",
     }
+    if bangle_size:
+        more_details["size"] = bangle_size
+        more_details["bangleSize"] = bangle_size
     valid_czm_date = normalize_design_date(added_date)
     if added_date:
         more_details["czmAddedDate"] = valid_czm_date or str(added_date)
 
-    return {
+    res_prod = {
         'pid': pid_str,
         'id': f"czm_{pid_str}",
         'sku': f"SRV-{model_sku}",
@@ -1295,6 +1306,9 @@ def build_product_record(
         'badge': '',
         'isOutOfStock': is_card_oos,
     }
+    if bangle_size:
+        res_prod['bangleSize'] = bangle_size
+    return res_prod
 
 
 def parse_filter_json_products(raw_products, cat_slug, cat_default, subcat_default, default_subcat_id="", profit_markup=2.2, profit_flat=0):
