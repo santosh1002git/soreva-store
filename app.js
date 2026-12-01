@@ -8812,7 +8812,11 @@ window.lookupCustomerOrders = async function() {
             const cgstAmt = Number((totalGstAmt / 2).toFixed(2));
             const sgstAmt = Number((totalGstAmt - cgstAmt).toFixed(2));
             const itemsList = Array.isArray(o.items) && o.items.length > 0
-                ? o.items.map(it => `<div style="display:flex; justify-content:space-between; font-size:0.84rem; padding:4px 0; border-bottom:1px dashed rgba(255,255,255,0.08);"><span>${escapeHtml(String(it.qty || 1))}x ${escapeHtml(it.name || it.productName || 'Jewellery Piece')} <small style="color:#e5aeb8;">(${escapeHtml(it.finish || '24K Gold')})</small></span><strong>₹${Number((it.price || 0) * (it.qty || 1)).toLocaleString('en-IN')}</strong></div>`).join('')
+                ? o.items.map(it => {
+                    const srvId = String(it.sorevaProductId || (String(it.sku || '').toUpperCase().startsWith('SRV-') ? it.sku : '')).trim();
+                    const srvTag = srvId ? ` <small style="font-family:monospace; color:rgba(255,255,255,0.65);">[${escapeHtml(srvId)}]</small>` : '';
+                    return `<div style="display:flex; justify-content:space-between; font-size:0.84rem; padding:4px 0; border-bottom:1px dashed rgba(255,255,255,0.08);"><span>${escapeHtml(String(it.qty || 1))}x ${escapeHtml(it.name || it.productName || 'Jewellery Piece')}${srvTag} <small style="color:#e5aeb8;">(${escapeHtml(it.finish || '24K Gold')})</small></span><strong>₹${Number((it.price || 0) * (it.qty || 1)).toLocaleString('en-IN')}</strong></div>`;
+                }).join('')
                 : `<div style="font-size:0.84rem; color:rgba(255, 255, 255,0.85);">${escapeHtml(o.itemsSummary || 'Luxury Jewellery Order')}</div>`;
 
             const fullAddr = [o.shippingAddress, o.addressLine2, o.city, o.state, o.pincode ? `PIN: ${o.pincode}` : ''].filter(Boolean).join(', ');
