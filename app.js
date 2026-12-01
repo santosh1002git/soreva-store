@@ -3096,7 +3096,7 @@ async function loadStoreDataAndInit() {
     let renderedFromHomeSlice = false;
     if (!renderedFromCache && !isCatalogOrPdp) {
         try {
-            const homeResp = await fetch('/api/home-data?v=fast_v35');
+            const homeResp = await fetch('/api/home-data?v=fast_v36');
             if (homeResp.ok) {
                 const homeData = await homeResp.json();
                 if (homeData && Array.isArray(homeData.products) && homeData.products.length > 0) {
@@ -3835,6 +3835,26 @@ function escapeHtml(str) {
         .replace(/'/g, '&#39;');
 }
 window.escapeHtml = escapeHtml;
+
+function getProductBangleSize(product) {
+    if (!product || typeof product !== 'object') return '';
+    const md = (product.more_details && typeof product.more_details === 'object') ? product.more_details : {};
+    const explicit = String(product.bangleSize || md.bangleSize || md.size || '').trim();
+    if (explicit) return explicit;
+    const sub = String(product.subCategory || md.subCategory || '').toLowerCase();
+    const cat = String(product.category || md.category || '').toLowerCase();
+    const nm = String(product.name || '').toLowerCase();
+    if (!sub.includes('bangle') && !cat.includes('bangle') && !nm.includes('bangle')) return '';
+    const candidates = [String(md.modelNo || ''), String(product.sku || md.sku || ''), String(product.primaryImg || '')];
+    for (let i = 0; i < candidates.length; i++) {
+        const s = candidates[i];
+        if (!s) continue;
+        const m = s.match(/(?:[-_/\s]|^)(2\.(?:2|4|6|8|10|12))(?:\b|$)/) || s.match(/(2\.(?:2|4|6|8|10|12))/);
+        if (m) return m[1];
+    }
+    return '';
+}
+window.getProductBangleSize = getProductBangleSize;
 
 function escapeJs(str) {
     if (str === null || str === undefined) return '';
@@ -5076,6 +5096,11 @@ function renderProducts(isLoadMore = false) {
         const isTallHero = isEditorialActive && (pos === 3) && (remainingInPage >= 7);
         const appendInterlude = isEditorialActive && (pos === 9) && (idx + 1 < paginatedItems.length);
 
+        const cardBangleSize = getProductBangleSize(product);
+        const cardBangleSizePill = cardBangleSize
+            ? `<span class="bangle-size-card-pill" style="display: inline-flex; align-items: center; gap: 4px; font-size: 0.72rem; font-weight: 600; color: #111111; background: #fdf4f6; border: 1px solid #f4cdd5; padding: 2px 8px; border-radius: 999px; white-space: nowrap;">Size: ${escapeHtml(cardBangleSize)}</span>`
+            : '';
+
         if (isSpotlight) {
             const subLabel = escapeHtml(product.subCategory || product.category || 'Atelier Creation');
             const platingLabel = escapeHtml(product.plating || '24K Gold / Rhodium Finish');
@@ -5110,6 +5135,7 @@ function renderProducts(isLoadMore = false) {
                     <span class="spotlight-finish-chip"><i class="fa-regular fa-gem"></i> ${platingLabel}</span>
                     <div class="product-price-row spotlight-price-row">
                         <span class="price-current spotlight-price">${formatPrice(product.priceINR)}</span>
+                        ${cardBangleSizePill}
                         ${lowStockNote}
                     </div>
                     ${swatchesHtml}
@@ -5136,7 +5162,7 @@ function renderProducts(isLoadMore = false) {
                         <i class="${isWishlisted ? 'fa-solid' : 'fa-regular'} fa-heart"></i>
                     </button>
                     <div class="editorial-tall-caption">
-                        <span class="bento-hero-eyebrow">${subLabel}</span>
+                        <span class="bento-hero-eyebrow">${subLabel}${cardBangleSize ? ` · Size ${escapeHtml(cardBangleSize)}` : ''}</span>
                         <h3 class="product-title" title="${escapeHtml(product.name)}">${escapeHtml(product.name)}</h3>
                         <div class="bento-hero-foot">
                             <span class="price-current">${formatPrice(product.priceINR)}</span>
@@ -5175,6 +5201,7 @@ function renderProducts(isLoadMore = false) {
                 <h3 class="product-title" title="${escapeHtml(product.name)}">${escapeHtml(product.name)}</h3>
                 <div class="product-price-row">
                     <span class="price-current">${formatPrice(product.priceINR)}</span>
+                    ${cardBangleSizePill}
                     ${lowStockNote}
                 </div>
                 ${swatchesHtml}
@@ -10737,9 +10764,14 @@ function populateQuickViewModal(product) {
                 </div>
             `;
         }
+        const qvBangleSize = getProductBangleSize(product);
         modalSpecsWrap.innerHTML = `
             ${variantsHtml}
             <div style="display: flex; gap: 12px; flex-wrap: wrap; margin: 12px 0 16px; padding: 10px 14px; background: rgba(229, 174, 184, 0.08); border-radius: 8px; font-size: 0.84rem; border: 1px solid rgba(229, 174, 184, 0.2);">
+                ${qvBangleSize ? `
+                <span style="color: var(--text-dark); display: inline-flex; align-items: center; gap: 5px;">
+                    <i class="fa-solid fa-ruler-horizontal" style="color: var(--gold-accent);"></i> <strong>Size:</strong> ${escapeHtml(qvBangleSize)}
+                </span>` : ''}
                 <span style="color: var(--text-dark); display: inline-flex; align-items: center; gap: 5px;">
                     <i class="fa-solid fa-coins" style="color: var(--gold-accent);"></i> <strong>Finish:</strong> ${formatPlating(product.plating)}
                 </span>
@@ -12477,11 +12509,33 @@ function renderProductPageContent(product) {
         `;
     }
 
-    // Render Auxiliary Accordions (Product Details, Shipping & Returns, Care Instructions)
+    // Render Auxiliary Accordions (Additional Information for Bangles, Product Details, Shipping & Returns, Care Instructions)
+    const pdpBangleSize = getProductBangleSize(product);
+    const additionalInfoBlockHtml = pdpBangleSize ? `
+                <details open style="padding: 16px 0; border-bottom: 1px solid var(--border-color); cursor: pointer;">
+                    <summary style="font-weight: 600; color: var(--text-dark); display: flex; justify-content: space-between; align-items: center; list-style: none;">
+                        <span style="display: inline-flex; align-items: center; gap: 8px;"><i class="fa-solid fa-circle-info" style="color: var(--gold-accent);"></i> Additional Information</span>
+                        <i class="fa-solid fa-chevron-down" style="font-size: 0.8rem;"></i>
+                    </summary>
+                    <div style="padding-top: 12px;">
+                        <ul style="list-style: none; padding: 0; margin: 0; font-size: 0.95rem; color: var(--text-dark); line-height: 1.8;">
+                            <li style="display: flex; justify-content: space-between; align-items: center; padding: 10px 0;">
+                                <strong style="color: var(--text-dark); display: inline-flex; align-items: center; gap: 8px;">
+                                    <i class="fa-solid fa-ruler-horizontal" style="color: var(--gold-accent); width: 16px;"></i> Size:
+                                </strong>
+                                <span style="font-weight: 700; color: #111111; background: #fdf4f6; padding: 3px 12px; border-radius: 999px; border: 1px solid #e5aeb8;">
+                                    ${escapeHtml(pdpBangleSize)}
+                                </span>
+                            </li>
+                        </ul>
+                    </div>
+                </details>` : '';
+
     const moreDetails = document.getElementById('pdpMoreDetailsContainer');
     if (moreDetails) {
         moreDetails.innerHTML = `
             <div style="border-top: 1px solid var(--border-color); margin-top: 20px;">
+                ${additionalInfoBlockHtml}
                 <details style="padding: 16px 0; border-bottom: 1px solid var(--border-color); cursor: pointer;">
                     <summary style="font-weight: 600; color: var(--text-dark); display: flex; justify-content: space-between; align-items: center; list-style: none;">
                         <span style="display: inline-flex; align-items: center; gap: 8px;"><i class="fa-solid fa-list-check" style="color: var(--gold-accent);"></i> Product Details</span>
