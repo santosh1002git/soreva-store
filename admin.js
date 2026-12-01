@@ -6215,17 +6215,25 @@ function renderOrders() {
                     ${Array.isArray(o.manufacturerItems) && o.manufacturerItems.length > 0 ? `
                         <div style="display: flex; flex-wrap: wrap; gap: 4px; margin-top: 5px;">
                             ${o.manufacturerItems.map(mi => {
+                                const srvId = String(mi.sorevaProductId || mi.sku || '').trim();
                                 const cid = String(mi.czmProductId || '').trim();
                                 const mdl = String(mi.czmModelNo || '').trim();
                                 const q = Number(mi.qty || 1);
-                                if (!cid && !mdl) return '';
-                                const labelParts = [];
-                                if (cid) labelParts.push(`CZM: ${cid}`);
-                                if (mdl) labelParts.push(`Code: ${mdl}`);
-                                const txt = `${labelParts.join(' · ')}${q > 1 ? ` ×${q}` : ''}`;
-                                return mi.czmUrl
-                                    ? `<a href="${mi.czmUrl}" target="_blank" rel="noopener" style="display: inline-flex; align-items: center; gap: 4px; font-size: 0.69rem; font-family: monospace; font-weight: 700; color: #f4cdd5; background: rgba(229,174,184,0.14); border: 1px solid rgba(229,174,184,0.4); border-radius: 4px; padding: 2px 6px; text-decoration: none;" title="Open ${mi.name || 'Item'} on CZMakers.com"><i class="fa-solid fa-industry" style="font-size: 0.62rem;"></i> ${txt}</a>`
-                                    : `<span style="display: inline-flex; align-items: center; gap: 4px; font-size: 0.69rem; font-family: monospace; font-weight: 700; color: #f4cdd5; background: rgba(229,174,184,0.14); border: 1px solid rgba(229,174,184,0.4); border-radius: 4px; padding: 2px 6px;">${txt}</span>`;
+                                const badges = [];
+                                if (srvId) {
+                                    badges.push(`<span style="display: inline-flex; align-items: center; gap: 4px; font-size: 0.69rem; font-family: monospace; font-weight: 700; color: #86efac; background: rgba(16,185,129,0.14); border: 1px solid rgba(16,185,129,0.38); border-radius: 4px; padding: 2px 6px;" title="Sorèva Product ID printed on Customer Tax Invoice &amp; Retained Record"><i class="fa-solid fa-tag" style="font-size: 0.6rem;"></i> ${srvId}${q > 1 ? ` ×${q}` : ''}</span>`);
+                                }
+                                if (cid || mdl) {
+                                    const labelParts = [];
+                                    if (cid) labelParts.push(`CZM: ${cid}`);
+                                    if (mdl) labelParts.push(`Code: ${mdl}`);
+                                    const txt = `${labelParts.join(' · ')}${q > 1 ? ` ×${q}` : ''}`;
+                                    badges.push(mi.czmUrl
+                                        ? `<a href="${mi.czmUrl}" target="_blank" rel="noopener" style="display: inline-flex; align-items: center; gap: 4px; font-size: 0.69rem; font-family: monospace; font-weight: 700; color: #f4cdd5; background: rgba(229,174,184,0.14); border: 1px solid rgba(229,174,184,0.4); border-radius: 4px; padding: 2px 6px; text-decoration: none;" title="Internal Wholesaler ID — Open on CZMakers.com"><i class="fa-solid fa-industry" style="font-size: 0.62rem;"></i> ${txt}</a>`
+                                        : `<span style="display: inline-flex; align-items: center; gap: 4px; font-size: 0.69rem; font-family: monospace; font-weight: 700; color: #f4cdd5; background: rgba(229,174,184,0.14); border: 1px solid rgba(229,174,184,0.4); border-radius: 4px; padding: 2px 6px;">${txt}</span>`
+                                    );
+                                }
+                                return badges.join('');
                             }).join('')}
                         </div>
                     ` : ''}
@@ -6764,10 +6772,11 @@ function openOrderModal(orderId) {
                 const finish = it.finish ? `<span style="background: rgba(197,160,89,0.15); color: var(--gold-light); font-size: 0.72rem; padding: 2px 6px; border-radius: 4px; margin-left: 6px;">${it.finish}</span>` : '';
                 const stone = it.stoneColor ? `<span style="background: rgba(255,255,255,0.08); color: #d4d4d8; font-size: 0.7rem; padding: 2px 6px; border-radius: 4px; margin-left: 4px;">${it.stoneColor}</span>` : '';
                 const rawPid = String(it.productId || it.id || '').trim();
+                const srvId = String(it.sorevaProductId || (String(it.sku || '').toUpperCase().startsWith('SRV-') ? it.sku : '')).trim();
                 const czmId = String(it.czmProductId || it.czmId || (rawPid.startsWith('czm_') ? rawPid.slice(4) : '')).trim();
                 const modelNo = String(it.czmModelNo || it.modelNo || '').trim();
-                const sku = String(it.sku || '').trim();
                 const czmUrl = String(it.czmUrl || (/^\d+$/.test(czmId) ? `https://czmakers.com/product/${czmId}` : '')).trim();
+                const safeSrvId = srvId.replace(/'/g, "\\'");
                 const safeCzmId = czmId.replace(/'/g, "\\'");
                 const safeModelNo = modelNo.replace(/'/g, "\\'");
 
@@ -6777,8 +6786,14 @@ function openOrderModal(orderId) {
 
                 const czmBadgesHtml = `
                     <div style="display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-top: 6px;">
+                        ${srvId ? `
+                            <span style="display: inline-flex; align-items: center; gap: 5px; font-family: monospace; font-size: 0.75rem; font-weight: 700; color: #86efac; background: rgba(16,185,129,0.15); border: 1px solid rgba(16,185,129,0.42); padding: 2px 8px; border-radius: 5px;" title="Sorèva Product ID printed on Customer Invoice &amp; Retained DB Record">
+                                <i class="fa-solid fa-tag" style="font-size: 0.68rem;"></i> Sorèva ID: ${srvId}
+                                <button type="button" onclick="copyCzmText('${safeSrvId}', 'Sorèva Product ID')" style="background: none; border: none; color: #86efac; cursor: pointer; padding: 0 2px; font-size: 0.72rem;" title="Copy Sorèva Product ID"><i class="fa-regular fa-copy"></i></button>
+                            </span>
+                        ` : ''}
                         ${czmId ? `
-                            <span style="display: inline-flex; align-items: center; gap: 5px; font-family: monospace; font-size: 0.75rem; font-weight: 700; color: #111111; background: #f4cdd5; padding: 2px 8px; border-radius: 5px;">
+                            <span style="display: inline-flex; align-items: center; gap: 5px; font-family: monospace; font-size: 0.75rem; font-weight: 700; color: #111111; background: #f4cdd5; padding: 2px 8px; border-radius: 5px;" title="Internal Wholesaler ID (Admin Only — Never Sent to Customer)">
                                 <i class="fa-solid fa-industry" style="font-size: 0.68rem;"></i> CZM ID: ${czmId}
                                 <button type="button" onclick="copyCzmText('${safeCzmId}', 'CZM Product ID')" style="background: none; border: none; color: #111111; cursor: pointer; padding: 0 2px; font-size: 0.72rem;" title="Copy CZM Product ID"><i class="fa-regular fa-copy"></i></button>
                             </span>
@@ -6789,7 +6804,6 @@ function openOrderModal(orderId) {
                                 <button type="button" onclick="copyCzmText('${safeModelNo}', 'CZM Model Code')" style="background: none; border: none; color: #f4cdd5; cursor: pointer; padding: 0 2px; font-size: 0.72rem;" title="Copy CZM Model Code"><i class="fa-regular fa-copy"></i></button>
                             </span>
                         ` : ''}
-                        ${sku ? `<span style="font-family: monospace; font-size: 0.71rem; color: var(--admin-muted);">SKU: ${sku}</span>` : ''}
                         ${czmUrl ? `<a href="${czmUrl}" target="_blank" rel="noopener" style="font-size: 0.73rem; color: #f4cdd5; text-decoration: underline; display: inline-flex; align-items: center; gap: 3px;">CZMakers <i class="fa-solid fa-arrow-up-right-from-square" style="font-size: 0.65rem;"></i></a>` : ''}
                     </div>
                 `;

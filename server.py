@@ -1407,6 +1407,7 @@ def init_extended_tables():
                 WHERE invoiceStatus IS NULL OR invoiceStatus = ''
             """)
             existing_orders = c.execute("SELECT * FROM orders").fetchall()
+            startup_czm_lookup = build_czm_product_lookup_map(c) if existing_orders else {}
             for o_row in existing_orders:
                 od = dict(o_row)
                 oid = od.get('id')
@@ -1418,9 +1419,37 @@ def init_extended_tables():
                 ihtml = od.get('invoiceHtml')
                 ijson = od.get('invoiceJson')
                 icreated = od.get('invoiceCreatedAt') or od.get('createdAt') or datetime.now().strftime("%d %b %Y, %I:%M %p")
-                if not ihtml or len(str(ihtml).strip()) < 50 or not ijson or "SORÈVA ATELIER" in str(ihtml) or "CGST (1.5%)" not in str(ihtml) or "GST No:" not in str(ihtml) or "<strong>Note:</strong>" in str(ihtml) or "29AALCS1928K1Z5" in str(ihtml):
-                    ihtml = generate_digital_invoice_html(od)
-                    ijson_obj = build_invoice_structured_json(od)
+
+                # Ensure sorevaProductId is retained in orders.itemsJson as well
+                raw_ij_str = od.get('itemsJson') or ''
+                updated_items_json_str = raw_ij_str
+                try:
+                    parsed_ij = json.loads(raw_ij_str) if raw_ij_str else []
+                    if isinstance(parsed_ij, list) and parsed_ij:
+                        enr_ij = enrich_order_items_with_czm(od, startup_czm_lookup)
+                        changed_ij = False
+                        for idx_ij, orig_it in enumerate(parsed_ij):
+                            if isinstance(orig_it, dict) and idx_ij < len(enr_ij):
+                                srv_pid = enr_ij[idx_ij].get('sorevaProductId')
+                                if srv_pid and orig_it.get('sorevaProductId') != srv_pid:
+                                    orig_it['sorevaProductId'] = srv_pid
+                                    changed_ij = True
+                        if changed_ij:
+                            updated_items_json_str = json.dumps(parsed_ij)
+                            od['itemsJson'] = updated_items_json_str
+                            c.execute("UPDATE orders SET itemsJson = ? WHERE id = ?", (updated_items_json_str, oid))
+                except Exception:
+                    pass
+
+                if (
+                    not ihtml or len(str(ihtml).strip()) < 50 or not ijson
+                    or "SORÈVA ATELIER" in str(ihtml) or "CGST (1.5%)" not in str(ihtml)
+                    or "GST No:" not in str(ihtml) or "<strong>Note:</strong>" in str(ihtml)
+                    or "29AALCS1928K1Z5" in str(ihtml) or "Product ID:" not in str(ihtml)
+                    or "czm_" in str(ihtml).lower()
+                ):
+                    ihtml = generate_digital_invoice_html(od, lookup_map=startup_czm_lookup)
+                    ijson_obj = build_invoice_structured_json(od, lookup_map=startup_czm_lookup)
                     ijson = json.dumps(ijson_obj)
                     c.execute("""
                         UPDATE orders
@@ -2792,12 +2821,19 @@ def enrich_order_items_with_czm(order_data, lookup_map):
                 model_no = cs
 
         czm_url = (matched.get("czmUrl") if matched else "") or (f"https://czmakers.com/product/{czm_id}" if czm_id.isdigit() else "")
-        primary_img = it.get("primaryImg") or it.get("img") or (matched.get("primaryImg") if matched else "")
+        primary_img = it.get("primaryImg") or it.get("img") or it.get("image") or (matched.get("primaryImg") if matched else "")
         if primary_img:
             primary_img = _rewrite_czm_img_url(primary_img)
 
+        soreva_id = _compute_safe_soreva_id(
+            it.get("sorevaProductId") or sku,
+            czm_id,
+            raw_pid or raw_name or "item"
+        )
+
         enriched.append({
             "productId": raw_pid or (matched.get("productId") if matched else ""),
+            "sorevaProductId": soreva_id,
             "name": raw_name or (matched.get("name") if matched else "Sorèva Luxury Jewellery Piece"),
             "qty": int(it.get("qty") or 1),
             "price": float(it.get("price") or it.get("priceINR") or 0),
@@ -2805,12 +2841,62 @@ def enrich_order_items_with_czm(order_data, lookup_map):
             "stoneColor": str(it.get("stoneColor") or (matched.get("stoneColor") if matched else "") or "").strip(),
             "czmProductId": czm_id,
             "czmModelNo": model_no,
-            "sku": sku,
+            "sku": soreva_id,
             "czmUrl": czm_url,
             "primaryImg": primary_img,
             "czmCostINR": float((matched.get("czmCostINR") if matched else 0) or 0),
         })
     return enriched
+
+
+def _compute_safe_soreva_id(candidate_sku, czm_id="", fallback_seed="item"):
+    """Return a strictly Sorèva-branded Product ID (SRV-...) that NEVER exposes czm prefixes or raw CZM IDs."""
+    import hashlib
+    cand = str(candidate_sku or "").strip()
+    cid = str(czm_id or "").strip()
+    if cand and cand.upper().startswith("SRV-") and "czm" not in cand.lower():
+        suffix = cand[4:].strip()
+        if suffix and suffix != cid:
+            return f"SRV-{suffix.upper()}"
+    digest = hashlib.sha256(f"soreva-id:{cid}:{fallback_seed}".encode("utf-8")).hexdigest()
+    num = 100000 + (int(digest[:8], 16) % 900000)
+    return f"SRV-{num}"
+
+
+def resolve_soreva_invoice_items(order_data, lookup_map=None):
+    """Return strictly customer-safe line items with sorevaProductId (SRV-...) and zero CZ Makers fields."""
+    lmap = lookup_map
+    if lmap is None:
+        conn = get_db()
+        if conn:
+            try:
+                lmap = build_czm_product_lookup_map(conn.cursor())
+            except Exception:
+                lmap = {}
+            finally:
+                conn.close()
+        else:
+            lmap = {}
+
+    enriched = enrich_order_items_with_czm(order_data, lmap)
+    safe_items = []
+    for it in enriched:
+        srv_id = _compute_safe_soreva_id(
+            it.get("sorevaProductId") or it.get("sku"),
+            it.get("czmProductId"),
+            it.get("productId") or it.get("name") or "item"
+        )
+        safe_items.append({
+            "sorevaProductId": srv_id,
+            "sku": srv_id,
+            "name": it.get("name") or "Sorèva Luxury Jewellery Piece",
+            "qty": int(it.get("qty") or 1),
+            "price": float(it.get("price") or 0),
+            "finish": it.get("finish") or "",
+            "stoneColor": it.get("stoneColor") or "",
+            "image": it.get("primaryImg") or "",
+        })
+    return safe_items
 
 
 def generate_manufacturer_order_sheet_html(order_data, enriched_items):
@@ -3297,8 +3383,8 @@ def calculate_shipping_for_country(country_name, taxable_amount_inr=0):
     }
 
 
-def build_invoice_structured_json(order_data):
-    """Build structured JSON metadata for database retention of the tax invoice."""
+def build_invoice_structured_json(order_data, lookup_map=None):
+    """Build structured JSON metadata for database retention of the tax invoice (customer-safe Sorèva IDs only)."""
     order_num = str(order_data.get("orderNumber", "SRV-ORDER"))
     inv_num = str(order_data.get("invoiceNumber") or f"INV-{order_num.replace('SRV-', '')}")
     order_id = str(order_data.get("orderId") or order_data.get("id") or "")
@@ -3334,7 +3420,7 @@ def build_invoice_structured_json(order_data):
     sgst_val = round(total_gst - cgst_val, 2)
     igst_val = 0.0
 
-    items_list = extract_order_items_list(order_data)
+    items_list = resolve_soreva_invoice_items(order_data, lookup_map=lookup_map)
     return {
         "invoiceNumber": inv_num,
         "orderId": order_id,
@@ -3368,8 +3454,8 @@ def build_invoice_structured_json(order_data):
     }
 
 
-def generate_digital_invoice_html(order_data):
-    """Generate a clean, simple, and print-friendly Digital Invoice HTML document with GST No, CGST, and SGST."""
+def generate_digital_invoice_html(order_data, lookup_map=None):
+    """Generate a clean, simple, and print-friendly Digital Invoice HTML document with Sorèva Product ID, GST No, CGST, and SGST."""
     order_num = html.escape(str(order_data.get("orderNumber", "SRV-ORDER")))
     inv_num = html.escape(str(order_data.get("invoiceNumber") or f"INV-{order_num.replace('SRV-', '')}"))
     order_id = html.escape(str(order_data.get("orderId") or order_data.get("id") or ""))
@@ -3418,21 +3504,24 @@ def generate_digital_invoice_html(order_data):
                             <td style="padding: 5px 0; text-align: right; color: #16a34a; font-size: 14px;">Free</td>
                         </tr>"""
 
-    items_list = extract_order_items_list(order_data)
+    items_list = resolve_soreva_invoice_items(order_data, lookup_map=lookup_map)
     items_rows_html = ""
     for it in items_list:
         it_name = html.escape(str(it.get("name") or it.get("productName") or "Jewellery Item"))
+        it_srv_id = html.escape(str(it.get("sorevaProductId") or ""))
         it_finish = html.escape(str(it.get("finish") or ""))
         it_qty = int(it.get("qty", 1) or 1)
         it_price = float(it.get("price", 0) or 0)
         it_line_total = it_price * it_qty
 
+        srv_id_sub = f'<div style="font-size: 12px; color: #374151; font-family: monospace; margin-top: 2px;">Product ID: <strong>{it_srv_id}</strong></div>' if it_srv_id else ""
         finish_sub = f'<div style="font-size: 12px; color: #6b7280; margin-top: 2px;">{it_finish}</div>' if it_finish else ""
 
         items_rows_html += f"""
         <tr>
             <td style="padding: 12px 8px; border-bottom: 1px solid #e5e7eb;">
-                <div style="font-weight: 500; color: #111827; font-size: 14px;">{it_name}</div>
+                <div style="font-weight: 600; color: #111827; font-size: 14px;">{it_name}</div>
+                {srv_id_sub}
                 {finish_sub}
             </td>
             <td style="padding: 12px 8px; border-bottom: 1px solid #e5e7eb; text-align: center; color: #374151; font-size: 14px;">{it_qty}</td>
@@ -3717,11 +3806,12 @@ def generate_customer_order_html_email(order_data, custom_heading=None, custom_b
                         <td style="padding: 5px 0; text-align: right; color: #4ade80; font-size: 13px; font-weight: 600;">FREE</td>
                     </tr>"""
     
-    # Process structured items
-    items_list = extract_order_items_list(order_data)
+    # Process structured items (with strictly customer-safe Sorèva Product IDs)
+    items_list = resolve_soreva_invoice_items(order_data)
     items_rows_html = ""
     for it in items_list:
         it_name = html.escape(str(it.get("name") or it.get("productName") or "Luxury Jewellery Piece"))
+        it_srv_id = html.escape(str(it.get("sorevaProductId") or ""))
         it_qty = int(it.get("qty", 1) or 1)
         it_finish = html.escape(str(it.get("finish") or "24K Gold Polish"))
         it_price = float(it.get("price", 0) or 0)
@@ -3736,6 +3826,8 @@ def generate_customer_order_html_email(order_data, custom_heading=None, custom_b
         else:
             img_tag = '<div style="width: 52px; height: 52px; background: #251f1e; border-radius: 8px; border: 1px solid #38302e; display: flex; align-items: center; justify-content: center; color: #c5a059; font-size: 20px;">💎</div>'
 
+        srv_id_email_html = f'<div style="font-size: 11.5px; color: #f4cdd5; font-family: monospace; margin-top: 2px;">Product ID: {it_srv_id}</div>' if it_srv_id else ""
+
         items_rows_html += f"""
         <tr>
             <td style="padding: 12px 8px; border-bottom: 1px solid #2a2321; vertical-align: middle; width: 60px;">
@@ -3743,6 +3835,7 @@ def generate_customer_order_html_email(order_data, custom_heading=None, custom_b
             </td>
             <td style="padding: 12px 10px; border-bottom: 1px solid #2a2321; vertical-align: middle;">
                 <div style="font-weight: 600; color: #f5f2eb; font-size: 14px; line-height: 1.3;">{it_name}</div>
+                {srv_id_email_html}
                 <div style="font-size: 12px; color: #c5a059; margin-top: 3px;">Finish: {it_finish}</div>
                 <div style="font-size: 12px; color: #a3958f; margin-top: 2px;">Qty: {it_qty} × ₹{it_price:,.2f}</div>
             </td>
@@ -4117,6 +4210,14 @@ def send_customer_digital_invoice(order_data, force_recipient=None, override_cfg
     invoice_link = f"{base_inv_url}/api/orders/invoice?id={order_id}" if order_id else f"{base_inv_url}/api/orders/invoice?orderNumber={order_num}"
     total_val = float(order_data.get("totalAmount", 0) or 0)
 
+    inv_items = resolve_soreva_invoice_items(order_data)
+    items_txt_lines = "\n".join(
+        f"  - {it.get('qty', 1)}x {it.get('name', 'Jewellery Piece')} [Product ID: {it.get('sorevaProductId', '')}]"
+        + (f" ({it.get('finish')})" if it.get('finish') else "")
+        + f" — INR {float(it.get('price', 0)) * int(it.get('qty', 1)):,.2f}"
+        for it in inv_items
+    )
+
     text_body = f"""SOREVA LUXURY JEWELLERY - OFFICIAL TAX INVOICE
 ==============================================================
 Invoice Number : {inv_num}
@@ -4125,6 +4226,9 @@ Customer Name  : {cust_name}
 Total Amount   : INR {total_val:,.2f}
 GST Category   : Imitation Jewellery (HSN 7113 @ 3% GST: 1.5% CGST + 1.5% SGST)
 GST No         : 29AFZFS8289K1ZF
+
+Items Purchased:
+{items_txt_lines}
 
 View & Print Your Official Digital Tax Invoice Online:
 {invoice_link}
@@ -8632,12 +8736,23 @@ def record_order_in_db(
         invoice_created_at = now_str = datetime.now().strftime("%d %b %Y, %I:%M %p")
         invoice_status = "Paid" if ("paid" in str(order_status).lower() or rzp_payment_id) else "Issued"
 
+        order_czm_lookup = build_czm_product_lookup_map(c)
+        enriched_for_store = enrich_order_items_with_czm({"items": items}, order_czm_lookup)
+        persisted_items = []
         item_descs = []
-        for it in items:
-            qty = it.get('qty', 1)
-            title = it.get('name') or it.get('productName') or 'Jewellery Piece'
-            finish = it.get('finish', '24K Gold')
+        for idx_it, it in enumerate(items):
+            it_copy = dict(it) if isinstance(it, dict) else {"name": str(it), "qty": 1, "price": 0}
+            if idx_it < len(enriched_for_store):
+                srv_pid = enriched_for_store[idx_it].get("sorevaProductId")
+                if srv_pid:
+                    it_copy["sorevaProductId"] = srv_pid
+                    it_copy["sku"] = srv_pid
+            persisted_items.append(it_copy)
+            qty = it_copy.get('qty', 1)
+            title = it_copy.get('name') or it_copy.get('productName') or 'Jewellery Piece'
+            finish = it_copy.get('finish', '24K Gold')
             item_descs.append(f"{qty}x {title} ({finish})")
+        items = persisted_items
         items_summary = ", ".join(item_descs)
 
         subtotal = float(subtotal_amount) if subtotal_amount is not None else float(total_amount)
@@ -8698,8 +8813,8 @@ def record_order_in_db(
             "gstAmount": gst_amt_val,
             "gstRate": gst_rate_val
         }
-        invoice_html = generate_digital_invoice_html(order_invoice_payload)
-        invoice_json_str = json.dumps(build_invoice_structured_json(order_invoice_payload))
+        invoice_html = generate_digital_invoice_html(order_invoice_payload, lookup_map=order_czm_lookup)
+        invoice_json_str = json.dumps(build_invoice_structured_json(order_invoice_payload, lookup_map=order_czm_lookup))
 
         c.execute("""
             INSERT INTO orders (
@@ -12009,10 +12124,11 @@ class SorevaHandler(SimpleHTTPRequestHandler):
                     if not o.get('invoiceStatus'):
                         o['invoiceStatus'] = 'Paid' if ('paid' in str(o.get('status', '')).lower() or o.get('status') == 'Delivered') else ('Cancelled' if o.get('status') == 'Cancelled' else 'Issued')
                     o['invoiceUrl'] = f"/api/orders/invoice?id={o['id']}"
-                    try:
-                        o['items'] = json.loads(o['itemsJson']) if o.get('itemsJson') else []
-                    except Exception:
-                        o['items'] = []
+                    cust_lookup = build_czm_product_lookup_map(c)
+                    o['items'] = resolve_soreva_invoice_items(o, lookup_map=cust_lookup)
+                    if not is_adm_ord:
+                        o.pop('itemsJson', None)
+                        o['invoiceJson'] = json.dumps(build_invoice_structured_json(o, lookup_map=cust_lookup))
                     attach_return_claim_to_order(o, all_claims)
                     attach_order_tracking_to_order(o, all_tracking)
                     orders_list.append(o)
@@ -12144,16 +12260,28 @@ class SorevaHandler(SimpleHTTPRequestHandler):
                     inv_num = f"INV-{str(order_dict.get('orderNumber', '')).replace('SRV-', '')}"
                     order_dict['invoiceNumber'] = inv_num
 
-                if not invoice_html or len(invoice_html.strip()) < 50 or "29AALCS1928K1Z5" in invoice_html:
-                    invoice_html = generate_digital_invoice_html(order_dict)
-                    inv_json_str = json.dumps(build_invoice_structured_json(order_dict))
-                    inv_created = order_dict.get('createdAt') or datetime.now().strftime("%d %b %Y, %I:%M %p")
+                if (
+                    not invoice_html or len(invoice_html.strip()) < 50
+                    or "29AALCS1928K1Z5" in invoice_html
+                    or "Product ID:" not in invoice_html
+                    or "czm_" in invoice_html.lower()
+                ):
+                    inv_lmap = build_czm_product_lookup_map(c)
+                    invoice_html = generate_digital_invoice_html(order_dict, lookup_map=inv_lmap)
+                    inv_json_str = json.dumps(build_invoice_structured_json(order_dict, lookup_map=inv_lmap))
+                    inv_created = order_dict.get('invoiceCreatedAt') or order_dict.get('createdAt') or datetime.now().strftime("%d %b %Y, %I:%M %p")
                     inv_status = order_dict.get('invoiceStatus') or ('Paid' if 'paid' in str(order_dict.get('status', '')).lower() else 'Issued')
                     c.execute("""
                         UPDATE orders 
                         SET invoiceNumber = ?, invoiceHtml = ?, invoiceCreatedAt = ?, invoiceJson = ?, invoiceStatus = ?
                         WHERE id = ?
                     """, (inv_num, invoice_html, inv_created, inv_json_str, inv_status, order_dict['id']))
+                    c.execute("""
+                        UPDATE invoices
+                        SET invoiceHtml = ?, invoiceJson = ?, updatedAt = ?
+                        WHERE orderId = ?
+                    """, (invoice_html, inv_json_str, inv_created, order_dict['id']))
+                    order_dict['invoiceJson'] = inv_json_str
                     conn.commit()
 
                 if fmt == 'json':
@@ -16534,9 +16662,10 @@ class SorevaHandler(SimpleHTTPRequestHandler):
                 if not order_dict.get('invoiceCreatedAt'):
                     order_dict['invoiceCreatedAt'] = order_dict.get('createdAt') or datetime.now().strftime("%d %b %Y, %I:%M %p")
 
-                # Regenerate HTML and structured JSON
-                new_html = generate_digital_invoice_html(order_dict)
-                new_json_obj = build_invoice_structured_json(order_dict)
+                # Regenerate HTML and structured JSON (using active cursor lookup map)
+                upd_lmap = build_czm_product_lookup_map(c)
+                new_html = generate_digital_invoice_html(order_dict, lookup_map=upd_lmap)
+                new_json_obj = build_invoice_structured_json(order_dict, lookup_map=upd_lmap)
                 new_json_str = json.dumps(new_json_obj)
                 now_str = datetime.now().strftime("%d %b %Y, %I:%M %p")
 
