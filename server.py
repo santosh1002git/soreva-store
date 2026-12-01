@@ -2815,11 +2815,26 @@ def enrich_order_items_with_czm(order_data, lookup_map):
 
 
 def generate_manufacturer_order_sheet_html(order_data, enriched_items):
-    """Generate an admin-only, print-ready CZ Makers Manufacturer Order Sheet (no customer retail pricing or PII)."""
+    """Generate an admin-only, print-ready CZ Makers Manufacturer Order Sheet with direct-to-customer shipping destination."""
     order_num = html.escape(str(order_data.get("orderNumber") or "SRV-ORDER"))
     inv_num = html.escape(str(order_data.get("invoiceNumber") or f"INV-{str(order_data.get('orderNumber', '')).replace('SRV-', '')}"))
     created_at = html.escape(str(order_data.get("createdAt") or datetime.now().strftime("%d %b %Y, %I:%M %p")))
     total_qty = sum(int(i.get("qty") or 1) for i in enriched_items)
+
+    cust_name_raw = str(order_data.get("customerName") or "").strip()
+    cust_phone_raw = str(order_data.get("customerPhone") or "").strip()
+    addr1_raw = str(order_data.get("shippingAddress") or "").strip()
+    addr2_raw = str(order_data.get("addressLine2") or "").strip()
+    city_raw = str(order_data.get("city") or "").strip()
+    state_raw = str(order_data.get("state") or "").strip()
+    pin_raw = str(order_data.get("pincode") or "").strip()
+    country_raw = str(order_data.get("country") or "India").strip()
+    notes_raw = str(order_data.get("orderNotes") or "").strip()
+    if notes_raw.lower() == "none":
+        notes_raw = ""
+
+    city_state_pin = ", ".join([p for p in [city_raw, state_raw, f"PIN: {pin_raw}" if pin_raw else ""] if p])
+    full_addr_lines = [p for p in [addr1_raw, addr2_raw, city_state_pin, country_raw] if p]
 
     # Plain-text block for 1-click WhatsApp / Email submission to CZ Makers
     copy_lines = [
@@ -2885,7 +2900,25 @@ def generate_manufacturer_order_sheet_html(order_data, enriched_items):
 
     copy_lines.append("----------------------------------------")
     copy_lines.append(f"Total Quantity: {total_qty} pc(s)")
+    copy_lines.append("")
+    copy_lines.append("Ship To (Delivery Address):")
+    if cust_name_raw:
+        copy_lines.append(f"Recipient: {cust_name_raw}")
+    if cust_phone_raw:
+        copy_lines.append(f"Phone: {cust_phone_raw}")
+    if full_addr_lines:
+        copy_lines.append(", ".join(full_addr_lines))
+    if notes_raw:
+        copy_lines.append(f"Delivery Notes: {notes_raw}")
     copy_text_json = json.dumps("\n".join(copy_lines))
+
+    ship_lines_html = "".join(
+        f'<div>{html.escape(line)}</div>' for line in full_addr_lines
+    ) if full_addr_lines else '<div>Address on file</div>'
+    notes_html = (
+        f'<div style="margin-top:8px;padding-top:8px;border-top:1px dashed #f4cdd5;font-size:12.5px;color:#5a5a5f;"><strong>Notes:</strong> {html.escape(notes_raw)}</div>'
+        if notes_raw else ''
+    )
 
     return f"""<!DOCTYPE html>
 <html lang="en">
@@ -2950,7 +2983,7 @@ def generate_manufacturer_order_sheet_html(order_data, enriched_items):
             gap: 18px;
             padding-bottom: 20px;
             border-bottom: 2px solid #f4cdd5;
-            margin-bottom: 22px;
+            margin-bottom: 20px;
             flex-wrap: wrap;
         }}
         .eyebrow {{
@@ -2975,6 +3008,32 @@ def generate_manufacturer_order_sheet_html(order_data, enriched_items):
             line-height: 1.6;
             min-width: 240px;
         }}
+        .ship-box {{
+            background: #f8f8f9;
+            border: 1px solid #e5e5e7;
+            border-left: 4px solid #e5aeb8;
+            border-radius: 10px;
+            padding: 14px 18px;
+            margin-bottom: 22px;
+        }}
+        .ship-title {{
+            font-size: 11px;
+            font-weight: 700;
+            letter-spacing: 1.6px;
+            text-transform: uppercase;
+            color: #c97f8f;
+            margin-bottom: 6px;
+        }}
+        .ship-grid {{
+            display: flex;
+            justify-content: space-between;
+            align-items: flex-start;
+            gap: 16px;
+            flex-wrap: wrap;
+            font-size: 13.5px;
+            line-height: 1.6;
+            color: #111111;
+        }}
         table {{
             width: 100%;
             border-collapse: collapse;
@@ -2995,12 +3054,10 @@ def generate_manufacturer_order_sheet_html(order_data, enriched_items):
             border-bottom: 1px solid #f0f0f2;
             vertical-align: middle;
         }}
-        .footer-note {{
+        .footer-bar {{
             margin-top: 22px;
-            padding: 14px 16px;
-            background: #f8f8f9;
-            border-left: 3px solid #e5aeb8;
-            border-radius: 0 8px 8px 0;
+            padding-top: 14px;
+            border-top: 1px solid #e5e5e7;
             font-size: 12.5px;
             color: #5a5a5f;
             display: flex;
@@ -3030,7 +3087,7 @@ def generate_manufacturer_order_sheet_html(order_data, enriched_items):
             <div>
                 <div class="eyebrow">Sorèva Procurement &bull; Wholesaler Submission</div>
                 <h1>CZ Makers Order Sheet</h1>
-                <div style="font-size:13px;color:#5a5a5f;margin-top:4px;">Manufacturer Product IDs &amp; Item Specifications</div>
+                <div style="font-size:13px;color:#5a5a5f;margin-top:4px;">Manufacturer Product IDs &amp; Direct Shipping Details</div>
             </div>
             <div class="meta-box">
                 <div><strong>Order Ref:</strong> <span style="font-family:monospace;">{order_num}</span></div>
@@ -3038,6 +3095,20 @@ def generate_manufacturer_order_sheet_html(order_data, enriched_items):
                 <div><strong>Order Date:</strong> {created_at}</div>
                 <div><strong>Total Pieces:</strong> {total_qty}</div>
             </div>
+        </div>
+
+        <div class="ship-box">
+            <div class="ship-title">Ship To (Direct Customer Delivery Address)</div>
+            <div class="ship-grid">
+                <div>
+                    <div style="font-weight:700;font-size:15px;">{html.escape(cust_name_raw or 'Customer')}</div>
+                    {f'<div style="color:#5a5a5f;margin-top:2px;"><strong>Phone:</strong> {html.escape(cust_phone_raw)}</div>' if cust_phone_raw else ''}
+                </div>
+                <div style="flex:1;min-width:240px;color:#2b2b2f;">
+                    {ship_lines_html}
+                </div>
+            </div>
+            {notes_html}
         </div>
 
         <table>
@@ -3057,9 +3128,9 @@ def generate_manufacturer_order_sheet_html(order_data, enriched_items):
             </tbody>
         </table>
 
-        <div class="footer-note">
-            <span><strong>Note:</strong> Customer contact details &amp; retail prices are intentionally omitted for safe manufacturer submission.</span>
-            <span><strong>Sorèva Atelier</strong> &bull; support@soreva.in</span>
+        <div class="footer-bar">
+            <span><strong>Sorèva Atelier</strong> &bull; Wholesale Fulfillment Reference</span>
+            <span>support@soreva.in &bull; +91 97411 18940</span>
         </div>
     </div>
 

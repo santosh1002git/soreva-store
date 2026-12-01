@@ -7849,6 +7849,20 @@ window.copyCzmOrderDetailsFromModal = function() {
     });
     lines.push('----------------------------------------');
     lines.push(`Total Pieces: ${totalQty}`);
+    const shipParts = [
+        o.shippingAddress,
+        o.addressLine2,
+        [o.city, o.state, o.pincode ? `PIN: ${o.pincode}` : ''].filter(Boolean).join(', '),
+        o.country || 'India'
+    ].filter(Boolean);
+    lines.push('');
+    lines.push('Ship To (Delivery Address):');
+    if (o.customerName) lines.push(`Recipient: ${o.customerName}`);
+    if (o.customerPhone) lines.push(`Phone: ${o.customerPhone}`);
+    if (shipParts.length) lines.push(shipParts.join(', '));
+    if (o.orderNotes && String(o.orderNotes).trim() && String(o.orderNotes).trim().toLowerCase() !== 'none') {
+        lines.push(`Delivery Notes: ${String(o.orderNotes).trim()}`);
+    }
     const payload = lines.join('\n');
     if (navigator.clipboard && navigator.clipboard.writeText) {
         navigator.clipboard.writeText(payload).then(() => {
