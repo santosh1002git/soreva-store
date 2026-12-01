@@ -1246,8 +1246,14 @@ def build_product_record(
 
     bangle_size = ""
     if "bangle" in subcat_resolved.lower() or "bangle" in cat_resolved.lower():
-        for cand_str in (str(model_sku or ""), str(title or ""), str(primary_img or "")):
-            m_bsz = re.search(r'(?:[-_/\s]|^)(2\.(?:2|4|6|8|10|12))(?:\b|$)', cand_str)
+        for cand_str in (str(model_sku or "").strip(), str(title or "").strip(), str(primary_img or "").strip()):
+            if not cand_str:
+                continue
+            m_hyph = re.search(r'-(\d+\.\d+)\s*$', cand_str)
+            if m_hyph:
+                bangle_size = m_hyph.group(1)
+                break
+            m_bsz = re.search(r'(?:[-_/\s]|^)(2\.(?:2|4|6|8|10|12|14))(?:\b|$)', cand_str)
             if m_bsz:
                 bangle_size = m_bsz.group(1)
                 break
