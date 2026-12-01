@@ -5907,6 +5907,9 @@
                             <a id="inspectInvoiceViewBtn" href="#" target="_blank" class="btn-admin-primary btn-sm" style="display: inline-flex; align-items: center; gap: 6px; text-decoration: none; padding: 7px 14px;">
                                 <i class="fa-solid fa-arrow-up-right-from-square"></i> Open / Print Invoice
                             </a>
+                            <a id="inspectCzmSheetBtn" href="#" target="_blank" class="btn-admin-outline btn-sm" style="color: #f4cdd5; border-color: rgba(229, 174, 184, 0.55); background: rgba(229, 174, 184, 0.12); display: inline-flex; align-items: center; gap: 6px; text-decoration: none; padding: 7px 13px; font-weight: 600;" title="Open Printable CZ Makers Manufacturer Order Sheet (No Customer PII / Retail Price)">
+                                <i class="fa-solid fa-industry"></i> CZM Sheet
+                            </a>
                             <button type="button" class="btn-admin-outline btn-sm" onclick="toggleInvoiceEditDrawer()" style="color: #fff; border-color: rgba(255, 255, 255, 0.3); display: inline-flex; align-items: center; gap: 6px; padding: 7px 12px;">
                                 <i class="fa-solid fa-sliders"></i> Manage Invoice
                             </button>
@@ -6019,9 +6022,14 @@
 
                 <!-- PURCHASED ITEMS TABLE -->
                 <div style="margin-bottom: 20px;">
-                    <h4 style="font-size: 0.82rem; text-transform: uppercase; letter-spacing: 1px; color: var(--gold); margin-bottom: 8px; display: flex; align-items: center; gap: 8px;">
-                        <i class="fa-solid fa-gem"></i> Purchased Items Manifest
-                    </h4>
+                    <div style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 8px; margin-bottom: 8px;">
+                        <h4 style="font-size: 0.82rem; text-transform: uppercase; letter-spacing: 1px; color: var(--gold); margin: 0; display: flex; align-items: center; gap: 8px;">
+                            <i class="fa-solid fa-gem"></i> Purchased Items Manifest &amp; CZ Makers IDs
+                        </h4>
+                        <button type="button" class="btn-admin-outline btn-sm" onclick="copyCzmOrderDetailsFromModal()" style="color: #f4cdd5; border-color: rgba(229, 174, 184, 0.5); background: rgba(229, 174, 184, 0.1); padding: 4px 11px; font-size: 0.74rem; display: inline-flex; align-items: center; gap: 5px; font-weight: 600;" title="Copy all CZ Makers Product IDs, Model Codes & Quantities to send to Manufacturer">
+                            <i class="fa-regular fa-copy"></i> Copy for CZ Makers
+                        </button>
+                    </div>
                     <div id="inspectItemsList" style="background: rgba(0,0,0,0.2); border: 1px solid var(--admin-border); border-radius: 8px; padding: 12px; font-size: 0.88rem; line-height: 1.6;">
                         <!-- Items rendered dynamically -->
                     </div>
@@ -6837,7 +6845,7 @@
     <div class="toast-container" id="adminToastContainer"></div>
 
     <!-- Scripts -->
-    <script src="admin.js?v=v110_order_modal_fix"></script>
+    <script src="admin.js?v=v111_czm_order_ids"></script>
 
     </body>
 </html>
