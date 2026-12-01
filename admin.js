@@ -6211,7 +6211,24 @@ function renderOrders() {
                     </div>
                 </td>
                 <td>
-                    <div style="max-width: 240px; font-size: 0.84rem; line-height: 1.4; color: var(--admin-text);">${o.itemsSummary}</div>
+                    <div style="max-width: 260px; font-size: 0.84rem; line-height: 1.4; color: var(--admin-text);">${o.itemsSummary}</div>
+                    ${Array.isArray(o.manufacturerItems) && o.manufacturerItems.length > 0 ? `
+                        <div style="display: flex; flex-wrap: wrap; gap: 4px; margin-top: 5px;">
+                            ${o.manufacturerItems.map(mi => {
+                                const cid = String(mi.czmProductId || '').trim();
+                                const mdl = String(mi.czmModelNo || '').trim();
+                                const q = Number(mi.qty || 1);
+                                if (!cid && !mdl) return '';
+                                const labelParts = [];
+                                if (cid) labelParts.push(`CZM: ${cid}`);
+                                if (mdl) labelParts.push(`Code: ${mdl}`);
+                                const txt = `${labelParts.join(' · ')}${q > 1 ? ` ×${q}` : ''}`;
+                                return mi.czmUrl
+                                    ? `<a href="${mi.czmUrl}" target="_blank" rel="noopener" style="display: inline-flex; align-items: center; gap: 4px; font-size: 0.69rem; font-family: monospace; font-weight: 700; color: #f4cdd5; background: rgba(229,174,184,0.14); border: 1px solid rgba(229,174,184,0.4); border-radius: 4px; padding: 2px 6px; text-decoration: none;" title="Open ${mi.name || 'Item'} on CZMakers.com"><i class="fa-solid fa-industry" style="font-size: 0.62rem;"></i> ${txt}</a>`
+                                    : `<span style="display: inline-flex; align-items: center; gap: 4px; font-size: 0.69rem; font-family: monospace; font-weight: 700; color: #f4cdd5; background: rgba(229,174,184,0.14); border: 1px solid rgba(229,174,184,0.4); border-radius: 4px; padding: 2px 6px;">${txt}</span>`;
+                            }).join('')}
+                        </div>
+                    ` : ''}
                 </td>
                 <td>
                     <strong style="color: var(--gold); font-size: 0.95rem; display: block;">₹${Number(o.totalAmount || 0).toLocaleString('en-IN')}</strong>
@@ -6245,7 +6262,10 @@ function renderOrders() {
                         <a href="/api/orders/invoice?id=${o.id}" target="_blank" class="btn-admin-outline btn-sm" style="color: var(--gold-light); border-color: rgba(197,160,89,0.35); text-decoration: none; padding: 6px 10px; display: inline-flex; align-items: center; gap: 4px;" title="View & Print Official Digital Tax Invoice">
                             <i class="fa-solid fa-file-invoice-dollar"></i> Invoice
                         </a>
-                        <button class="btn-admin-outline btn-sm" onclick="openOrderModal('${o.id}')" style="color: #fff; border-color: rgba(255,255,255,0.3); padding: 6px 10px;" title="Inspect Full Order Details">
+                        <a href="/api/admin/orders/manufacturer-sheet?id=${o.id}" target="_blank" class="btn-admin-outline btn-sm" style="color: #f4cdd5; border-color: rgba(229,174,184,0.45); background: rgba(229,174,184,0.08); text-decoration: none; padding: 6px 10px; display: inline-flex; align-items: center; gap: 4px; font-weight: 600;" title="Open CZ Makers Manufacturer Order Sheet (Wholesaler IDs & Codes)">
+                            <i class="fa-solid fa-industry"></i> CZM Sheet
+                        </a>
+                        <button type="button" class="btn-admin-outline btn-sm" onclick="openOrderModal('${o.id}')" style="color: #fff; border-color: rgba(255,255,255,0.3); padding: 6px 10px;" title="Inspect Full Order Details">
                             <i class="fa-solid fa-receipt"></i> Inspect
                         </button>
                         ${cleanWaDigits ? `
@@ -6551,7 +6571,7 @@ window.saveInlineOrderTracking = async function(orderId, sendEmail = false, send
 let currentModalOrder = null;
 
 function openOrderModal(orderId) {
-    const o = ordersData.find(item => item.id === orderId);
+    const o = ordersData.find(item => String(item.id) === String(orderId));
     if (!o) return;
     currentModalOrder = o;
 
@@ -6601,6 +6621,9 @@ function openOrderModal(orderId) {
 
     const elInvBtn = document.getElementById('inspectInvoiceViewBtn');
     if (elInvBtn) elInvBtn.href = `/api/orders/invoice?id=${o.id}`;
+
+    const elCzmSheetBtn = document.getElementById('inspectCzmSheetBtn');
+    if (elCzmSheetBtn) elCzmSheetBtn.href = `/api/admin/orders/manufacturer-sheet?id=${o.id}`;
 
     // Populate Invoice Management Drawer inputs
     const drawer = document.getElementById('invoiceEditDrawer');
@@ -6718,11 +6741,13 @@ function openOrderModal(orderId) {
     const elTotal = document.getElementById('inspectTotalAmt');
     if (elTotal) elTotal.textContent = `₹${total.toLocaleString('en-IN')}`;
 
-    // Itemized Manifest Table
+    // Itemized Manifest Table (with CZ Makers Wholesaler Product IDs & Model Codes)
     const itemsContainer = document.getElementById('inspectItemsList');
     if (itemsContainer) {
         let itemsArr = [];
-        if (o.itemsJson) {
+        if (Array.isArray(o.manufacturerItems) && o.manufacturerItems.length > 0) {
+            itemsArr = o.manufacturerItems;
+        } else if (o.itemsJson) {
             try {
                 itemsArr = (typeof o.itemsJson === 'string') ? JSON.parse(o.itemsJson) : o.itemsJson;
             } catch (e) {
@@ -6732,24 +6757,54 @@ function openOrderModal(orderId) {
 
         if (Array.isArray(itemsArr) && itemsArr.length > 0) {
             itemsContainer.innerHTML = itemsArr.map(it => {
-                const qty = it.qty || 1;
-                const unitPrice = Number(it.price || 0);
+                const qty = Number(it.qty || 1);
+                const unitPrice = Number(it.price || it.priceINR || 0);
                 const lineTotal = unitPrice * qty;
                 const name = it.name || it.productName || 'Sorèva Luxury Jewellery Piece';
                 const finish = it.finish ? `<span style="background: rgba(197,160,89,0.15); color: var(--gold-light); font-size: 0.72rem; padding: 2px 6px; border-radius: 4px; margin-left: 6px;">${it.finish}</span>` : '';
+                const stone = it.stoneColor ? `<span style="background: rgba(255,255,255,0.08); color: #d4d4d8; font-size: 0.7rem; padding: 2px 6px; border-radius: 4px; margin-left: 4px;">${it.stoneColor}</span>` : '';
+                const rawPid = String(it.productId || it.id || '').trim();
+                const czmId = String(it.czmProductId || it.czmId || (rawPid.startsWith('czm_') ? rawPid.slice(4) : '')).trim();
+                const modelNo = String(it.czmModelNo || it.modelNo || '').trim();
+                const sku = String(it.sku || '').trim();
+                const czmUrl = String(it.czmUrl || (/^\d+$/.test(czmId) ? `https://czmakers.com/product/${czmId}` : '')).trim();
+                const safeCzmId = czmId.replace(/'/g, "\\'");
+                const safeModelNo = modelNo.replace(/'/g, "\\'");
+
+                const thumbHtml = it.primaryImg
+                    ? `<img src="${it.primaryImg}" alt="" style="width: 42px; height: 42px; border-radius: 7px; object-fit: cover; border: 1px solid rgba(229,174,184,0.35); flex-shrink: 0;">`
+                    : `<div style="width: 42px; height: 42px; border-radius: 7px; background: rgba(229,174,184,0.14); display: flex; align-items: center; justify-content: center; color: #f4cdd5; flex-shrink: 0;"><i class="fa-solid fa-gem" style="font-size: 0.9rem;"></i></div>`;
+
+                const czmBadgesHtml = `
+                    <div style="display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-top: 6px;">
+                        ${czmId ? `
+                            <span style="display: inline-flex; align-items: center; gap: 5px; font-family: monospace; font-size: 0.75rem; font-weight: 700; color: #111111; background: #f4cdd5; padding: 2px 8px; border-radius: 5px;">
+                                <i class="fa-solid fa-industry" style="font-size: 0.68rem;"></i> CZM ID: ${czmId}
+                                <button type="button" onclick="copyCzmText('${safeCzmId}', 'CZM Product ID')" style="background: none; border: none; color: #111111; cursor: pointer; padding: 0 2px; font-size: 0.72rem;" title="Copy CZM Product ID"><i class="fa-regular fa-copy"></i></button>
+                            </span>
+                        ` : `<span style="font-size: 0.72rem; color: #fca5a5; background: rgba(248,113,113,0.12); border: 1px solid rgba(248,113,113,0.3); padding: 2px 7px; border-radius: 5px;">CZM ID: Not Mapped</span>`}
+                        ${modelNo ? `
+                            <span style="display: inline-flex; align-items: center; gap: 5px; font-family: monospace; font-size: 0.74rem; font-weight: 600; color: #ffffff; background: rgba(229,174,184,0.16); border: 1px solid rgba(229,174,184,0.4); padding: 2px 8px; border-radius: 5px;">
+                                Model/Code: ${modelNo}
+                                <button type="button" onclick="copyCzmText('${safeModelNo}', 'CZM Model Code')" style="background: none; border: none; color: #f4cdd5; cursor: pointer; padding: 0 2px; font-size: 0.72rem;" title="Copy CZM Model Code"><i class="fa-regular fa-copy"></i></button>
+                            </span>
+                        ` : ''}
+                        ${sku ? `<span style="font-family: monospace; font-size: 0.71rem; color: var(--admin-muted);">SKU: ${sku}</span>` : ''}
+                        ${czmUrl ? `<a href="${czmUrl}" target="_blank" rel="noopener" style="font-size: 0.73rem; color: #f4cdd5; text-decoration: underline; display: inline-flex; align-items: center; gap: 3px;">CZMakers <i class="fa-solid fa-arrow-up-right-from-square" style="font-size: 0.65rem;"></i></a>` : ''}
+                    </div>
+                `;
 
                 return `
-                    <div style="padding: 10px 0; border-bottom: 1px dashed rgba(255,255,255,0.08); display: flex; justify-content: space-between; align-items: center; gap: 10px;">
-                        <div style="display: flex; align-items: center; gap: 10px;">
-                            <div style="width: 32px; height: 32px; border-radius: 6px; background: rgba(197,160,89,0.15); display: flex; align-items: center; justify-content: center; color: var(--gold);">
-                                <i class="fa-solid fa-gem" style="font-size: 0.85rem;"></i>
-                            </div>
-                            <div>
-                                <div style="font-weight: 600; color: #fff;">${name} ${finish}</div>
-                                <div style="font-size: 0.78rem; color: var(--admin-muted);">Qty: ${qty} × ₹${unitPrice.toLocaleString('en-IN')}</div>
+                    <div style="padding: 12px 0; border-bottom: 1px dashed rgba(255,255,255,0.08); display: flex; justify-content: space-between; align-items: flex-start; gap: 12px;">
+                        <div style="display: flex; align-items: flex-start; gap: 11px; flex: 1;">
+                            ${thumbHtml}
+                            <div style="flex: 1;">
+                                <div style="font-weight: 600; color: #fff;">${name} ${finish}${stone}</div>
+                                <div style="font-size: 0.78rem; color: var(--admin-muted); margin-top: 2px;">Qty: ${qty} × ₹${unitPrice.toLocaleString('en-IN')}</div>
+                                ${czmBadgesHtml}
                             </div>
                         </div>
-                        <strong style="color: var(--gold-light); font-size: 0.95rem;">₹${lineTotal.toLocaleString('en-IN')}</strong>
+                        <strong style="color: var(--gold-light); font-size: 0.95rem; white-space: nowrap;">₹${lineTotal.toLocaleString('en-IN')}</strong>
                     </div>
                 `;
             }).join('');
@@ -6772,7 +6827,10 @@ function openOrderModal(orderId) {
     renderModalOrderTrackingDesk(o);
 
     const backdrop = document.getElementById('orderModalBackdrop');
-    if (backdrop) backdrop.style.display = 'flex';
+    if (backdrop) {
+        backdrop.style.display = 'flex';
+        backdrop.classList.add('active');
+    }
 }
 
 function renderModalOrderTrackingDesk(o) {
@@ -7399,7 +7457,11 @@ window.processAdminReturnFinanceRefund = async function(btnEl) {
 };
 
 function closeOrderModal() {
-    document.getElementById('orderModalBackdrop').style.display = 'none';
+    const backdrop = document.getElementById('orderModalBackdrop');
+    if (backdrop) {
+        backdrop.classList.remove('active');
+        backdrop.style.display = '';
+    }
 }
 
 window.toggleInvoiceEditDrawer = function() {
@@ -7527,6 +7589,78 @@ async function saveOrderStatusFromModal() {
 
 window.viewDigitalInvoice = function(orderId) {
     window.open(`/api/orders/invoice?id=${orderId}`, '_blank');
+};
+
+window.copyCzmText = function(text, label) {
+    if (!text) return;
+    const msg = `${label || 'Value'} copied: ${text}`;
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+        navigator.clipboard.writeText(text).then(() => {
+            if (typeof showToast === 'function') showToast(msg);
+        }).catch(() => {
+            window.prompt(`Copy ${label || 'Value'}:`, text);
+        });
+    } else {
+        window.prompt(`Copy ${label || 'Value'}:`, text);
+    }
+};
+
+window.copyCzmOrderDetailsFromModal = function() {
+    const o = currentModalOrder;
+    if (!o) return;
+    let items = Array.isArray(o.manufacturerItems) && o.manufacturerItems.length > 0 ? o.manufacturerItems : [];
+    if (!items.length && o.itemsJson) {
+        try {
+            items = typeof o.itemsJson === 'string' ? JSON.parse(o.itemsJson) : o.itemsJson;
+        } catch (e) { items = []; }
+    }
+    const invNum = o.invoiceNumber || ('INV-' + String(o.orderNumber || '').replace('SRV-', ''));
+    const lines = [
+        'Sorèva Wholesale Order Request (CZ Makers)',
+        `Order Ref: ${o.orderNumber || ''} | Invoice: ${invNum}`,
+        '----------------------------------------'
+    ];
+    let totalQty = 0;
+    items.forEach((it, i) => {
+        const qty = Number(it.qty || 1);
+        totalQty += qty;
+        const rawPid = String(it.productId || it.id || '').trim();
+        const cid = String(it.czmProductId || it.czmId || (rawPid.startsWith('czm_') ? rawPid.slice(4) : '')).trim();
+        const mdl = String(it.czmModelNo || it.modelNo || '').trim();
+        const parts = [`${i + 1}. ${it.name || it.productName || 'Item'} (Qty: ${qty})`];
+        if (cid) parts.push(`CZM Product ID: ${cid}`);
+        if (mdl) parts.push(`CZM Model/Code: ${mdl}`);
+        if (it.finish) parts.push(`Finish: ${it.finish}`);
+        if (it.stoneColor) parts.push(`Stone: ${it.stoneColor}`);
+        if (it.czmUrl || /^\d+$/.test(cid)) parts.push(`Link: ${it.czmUrl || `https://czmakers.com/product/${cid}`}`);
+        lines.push(parts.join(' | '));
+    });
+    lines.push('----------------------------------------');
+    lines.push(`Total Pieces: ${totalQty}`);
+    const shipParts = [
+        o.shippingAddress,
+        o.addressLine2,
+        [o.city, o.state, o.pincode ? `PIN: ${o.pincode}` : ''].filter(Boolean).join(', '),
+        o.country || 'India'
+    ].filter(Boolean);
+    lines.push('');
+    lines.push('Ship To (Delivery Address):');
+    if (o.customerName) lines.push(`Recipient: ${o.customerName}`);
+    if (o.customerPhone) lines.push(`Phone: ${o.customerPhone}`);
+    if (shipParts.length) lines.push(shipParts.join(', '));
+    if (o.orderNotes && String(o.orderNotes).trim() && String(o.orderNotes).trim().toLowerCase() !== 'none') {
+        lines.push(`Delivery Notes: ${String(o.orderNotes).trim()}`);
+    }
+    const payload = lines.join('\n');
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+        navigator.clipboard.writeText(payload).then(() => {
+            if (typeof showToast === 'function') showToast('CZ Makers order details copied — ready to paste in WhatsApp or Email!');
+        }).catch(() => {
+            window.prompt('Copy order details for CZ Makers:', payload);
+        });
+    } else {
+        window.prompt('Copy order details for CZ Makers:', payload);
+    }
 };
 
 window.sendInvoiceEmailFromModal = async function() {

@@ -2665,6 +2665,498 @@ def extract_order_items_list(order_data):
     return parsed if parsed else [{"name": summary, "qty": 1, "price": total, "finish": "24K Gold Polish"}]
 
 
+def build_czm_product_lookup_map(cursor):
+    """Build multi-key lookup maps (by product id, numeric czmId, sku/modelNo, and lowercase name) for admin manufacturer mapping."""
+    by_id = {}
+    by_sku = {}
+    by_name = {}
+    inv_map = {}
+    try:
+        for ir in cursor.execute("SELECT id, sku, productName, usdWholesale FROM inventory").fetchall():
+            inv_id = str(ir['id'] or '').strip()
+            if inv_id:
+                inv_map[inv_id] = dict(ir)
+                if inv_id.startswith('czm_'):
+                    inv_map[inv_id[4:]] = dict(ir)
+    except Exception:
+        pass
+
+    try:
+        for pr in cursor.execute("SELECT id, name, category, subCategory, primaryImg, more_details FROM products").fetchall():
+            pid = str(pr['id'] or '').strip()
+            pname = str(pr['name'] or '').strip()
+            md = {}
+            raw_md = pr['more_details']
+            if isinstance(raw_md, str) and raw_md.strip().startswith('{'):
+                try:
+                    md = json.loads(raw_md)
+                except Exception:
+                    md = {}
+            elif isinstance(raw_md, dict):
+                md = raw_md
+
+            inv = inv_map.get(pid) or inv_map.get(pid[4:] if pid.startswith('czm_') else pid) or {}
+
+            czm_id = str(md.get('czmId') or '').strip()
+            if not czm_id and pid.startswith('czm_'):
+                czm_id = pid[4:].strip()
+            elif not czm_id and pid.isdigit():
+                czm_id = pid
+
+            sku = str(md.get('sku') or inv.get('sku') or '').strip()
+            model_no = str(md.get('modelNo') or '').strip()
+            if not model_no and sku:
+                clean_s = re.sub(r'^(SRV-|CZM-)', '', sku, flags=re.IGNORECASE).strip()
+                if clean_s and clean_s.lower() != pid.lower() and not clean_s.lower().startswith('czm_'):
+                    model_no = clean_s
+
+            info = {
+                "productId": pid,
+                "name": pname,
+                "czmProductId": czm_id,
+                "czmModelNo": model_no,
+                "sku": sku or (f"SRV-{model_no}" if model_no else ""),
+                "czmUrl": f"https://czmakers.com/product/{czm_id}" if czm_id.isdigit() else "",
+                "plating": str(md.get('plating') or '').strip(),
+                "stoneColor": str(md.get('stoneColor') or '').strip(),
+                "primaryImg": _rewrite_czm_img_url(pr['primaryImg'] or ''),
+                "czmCostINR": md.get('czmCostINR') or inv.get('usdWholesale') or 0,
+            }
+
+            if pid:
+                by_id[pid] = info
+                by_id[pid.lower()] = info
+            if czm_id:
+                by_id[czm_id] = info
+                by_id[f"czm_{czm_id}"] = info
+            if sku:
+                by_sku[sku.upper()] = info
+            if model_no:
+                by_sku[model_no.upper()] = info
+            if pname:
+                by_name[pname.lower()] = info
+    except Exception as e:
+        print(f"[CZM Lookup] Error building map: {e}")
+
+    return {"by_id": by_id, "by_sku": by_sku, "by_name": by_name}
+
+
+def enrich_order_items_with_czm(order_data, lookup_map):
+    """Enrich an order's line items with CZ Makers Product ID, Model/Item Code, SKU, and direct supplier link (admin use only)."""
+    items = extract_order_items_list(order_data)
+    by_id = (lookup_map or {}).get("by_id", {})
+    by_sku = (lookup_map or {}).get("by_sku", {})
+    by_name = (lookup_map or {}).get("by_name", {})
+
+    enriched = []
+    for raw in items:
+        it = dict(raw) if isinstance(raw, dict) else {"name": str(raw), "qty": 1, "price": 0}
+        raw_pid = str(it.get("productId") or it.get("id") or "").strip()
+        raw_sku = str(it.get("sku") or "").strip()
+        raw_name = str(it.get("name") or it.get("productName") or "").strip()
+        raw_czm = str(it.get("czmProductId") or it.get("czmId") or "").strip()
+        raw_model = str(it.get("czmModelNo") or it.get("modelNo") or "").strip()
+
+        matched = None
+        for k in (raw_pid, raw_pid.lower(), raw_pid[4:] if raw_pid.startswith('czm_') else '', f"czm_{raw_pid}" if raw_pid.isdigit() else '', raw_czm):
+            if k and k in by_id:
+                matched = by_id[k]
+                break
+        if not matched:
+            for sk in (raw_sku.upper(), raw_model.upper(), re.sub(r'^(SRV-|CZM-)', '', raw_sku, flags=re.IGNORECASE).upper()):
+                if sk and sk in by_sku:
+                    matched = by_sku[sk]
+                    break
+        if not matched and raw_name:
+            nm_low = raw_name.lower()
+            if nm_low in by_name:
+                matched = by_name[nm_low]
+            else:
+                # Try matching stripped variant/finish suffix e.g. "Aria Necklace - Ruby"
+                base_nm = re.split(r'\s*[-—|]\s*', nm_low, maxsplit=1)[0].strip()
+                if base_nm and base_nm in by_name:
+                    matched = by_name[base_nm]
+
+        czm_id = raw_czm or (matched.get("czmProductId") if matched else "")
+        if not czm_id:
+            if raw_pid.startswith("czm_"):
+                czm_id = raw_pid[4:].strip()
+            elif raw_pid.isdigit():
+                czm_id = raw_pid
+
+        sku = raw_sku or (matched.get("sku") if matched else "")
+        model_no = raw_model or (matched.get("czmModelNo") if matched else "")
+        if not model_no and sku:
+            cs = re.sub(r'^(SRV-|CZM-)', '', sku, flags=re.IGNORECASE).strip()
+            if cs and not cs.lower().startswith("czm_"):
+                model_no = cs
+
+        czm_url = (matched.get("czmUrl") if matched else "") or (f"https://czmakers.com/product/{czm_id}" if czm_id.isdigit() else "")
+        primary_img = it.get("primaryImg") or it.get("img") or (matched.get("primaryImg") if matched else "")
+        if primary_img:
+            primary_img = _rewrite_czm_img_url(primary_img)
+
+        enriched.append({
+            "productId": raw_pid or (matched.get("productId") if matched else ""),
+            "name": raw_name or (matched.get("name") if matched else "Sorèva Luxury Jewellery Piece"),
+            "qty": int(it.get("qty") or 1),
+            "price": float(it.get("price") or it.get("priceINR") or 0),
+            "finish": str(it.get("finish") or (matched.get("plating") if matched else "") or "").strip(),
+            "stoneColor": str(it.get("stoneColor") or (matched.get("stoneColor") if matched else "") or "").strip(),
+            "czmProductId": czm_id,
+            "czmModelNo": model_no,
+            "sku": sku,
+            "czmUrl": czm_url,
+            "primaryImg": primary_img,
+            "czmCostINR": float((matched.get("czmCostINR") if matched else 0) or 0),
+        })
+    return enriched
+
+
+def generate_manufacturer_order_sheet_html(order_data, enriched_items):
+    """Generate an admin-only, print-ready CZ Makers Manufacturer Order Sheet with direct-to-customer shipping destination."""
+    order_num = html.escape(str(order_data.get("orderNumber") or "SRV-ORDER"))
+    inv_num = html.escape(str(order_data.get("invoiceNumber") or f"INV-{str(order_data.get('orderNumber', '')).replace('SRV-', '')}"))
+    created_at = html.escape(str(order_data.get("createdAt") or datetime.now().strftime("%d %b %Y, %I:%M %p")))
+    total_qty = sum(int(i.get("qty") or 1) for i in enriched_items)
+
+    cust_name_raw = str(order_data.get("customerName") or "").strip()
+    cust_phone_raw = str(order_data.get("customerPhone") or "").strip()
+    addr1_raw = str(order_data.get("shippingAddress") or "").strip()
+    addr2_raw = str(order_data.get("addressLine2") or "").strip()
+    city_raw = str(order_data.get("city") or "").strip()
+    state_raw = str(order_data.get("state") or "").strip()
+    pin_raw = str(order_data.get("pincode") or "").strip()
+    country_raw = str(order_data.get("country") or "India").strip()
+    notes_raw = str(order_data.get("orderNotes") or "").strip()
+    if notes_raw.lower() == "none":
+        notes_raw = ""
+
+    city_state_pin = ", ".join([p for p in [city_raw, state_raw, f"PIN: {pin_raw}" if pin_raw else ""] if p])
+    full_addr_lines = [p for p in [addr1_raw, addr2_raw, city_state_pin, country_raw] if p]
+
+    # Plain-text block for 1-click WhatsApp / Email submission to CZ Makers
+    copy_lines = [
+        f"Sorèva Wholesale Order Request",
+        f"Order Ref: {order_data.get('orderNumber') or ''} | Invoice: {order_data.get('invoiceNumber') or inv_num}",
+        f"Date: {order_data.get('createdAt') or ''}",
+        "----------------------------------------"
+    ]
+    rows_html = []
+    for idx, it in enumerate(enriched_items, 1):
+        name_esc = html.escape(str(it.get("name") or "Jewellery Piece"))
+        czm_id = str(it.get("czmProductId") or "").strip()
+        model_no = str(it.get("czmModelNo") or "").strip()
+        sku = str(it.get("sku") or "").strip()
+        finish = str(it.get("finish") or "").strip()
+        stone = str(it.get("stoneColor") or "").strip()
+        qty = int(it.get("qty") or 1)
+        czm_url = str(it.get("czmUrl") or "").strip()
+        img_src = str(it.get("primaryImg") or "").strip()
+
+        thumb_html = (
+            f'<img src="{html.escape(img_src)}" alt="{name_esc}" style="width:54px;height:54px;object-fit:cover;border-radius:8px;border:1px solid #e5e5e7;">'
+            if img_src else
+            '<div style="width:54px;height:54px;border-radius:8px;background:#fdf4f6;border:1px solid #e5aeb8;display:flex;align-items:center;justify-content:center;color:#c97f8f;font-weight:700;">💎</div>'
+        )
+        variant_bits = [b for b in [finish, f"Stone: {stone}" if stone else ""] if b]
+        variant_html = f'<div style="font-size:12px;color:#5a5a5f;margin-top:3px;">{html.escape(" • ".join(variant_bits))}</div>' if variant_bits else ""
+        czm_id_cell = (
+            f'<div style="font-family:monospace;font-size:15px;font-weight:700;color:#111111;">{html.escape(czm_id)}</div>'
+            + (f'<a href="{html.escape(czm_url)}" target="_blank" rel="noopener" class="no-print" style="font-size:11px;color:#c97f8f;text-decoration:underline;">Open on CZMakers ↗</a>' if czm_url else '')
+            if czm_id else '<span style="color:#9ca3af;">Not Mapped</span>'
+        )
+        model_cell = f'<span style="font-family:monospace;font-size:14px;font-weight:700;color:#111111;">{html.escape(model_no)}</span>' if model_no else '<span style="color:#9ca3af;">—</span>'
+        sku_cell = f'<span style="font-family:monospace;font-size:12px;color:#5a5a5f;">{html.escape(sku)}</span>' if sku else '—'
+
+        rows_html.append(f"""
+            <tr>
+                <td style="text-align:center;color:#5a5a5f;font-weight:600;">{idx}</td>
+                <td>{thumb_html}</td>
+                <td>
+                    <div style="font-weight:700;color:#111111;font-size:14px;">{name_esc}</div>
+                    {variant_html}
+                </td>
+                <td>{czm_id_cell}</td>
+                <td>{model_cell}</td>
+                <td>{sku_cell}</td>
+                <td style="text-align:center;font-weight:700;font-size:15px;color:#111111;">{qty}</td>
+            </tr>
+        """)
+
+        line_parts = [f"{idx}. {it.get('name') or 'Item'} (Qty: {qty})"]
+        if czm_id:
+            line_parts.append(f"CZM Product ID: {czm_id}")
+        if model_no:
+            line_parts.append(f"CZM Model/Code: {model_no}")
+        if finish:
+            line_parts.append(f"Finish: {finish}")
+        if stone:
+            line_parts.append(f"Stone: {stone}")
+        if czm_url:
+            line_parts.append(f"Link: {czm_url}")
+        copy_lines.append(" | ".join(line_parts))
+
+    copy_lines.append("----------------------------------------")
+    copy_lines.append(f"Total Quantity: {total_qty} pc(s)")
+    copy_lines.append("")
+    copy_lines.append("Ship To (Delivery Address):")
+    if cust_name_raw:
+        copy_lines.append(f"Recipient: {cust_name_raw}")
+    if cust_phone_raw:
+        copy_lines.append(f"Phone: {cust_phone_raw}")
+    if full_addr_lines:
+        copy_lines.append(", ".join(full_addr_lines))
+    if notes_raw:
+        copy_lines.append(f"Delivery Notes: {notes_raw}")
+    copy_text_json = json.dumps("\n".join(copy_lines))
+
+    ship_lines_html = "".join(
+        f'<div>{html.escape(line)}</div>' for line in full_addr_lines
+    ) if full_addr_lines else '<div>Address on file</div>'
+    notes_html = (
+        f'<div style="margin-top:8px;padding-top:8px;border-top:1px dashed #f4cdd5;font-size:12.5px;color:#5a5a5f;"><strong>Notes:</strong> {html.escape(notes_raw)}</div>'
+        if notes_raw else ''
+    )
+
+    return f"""<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>CZ Makers Manufacturer Order Sheet — {order_num}</title>
+    <style>
+        * {{ box-sizing: border-box; }}
+        body {{
+            margin: 0;
+            padding: 28px 18px 48px;
+            font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+            background: #f8f8f9;
+            color: #111111;
+        }}
+        .toolbar {{
+            max-width: 900px;
+            margin: 0 auto 16px;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            gap: 10px;
+            flex-wrap: wrap;
+        }}
+        .btn {{
+            padding: 10px 18px;
+            border-radius: 999px;
+            font-size: 13px;
+            font-weight: 700;
+            cursor: pointer;
+            border: 1px solid #d4d4d8;
+            background: #ffffff;
+            color: #111111;
+            display: inline-flex;
+            align-items: center;
+            gap: 7px;
+        }}
+        .btn-primary {{
+            background: #111111;
+            color: #ffffff;
+            border-color: #111111;
+        }}
+        .btn-blush {{
+            background: #fdf4f6;
+            color: #111111;
+            border-color: #e5aeb8;
+        }}
+        .sheet {{
+            max-width: 900px;
+            margin: 0 auto;
+            background: #ffffff;
+            border: 1px solid #e5e5e7;
+            border-radius: 16px;
+            padding: 32px;
+            box-shadow: 0 8px 28px rgba(17, 17, 17, 0.05);
+        }}
+        .header {{
+            display: flex;
+            justify-content: space-between;
+            align-items: flex-start;
+            gap: 18px;
+            padding-bottom: 20px;
+            border-bottom: 2px solid #f4cdd5;
+            margin-bottom: 20px;
+            flex-wrap: wrap;
+        }}
+        .eyebrow {{
+            font-size: 11px;
+            font-weight: 700;
+            letter-spacing: 2px;
+            text-transform: uppercase;
+            color: #c97f8f;
+            margin-bottom: 4px;
+        }}
+        h1 {{
+            margin: 0;
+            font-size: 24px;
+            color: #111111;
+        }}
+        .meta-box {{
+            background: #fdf4f6;
+            border: 1px solid #f4cdd5;
+            border-radius: 10px;
+            padding: 12px 16px;
+            font-size: 13px;
+            line-height: 1.6;
+            min-width: 240px;
+        }}
+        .ship-box {{
+            background: #f8f8f9;
+            border: 1px solid #e5e5e7;
+            border-left: 4px solid #e5aeb8;
+            border-radius: 10px;
+            padding: 14px 18px;
+            margin-bottom: 22px;
+        }}
+        .ship-title {{
+            font-size: 11px;
+            font-weight: 700;
+            letter-spacing: 1.6px;
+            text-transform: uppercase;
+            color: #c97f8f;
+            margin-bottom: 6px;
+        }}
+        .ship-grid {{
+            display: flex;
+            justify-content: space-between;
+            align-items: flex-start;
+            gap: 16px;
+            flex-wrap: wrap;
+            font-size: 13.5px;
+            line-height: 1.6;
+            color: #111111;
+        }}
+        table {{
+            width: 100%;
+            border-collapse: collapse;
+            margin-top: 8px;
+        }}
+        th {{
+            text-align: left;
+            font-size: 11px;
+            text-transform: uppercase;
+            letter-spacing: 1px;
+            color: #5a5a5f;
+            background: #f8f8f9;
+            padding: 11px 10px;
+            border-bottom: 1px solid #e5e5e7;
+        }}
+        td {{
+            padding: 14px 10px;
+            border-bottom: 1px solid #f0f0f2;
+            vertical-align: middle;
+        }}
+        .footer-bar {{
+            margin-top: 22px;
+            padding-top: 14px;
+            border-top: 1px solid #e5e5e7;
+            font-size: 12.5px;
+            color: #5a5a5f;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            flex-wrap: wrap;
+            gap: 10px;
+        }}
+        @media print {{
+            body {{ background: #ffffff; padding: 0; }}
+            .toolbar, .no-print {{ display: none !important; }}
+            .sheet {{ border: none; box-shadow: none; padding: 12px; }}
+        }}
+    </style>
+</head>
+<body>
+    <div class="toolbar no-print">
+        <div style="font-size:13px;color:#5a5a5f;font-weight:600;">Internal Admin Sheet &bull; Ready to submit to CZ Makers</div>
+        <div style="display:flex;gap:8px;flex-wrap:wrap;">
+            <button type="button" class="btn btn-blush" id="btnCopyCzm" onclick="copyManufacturerText()">📋 Copy for WhatsApp / Email</button>
+            <button type="button" class="btn btn-primary" onclick="window.print()">🖨️ Print / Save PDF</button>
+        </div>
+    </div>
+
+    <div class="sheet">
+        <div class="header">
+            <div>
+                <div class="eyebrow">Sorèva Procurement &bull; Wholesaler Submission</div>
+                <h1>CZ Makers Order Sheet</h1>
+                <div style="font-size:13px;color:#5a5a5f;margin-top:4px;">Manufacturer Product IDs &amp; Direct Shipping Details</div>
+            </div>
+            <div class="meta-box">
+                <div><strong>Order Ref:</strong> <span style="font-family:monospace;">{order_num}</span></div>
+                <div><strong>Invoice Ref:</strong> <span style="font-family:monospace;">{inv_num}</span></div>
+                <div><strong>Order Date:</strong> {created_at}</div>
+                <div><strong>Total Pieces:</strong> {total_qty}</div>
+            </div>
+        </div>
+
+        <div class="ship-box">
+            <div class="ship-title">Ship To (Direct Customer Delivery Address)</div>
+            <div class="ship-grid">
+                <div>
+                    <div style="font-weight:700;font-size:15px;">{html.escape(cust_name_raw or 'Customer')}</div>
+                    {f'<div style="color:#5a5a5f;margin-top:2px;"><strong>Phone:</strong> {html.escape(cust_phone_raw)}</div>' if cust_phone_raw else ''}
+                </div>
+                <div style="flex:1;min-width:240px;color:#2b2b2f;">
+                    {ship_lines_html}
+                </div>
+            </div>
+            {notes_html}
+        </div>
+
+        <table>
+            <thead>
+                <tr>
+                    <th style="width:42px;text-align:center;">#</th>
+                    <th style="width:68px;">Photo</th>
+                    <th>Product Name &amp; Variant</th>
+                    <th>CZM Product ID</th>
+                    <th>CZM Model / Code</th>
+                    <th>Sorèva SKU</th>
+                    <th style="width:60px;text-align:center;">Qty</th>
+                </tr>
+            </thead>
+            <tbody>
+                {''.join(rows_html)}
+            </tbody>
+        </table>
+
+        <div class="footer-bar">
+            <span><strong>Sorèva Atelier</strong> &bull; Wholesale Fulfillment Reference</span>
+            <span>support@soreva.in &bull; +91 97411 18940</span>
+        </div>
+    </div>
+
+    <script>
+        const _czmCopyText = {copy_text_json};
+        function copyManufacturerText() {{
+            const btn = document.getElementById('btnCopyCzm');
+            const done = () => {{
+                if (btn) {{
+                    const orig = btn.textContent;
+                    btn.textContent = '✅ Copied for CZ Makers!';
+                    setTimeout(() => btn.textContent = orig, 2200);
+                }}
+            }};
+            if (navigator.clipboard && navigator.clipboard.writeText) {{
+                navigator.clipboard.writeText(_czmCopyText).then(done).catch(() => {{
+                    prompt('Copy order details for CZ Makers:', _czmCopyText);
+                }});
+            }} else {{
+                prompt('Copy order details for CZ Makers:', _czmCopyText);
+            }}
+        }}
+    </script>
+</body>
+</html>"""
+
+
 # =====================================================================
 # COUNTRY-WISE INTERNATIONAL SHIPPING CALCULATOR
 # =====================================================================
@@ -11393,6 +11885,8 @@ class SorevaHandler(SimpleHTTPRequestHandler):
                 """).fetchall()
                 all_claims = get_return_claims()
                 all_tracking = get_order_tracking_map()
+                is_admin_orders_req = verify_admin_request(self)
+                czm_lookup = build_czm_product_lookup_map(c) if is_admin_orders_req else None
                 orders = []
                 for r in rows:
                     o = dict(r)
@@ -11403,6 +11897,9 @@ class SorevaHandler(SimpleHTTPRequestHandler):
                     if not o.get('invoiceStatus'):
                         o['invoiceStatus'] = 'Paid' if ('paid' in str(o.get('status', '')).lower() or o.get('status') == 'Delivered') else ('Cancelled' if o.get('status') == 'Cancelled' else 'Issued')
                     o['invoiceUrl'] = f"/api/orders/invoice?id={o['id']}"
+                    if is_admin_orders_req:
+                        o['manufacturerItems'] = enrich_order_items_with_czm(o, czm_lookup)
+                        o['manufacturerSheetUrl'] = f"/api/admin/orders/manufacturer-sheet?id={o['id']}"
                     attach_return_claim_to_order(o, all_claims)
                     attach_order_tracking_to_order(o, all_tracking)
                     orders.append(o)
@@ -11684,6 +12181,62 @@ class SorevaHandler(SimpleHTTPRequestHandler):
                     self.send_header('Content-Type', 'text/html; charset=utf-8')
                     if dl_flag in ('1', 'true', 'yes'):
                         self.send_header('Content-Disposition', f'attachment; filename="Tax-Invoice-{inv_num}.html"')
+                    self.send_header('Content-Length', str(len(html_bytes)))
+                    self._send_cors_headers()
+                    self.end_headers()
+                    self.wfile.write(html_bytes)
+            except Exception as e:
+                self._send_json({"error": str(e)}, 500)
+            finally:
+                conn.close()
+            return
+
+        # API: Admin-Only CZ Makers Manufacturer / Wholesaler Order Sheet
+        if parsed.path == '/api/admin/orders/manufacturer-sheet':
+            if not verify_admin_request(self):
+                self._send_json({"error": "Admin authentication required to view manufacturer order sheet."}, 401)
+                return
+            qs = parse_qs(parsed.query)
+            order_id = qs.get('id', [None])[0]
+            order_num = qs.get('orderNumber', [None])[0]
+            fmt = qs.get('format', ['html'])[0]
+            if not order_id and not order_num:
+                self._send_json({"error": "Order id or orderNumber is required"}, 400)
+                return
+
+            conn = get_db()
+            if not conn:
+                self._send_json({"error": "Database unavailable"}, 500)
+                return
+            try:
+                c = conn.cursor()
+                if order_id:
+                    row = c.execute("SELECT * FROM orders WHERE id = ?", (order_id,)).fetchone()
+                else:
+                    row = c.execute("SELECT * FROM orders WHERE orderNumber = ?", (order_num,)).fetchone()
+                if not row:
+                    self._send_json({"error": "Order not found"}, 404)
+                    return
+
+                order_dict = dict(row)
+                if not order_dict.get('invoiceNumber'):
+                    order_dict['invoiceNumber'] = f"INV-{str(order_dict.get('orderNumber', '')).replace('SRV-', '')}"
+                czm_lookup = build_czm_product_lookup_map(c)
+                enriched_items = enrich_order_items_with_czm(order_dict, czm_lookup)
+
+                if fmt == 'json':
+                    self._send_json({
+                        "orderId": order_dict['id'],
+                        "orderNumber": order_dict.get('orderNumber'),
+                        "invoiceNumber": order_dict.get('invoiceNumber'),
+                        "createdAt": order_dict.get('createdAt'),
+                        "manufacturerItems": enriched_items
+                    })
+                else:
+                    sheet_html = generate_manufacturer_order_sheet_html(order_dict, enriched_items)
+                    html_bytes = sheet_html.encode('utf-8')
+                    self.send_response(200)
+                    self.send_header('Content-Type', 'text/html; charset=utf-8')
                     self.send_header('Content-Length', str(len(html_bytes)))
                     self._send_cors_headers()
                     self.end_headers()
