@@ -505,6 +505,9 @@ function flushAllFormsToStoreData() {
     if (profitMarkup && profitMarkup.value !== '') storeData.settings.profitMarkup = parseFloat(profitMarkup.value) || 2.2;
     const profitFlat = document.getElementById('settingProfitFlat');
     if (profitFlat && profitFlat.value !== '') storeData.settings.profitFlat = parseFloat(profitFlat.value) || 0;
+    if (typeof syncPricingControlsIntoStoreData === 'function') {
+        syncPricingControlsIntoStoreData();
+    }
 
     // 3. Spotlight / Brand Story Form (panel-spotlight)
     if (!storeData.spotlight) storeData.spotlight = {};
@@ -4338,8 +4341,225 @@ function renderSettingsForm() {
     if (profitMarkupEl) profitMarkupEl.value = (s.profitMarkup !== undefined) ? s.profitMarkup : 2.2;
     if (profitFlatEl) profitFlatEl.value = (s.profitFlat !== undefined) ? s.profitFlat : 0;
 
+    populatePricingEngineSettings(s);
+
     previewImg(s.logoUrl || 'assets/logo-black.png', 'logoPreview');
     previewImg(s.logoWhiteUrl || 'assets/logo-white.png', 'logoWhitePreview');
+}
+
+const DEFAULT_ADMIN_PRICING_EXPENSES = {
+    boxEarringsRingsINR: 60,
+    boxBanglesPendantsINR: 80,
+    boxNecklaceINR: 150,
+    boxDefaultINR: 100,
+    shippingINR: 200,
+    razorpayPct: 2.5,
+    gstPct: 3.0,
+    monthlyMarketingINR: 15000,
+    monthlyHostingINR: 2000,
+    monthlyAiINR: 2000,
+    roundToBoutique: true
+};
+
+const DEFAULT_ADMIN_PRICING_TIERS = [
+    { id: 't1', label: 'Under ₹250 (Studs, Rings)',        minCost: 0,    maxCost: 250,    baseFactor: 1.85, minPureProfit: 220,  adsTechShare: 180 },
+    { id: 't2', label: '₹250 – ₹499 (Small Earrings)',     minCost: 250,  maxCost: 500,    baseFactor: 1.75, minPureProfit: 300,  adsTechShare: 250 },
+    { id: 't3', label: '₹500 – ₹999 (Jhumkas, Bangles)',   minCost: 500,  maxCost: 1000,   baseFactor: 1.68, minPureProfit: 420,  adsTechShare: 330 },
+    { id: 't4', label: '₹1,000 – ₹1,999 (Classic Sets)',   minCost: 1000, maxCost: 2000,   baseFactor: 1.62, minPureProfit: 700,  adsTechShare: 420 },
+    { id: 't5', label: '₹2,000 – ₹3,999 (Collar/Festive)', minCost: 2000, maxCost: 4000,   baseFactor: 1.52, minPureProfit: 1250, adsTechShare: 550 },
+    { id: 't6', label: '₹4,000+ (Bridal Necklaces)',       minCost: 4000, maxCost: 999999, baseFactor: 1.48, minPureProfit: 2100, adsTechShare: 700 }
+];
+
+function updateMonthlyOverheadTotalLabel() {
+    const mkt = parseFloat(document.getElementById('expMonthlyMarketing')?.value) || 0;
+    const host = parseFloat(document.getElementById('expMonthlyHosting')?.value) || 0;
+    const ai = parseFloat(document.getElementById('expMonthlyAi')?.value) || 0;
+    const lbl = document.getElementById('expMonthlyTotalLabel');
+    if (lbl) lbl.textContent = `₹${Math.round(mkt + host + ai).toLocaleString('en-IN')}/mo`;
+}
+
+function togglePricingModeUI() {
+    const modeEl = document.getElementById('settingPricingMode');
+    const mode = modeEl ? modeEl.value : 'flat';
+    const tieredBlock = document.getElementById('tieredPricingConfigBlock');
+    const flatBlock = document.getElementById('flatPricingConfigBlock');
+    const badge = document.getElementById('pricingActiveModeBadge');
+    if (tieredBlock) tieredBlock.style.display = (mode === 'tiered') ? 'block' : 'none';
+    if (flatBlock) flatBlock.style.display = (mode === 'flat') ? 'block' : 'none';
+    if (badge) {
+        if (mode === 'tiered') {
+            badge.textContent = '6-Tier Expense-Backed';
+            badge.style.background = 'rgba(244,198,207,0.18)';
+            badge.style.color = '#f4c6cf';
+        } else {
+            badge.textContent = 'Classic Flat Multiplier';
+            badge.style.background = 'rgba(255,255,255,0.1)';
+            badge.style.color = '#e5e7eb';
+        }
+    }
+}
+
+function renderPricingTiersTable(tiers) {
+    const tbody = document.getElementById('pricingTiersTableBody');
+    if (!tbody) return;
+    const list = (Array.isArray(tiers) && tiers.length > 0) ? tiers : DEFAULT_ADMIN_PRICING_TIERS;
+    tbody.innerHTML = list.map((t, idx) => `
+        <tr data-tier-idx="${idx}" data-tier-id="${t.id || ('t' + (idx + 1))}" style="border-bottom: 1px solid rgba(255,255,255,0.06);">
+            <td style="padding: 6px 6px;">
+                <input type="text" class="admin-input tier-label-inp" value="${String(t.label || '').replace(/"/g, '&quot;')}" style="padding: 5px 8px; font-size: 0.75rem; min-width: 155px;">
+            </td>
+            <td style="padding: 6px 6px;">
+                <input type="number" class="admin-input tier-min-inp" step="1" value="${Number(t.minCost ?? 0)}" style="padding: 5px 8px; font-size: 0.75rem; width: 82px;">
+            </td>
+            <td style="padding: 6px 6px;">
+                <input type="number" class="admin-input tier-max-inp" step="1" value="${Number(t.maxCost ?? 999999)}" style="padding: 5px 8px; font-size: 0.75rem; width: 88px;">
+            </td>
+            <td style="padding: 6px 6px;">
+                <input type="number" class="admin-input tier-factor-inp" step="0.01" value="${Number(t.baseFactor ?? 1.65)}" style="padding: 5px 8px; font-size: 0.75rem; width: 78px;">
+            </td>
+            <td style="padding: 6px 6px;">
+                <input type="number" class="admin-input tier-profit-inp" step="10" value="${Number(t.minPureProfit ?? 300)}" style="padding: 5px 8px; font-size: 0.75rem; width: 84px;">
+            </td>
+            <td style="padding: 6px 6px;">
+                <input type="number" class="admin-input tier-adstech-inp" step="10" value="${Number(t.adsTechShare ?? 300)}" style="padding: 5px 8px; font-size: 0.75rem; width: 84px;">
+            </td>
+        </tr>
+    `).join('');
+}
+
+function resetPricingTiersToDefault() {
+    renderPricingTiersTable(JSON.parse(JSON.stringify(DEFAULT_ADMIN_PRICING_TIERS)));
+    const exp = DEFAULT_ADMIN_PRICING_EXPENSES;
+    const setVal = (id, v) => { const el = document.getElementById(id); if (el) el.value = v; };
+    setVal('expBoxEarrings', exp.boxEarringsRingsINR);
+    setVal('expBoxBangles', exp.boxBanglesPendantsINR);
+    setVal('expBoxNecklace', exp.boxNecklaceINR);
+    setVal('expShippingINR', exp.shippingINR);
+    setVal('expRazorpayPct', exp.razorpayPct);
+    setVal('expMonthlyMarketing', exp.monthlyMarketingINR);
+    setVal('expMonthlyHosting', exp.monthlyHostingINR);
+    setVal('expMonthlyAi', exp.monthlyAiINR);
+    setVal('expFlat200MinSpend', 1299);
+    const rb = document.getElementById('expRoundBoutique');
+    if (rb) rb.checked = true;
+    updateMonthlyOverheadTotalLabel();
+    showToast('Reset to recommended 6-tier expense defaults.');
+}
+
+function collectPricingConfigFromDOM() {
+    const mode = document.getElementById('settingPricingMode')?.value || 'flat';
+    const profitMarkup = parseFloat(document.getElementById('settingProfitMarkup')?.value) || 2.2;
+    const profitFlat = parseFloat(document.getElementById('settingProfitFlat')?.value) || 0;
+    const pricingExpenses = {
+        boxEarringsRingsINR: parseFloat(document.getElementById('expBoxEarrings')?.value) || 60,
+        boxBanglesPendantsINR: parseFloat(document.getElementById('expBoxBangles')?.value) || 80,
+        boxNecklaceINR: parseFloat(document.getElementById('expBoxNecklace')?.value) || 150,
+        boxDefaultINR: 100,
+        shippingINR: parseFloat(document.getElementById('expShippingINR')?.value) || 200,
+        razorpayPct: parseFloat(document.getElementById('expRazorpayPct')?.value) || 2.5,
+        gstPct: parseFloat(document.getElementById('settingGstRate')?.value) || 3.0,
+        monthlyMarketingINR: parseFloat(document.getElementById('expMonthlyMarketing')?.value) || 15000,
+        monthlyHostingINR: parseFloat(document.getElementById('expMonthlyHosting')?.value) || 2000,
+        monthlyAiINR: parseFloat(document.getElementById('expMonthlyAi')?.value) || 2000,
+        roundToBoutique: document.getElementById('expRoundBoutique') ? Boolean(document.getElementById('expRoundBoutique').checked) : true
+    };
+    const rows = Array.from(document.querySelectorAll('#pricingTiersTableBody tr'));
+    const pricingTiers = rows.length > 0 ? rows.map((tr, idx) => ({
+        id: tr.getAttribute('data-tier-id') || ('t' + (idx + 1)),
+        label: tr.querySelector('.tier-label-inp')?.value.trim() || `Tier ${idx + 1}`,
+        minCost: parseFloat(tr.querySelector('.tier-min-inp')?.value) || 0,
+        maxCost: parseFloat(tr.querySelector('.tier-max-inp')?.value) || 999999,
+        baseFactor: parseFloat(tr.querySelector('.tier-factor-inp')?.value) || 1.65,
+        minPureProfit: parseFloat(tr.querySelector('.tier-profit-inp')?.value) || 0,
+        adsTechShare: parseFloat(tr.querySelector('.tier-adstech-inp')?.value) || 0
+    })) : JSON.parse(JSON.stringify(DEFAULT_ADMIN_PRICING_TIERS));
+    const flat200El = document.getElementById('expFlat200MinSpend');
+    const flat200MinSpendINR = flat200El && flat200El.value !== '' ? Math.max(0, parseInt(flat200El.value, 10) || 0) : 1299;
+    return { pricingMode: mode, profitMarkup, profitFlat, pricingExpenses, pricingTiers, flat200MinSpendINR };
+}
+
+function syncPricingControlsIntoStoreData() {
+    if (!storeData || !storeData.settings) return;
+    const modeEl = document.getElementById('settingPricingMode');
+    if (!modeEl) return;
+    const cfg = collectPricingConfigFromDOM();
+    storeData.settings.pricingMode = cfg.pricingMode;
+    storeData.settings.profitMarkup = cfg.profitMarkup;
+    storeData.settings.profitFlat = cfg.profitFlat;
+    storeData.settings.pricingExpenses = cfg.pricingExpenses;
+    storeData.settings.pricingTiers = cfg.pricingTiers;
+    if (Array.isArray(storeData.coupons)) {
+        const cpn = storeData.coupons.find(c => c && String(c.code || '').toUpperCase() === 'FLAT200');
+        if (cpn) cpn.minSpendINR = cfg.flat200MinSpendINR;
+    }
+}
+
+function renderRollbackStatusBanner(statusData) {
+    const infoEl = document.getElementById('pricingRollbackInfoText');
+    const btnBase = document.getElementById('btnRollbackBaselinePrices');
+    const btnPrev = document.getElementById('btnRollbackPreviousPrices');
+    if (!infoEl || !statusData) return;
+
+    const base = statusData.baseline;
+    const prev = statusData.previous;
+    if (base && base.productCount > 0) {
+        const dtStr = base.createdAt ? new Date(base.createdAt).toLocaleString('en-IN', { dateStyle: 'medium', timeStyle: 'short' }) : 'Saved';
+        infoEl.innerHTML = `<i class="fa-solid fa-shield-halved" style="color: #86efac;"></i> <strong>Rollback Ready:</strong> Original <code>${base.profitMarkup || 2.2}x</code> baseline backed up (${Number(base.productCount).toLocaleString('en-IN')} products • ${dtStr}).`;
+        if (btnBase) btnBase.style.display = 'inline-flex';
+    } else {
+        infoEl.innerHTML = `<i class="fa-solid fa-shield-halved" style="color: #f4c6cf;"></i> Automatic snapshot protection enabled — exact prior prices are backed up before every recalculation.`;
+        if (btnBase) btnBase.style.display = 'none';
+    }
+
+    if (btnPrev) {
+        const hasDistinctPrev = prev && prev.productCount > 0 && (!base || prev.createdAt !== base.createdAt);
+        btnPrev.style.display = hasDistinctPrev ? 'inline-flex' : 'none';
+    }
+}
+
+async function refreshPricingRollbackStatus() {
+    try {
+        const resp = await fetch('/api/admin/pricing-rollback-status');
+        if (!resp.ok) return;
+        const data = await resp.json();
+        if (data && data.success) {
+            renderRollbackStatusBanner(data);
+            const flatEl = document.getElementById('expFlat200MinSpend');
+            if (flatEl && typeof data.flat200MinSpendINR === 'number') {
+                flatEl.value = data.flat200MinSpendINR;
+            }
+        }
+    } catch (_) {}
+}
+
+function populatePricingEngineSettings(s) {
+    const modeEl = document.getElementById('settingPricingMode');
+    const activeMode = (s && s.pricingMode) ? String(s.pricingMode).toLowerCase() : 'flat';
+    if (modeEl) modeEl.value = (activeMode === 'tiered') ? 'tiered' : 'flat';
+
+    const exp = Object.assign({}, DEFAULT_ADMIN_PRICING_EXPENSES, (s && s.pricingExpenses) || {});
+    const setVal = (id, v) => { const el = document.getElementById(id); if (el && v !== undefined) el.value = v; };
+    setVal('expBoxEarrings', exp.boxEarringsRingsINR);
+    setVal('expBoxBangles', exp.boxBanglesPendantsINR);
+    setVal('expBoxNecklace', exp.boxNecklaceINR);
+    setVal('expShippingINR', exp.shippingINR);
+    setVal('expRazorpayPct', exp.razorpayPct);
+    setVal('expMonthlyMarketing', exp.monthlyMarketingINR);
+    setVal('expMonthlyHosting', exp.monthlyHostingINR);
+    setVal('expMonthlyAi', exp.monthlyAiINR);
+    const rb = document.getElementById('expRoundBoutique');
+    if (rb) rb.checked = exp.roundToBoutique !== false;
+
+    if (storeData && Array.isArray(storeData.coupons)) {
+        const cpn = storeData.coupons.find(c => c && String(c.code || '').toUpperCase() === 'FLAT200');
+        if (cpn && cpn.minSpendINR !== undefined) setVal('expFlat200MinSpend', cpn.minSpendINR);
+    }
+
+    const tiers = (s && Array.isArray(s.pricingTiers) && s.pricingTiers.length > 0) ? s.pricingTiers : DEFAULT_ADMIN_PRICING_TIERS;
+    renderPricingTiersTable(tiers);
+    updateMonthlyOverheadTotalLabel();
+    togglePricingModeUI();
+    refreshPricingRollbackStatus();
 }
 
 function saveGeneralSettings() {
@@ -4356,43 +4576,35 @@ function saveGeneralSettings() {
     storeData.settings.gstin = gstinEl ? (gstinEl.value.trim().toUpperCase() || '29AFZFS8289K1ZF') : '29AFZFS8289K1ZF';
     storeData.settings.gstRate = gstRateEl ? (parseFloat(gstRateEl.value) || 0) : 3;
     storeData.settings.gstEnabled = gstEnabledEl ? gstEnabledEl.checked : true;
-    
-    const profitMarkupEl = document.getElementById('settingProfitMarkup');
-    const profitFlatEl = document.getElementById('settingProfitFlat');
-    storeData.settings.profitMarkup = profitMarkupEl ? (parseFloat(profitMarkupEl.value) || 2.2) : 2.2;
-    storeData.settings.profitFlat = profitFlatEl ? (parseFloat(profitFlatEl.value) || 0) : 0;
+
+    syncPricingControlsIntoStoreData();
 
     saveAllStoreData();
     showToast("Store settings saved!");
 }
 
 async function recalculateCatalogPrices() {
-    if (!confirm("This will instantly recalculate retail prices for ALL products based on your saved Profit Markup config. Proceed?")) return;
-    
-    const profitMarkupEl = document.getElementById('settingProfitMarkup');
-    const profitFlatEl = document.getElementById('settingProfitFlat');
-    const profitMarkup = profitMarkupEl ? (parseFloat(profitMarkupEl.value) || 2.2) : 2.2;
-    const profitFlat = profitFlatEl ? (parseFloat(profitFlatEl.value) || 0) : 0;
+    const cfg = collectPricingConfigFromDOM();
+    const modeLabel = cfg.pricingMode === 'tiered'
+        ? '6-Tier Expense-Backed Pricing (with automatic rollback backup)'
+        : `Classic Flat ${cfg.profitMarkup}x Multiplier`;
+    if (!confirm(`Apply ${modeLabel} across ALL catalog products now?\n\nYour current prices will be automatically backed up first so you can roll back in 1 click anytime.`)) return;
 
-    // Auto-save the latest inputs first
-    saveGeneralSettings();
-    // Wait briefly for the save to hit the disk
-    await new Promise(r => setTimeout(r, 500));
-    
-    const btn = document.querySelector('button[onclick="recalculateCatalogPrices()"]');
-    if (btn) btn.innerHTML = '<i class="fa-solid fa-circle-notch fa-spin"></i> Calculating...';
-    
+    syncPricingControlsIntoStoreData();
+    const btn = document.getElementById('btnRecalculateCatalogPrices') || document.querySelector('button[onclick="recalculateCatalogPrices()"]');
+    if (btn) btn.innerHTML = '<i class="fa-solid fa-circle-notch fa-spin"></i> Backing up &amp; Updating...';
+
     try {
         const resp = await fetch('/api/admin/recalculate-prices', {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ profitMarkup, profitFlat })
+            body: JSON.stringify(cfg)
         });
         const res = await resp.json();
         if (res.success) {
-            showToast(`Success! Recalculated prices for ${res.updated} products.`);
-            // Optionally reload page to reflect new prices in inventory table
-            setTimeout(() => window.location.reload(), 1500);
+            if (res.rollbackStatus) renderRollbackStatusBanner(res.rollbackStatus);
+            showToast(`Updated ${res.updated} products (${res.snapshotSaved || res.updated} prior prices backed up for rollback).`);
+            setTimeout(() => window.location.reload(), 1400);
         } else {
             showToast(res.error || "Failed to recalculate prices", "error");
         }
@@ -4401,6 +4613,38 @@ async function recalculateCatalogPrices() {
         showToast("Network error. Try again.", "error");
     } finally {
         if (btn) btn.innerHTML = '<i class="fa-solid fa-calculator"></i> Apply to Entire Catalog Now';
+    }
+}
+
+async function rollbackCatalogPrices(target = 'baseline') {
+    const targetDesc = target === 'previous'
+        ? 'the immediately previous price snapshot'
+        : 'your original 2.2x flat-multiplier catalog prices';
+    if (!confirm(`Roll back ALL product prices to ${targetDesc} right now?`)) return;
+
+    const btnId = target === 'previous' ? 'btnRollbackPreviousPrices' : 'btnRollbackBaselinePrices';
+    const btn = document.getElementById(btnId);
+    const origHtml = btn ? btn.innerHTML : '';
+    if (btn) btn.innerHTML = '<i class="fa-solid fa-circle-notch fa-spin"></i> Rolling back...';
+
+    try {
+        const resp = await fetch('/api/admin/rollback-prices', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ target })
+        });
+        const res = await resp.json();
+        if (res.success) {
+            showToast(`Rolled back ${res.restored} products to ${res.restoredMode === 'flat' ? (res.profitMarkup + 'x flat') : res.restoredMode} pricing!`);
+            setTimeout(() => window.location.reload(), 1300);
+        } else {
+            showToast(res.error || "Rollback failed", "error");
+        }
+    } catch (err) {
+        console.error(err);
+        showToast("Network error during rollback.", "error");
+    } finally {
+        if (btn && origHtml) btn.innerHTML = origHtml;
     }
 }
 
