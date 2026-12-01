@@ -3847,9 +3847,11 @@ function getProductBangleSize(product) {
     if (!sub.includes('bangle') && !cat.includes('bangle') && !nm.includes('bangle')) return '';
     const candidates = [String(md.modelNo || ''), String(product.sku || md.sku || ''), String(product.primaryImg || '')];
     for (let i = 0; i < candidates.length; i++) {
-        const s = candidates[i];
+        const s = candidates[i].trim();
         if (!s) continue;
-        const m = s.match(/(?:[-_/\s]|^)(2\.(?:2|4|6|8|10|12))(?:\b|$)/) || s.match(/(2\.(?:2|4|6|8|10|12))/);
+        const mh = s.match(/-(\d+\.\d+)\s*$/);
+        if (mh) return mh[1];
+        const m = s.match(/(?:[-_/\s]|^)(2\.(?:2|4|6|8|10|12|14))(?:\b|$)/) || s.match(/(2\.(?:2|4|6|8|10|12|14))/);
         if (m) return m[1];
     }
     return '';
@@ -5098,7 +5100,7 @@ function renderProducts(isLoadMore = false) {
 
         const cardBangleSize = getProductBangleSize(product);
         const cardBangleSizePill = cardBangleSize
-            ? `<span class="bangle-size-card-pill" style="display: inline-flex; align-items: center; gap: 4px; font-size: 0.72rem; font-weight: 600; color: #111111; background: #fdf4f6; border: 1px solid #f4cdd5; padding: 2px 8px; border-radius: 999px; white-space: nowrap;">Size: ${escapeHtml(cardBangleSize)}</span>`
+            ? `<span class="bangle-size-card-pill" title="Bangle Diameter: ${escapeHtml(cardBangleSize)} inch" style="display: inline-flex; align-items: center; gap: 4px; font-size: 0.71rem; font-weight: 600; color: #111111; background: #fdf4f6; border: 1px solid #f4cdd5; padding: 2px 8px; border-radius: 999px; white-space: nowrap;">${escapeHtml(cardBangleSize)} in &bull; Diameter</span>`
             : '';
 
         if (isSpotlight) {
@@ -5162,7 +5164,7 @@ function renderProducts(isLoadMore = false) {
                         <i class="${isWishlisted ? 'fa-solid' : 'fa-regular'} fa-heart"></i>
                     </button>
                     <div class="editorial-tall-caption">
-                        <span class="bento-hero-eyebrow">${subLabel}${cardBangleSize ? ` · Size ${escapeHtml(cardBangleSize)}` : ''}</span>
+                        <span class="bento-hero-eyebrow">${subLabel}${cardBangleSize ? ` · ${escapeHtml(cardBangleSize)} in (Diameter)` : ''}</span>
                         <h3 class="product-title" title="${escapeHtml(product.name)}">${escapeHtml(product.name)}</h3>
                         <div class="bento-hero-foot">
                             <span class="price-current">${formatPrice(product.priceINR)}</span>
@@ -10770,7 +10772,7 @@ function populateQuickViewModal(product) {
             <div style="display: flex; gap: 12px; flex-wrap: wrap; margin: 12px 0 16px; padding: 10px 14px; background: rgba(229, 174, 184, 0.08); border-radius: 8px; font-size: 0.84rem; border: 1px solid rgba(229, 174, 184, 0.2);">
                 ${qvBangleSize ? `
                 <span style="color: var(--text-dark); display: inline-flex; align-items: center; gap: 5px;">
-                    <i class="fa-solid fa-ruler-horizontal" style="color: var(--gold-accent);"></i> <strong>Size:</strong> ${escapeHtml(qvBangleSize)}
+                    <i class="fa-solid fa-ruler-horizontal" style="color: var(--gold-accent);"></i> <strong>Size:</strong> ${escapeHtml(qvBangleSize)} inch (Diameter)
                 </span>` : ''}
                 <span style="color: var(--text-dark); display: inline-flex; align-items: center; gap: 5px;">
                     <i class="fa-solid fa-coins" style="color: var(--gold-accent);"></i> <strong>Finish:</strong> ${formatPlating(product.plating)}
@@ -12517,14 +12519,14 @@ function renderProductPageContent(product) {
                         <span style="display: inline-flex; align-items: center; gap: 8px;"><i class="fa-solid fa-circle-info" style="color: var(--gold-accent);"></i> Additional Information</span>
                         <i class="fa-solid fa-chevron-down" style="font-size: 0.8rem;"></i>
                     </summary>
-                    <div style="padding-top: 12px;">
+                    <div style="padding-top: 12px; cursor: default;">
                         <ul style="list-style: none; padding: 0; margin: 0; font-size: 0.95rem; color: var(--text-dark); line-height: 1.8;">
-                            <li style="display: flex; justify-content: space-between; align-items: center; padding: 10px 0;">
+                            <li style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 8px; padding: 8px 0;">
                                 <strong style="color: var(--text-dark); display: inline-flex; align-items: center; gap: 8px;">
                                     <i class="fa-solid fa-ruler-horizontal" style="color: var(--gold-accent); width: 16px;"></i> Size:
                                 </strong>
                                 <span style="font-weight: 700; color: #111111; background: #fdf4f6; padding: 3px 12px; border-radius: 999px; border: 1px solid #e5aeb8;">
-                                    ${escapeHtml(pdpBangleSize)}
+                                    ${escapeHtml(pdpBangleSize)} inch (Diameter)
                                 </span>
                             </li>
                         </ul>

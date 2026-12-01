@@ -604,12 +604,16 @@ def extract_product_bangle_size(p):
         return ""
 
     for src in (str(md.get("modelNo") or ""), str(p.get("sku") or md.get("sku") or ""), str(p.get("primaryImg") or "")):
-        if not src:
+        s_clean = src.strip()
+        if not s_clean:
             continue
-        m = re.search(r'(?:[-_/\s]|^)(2\.(?:2|4|6|8|10|12))(?:\b|$)', src)
+        m_hyph = re.search(r'-(\d+\.\d+)\s*$', s_clean)
+        if m_hyph:
+            return m_hyph.group(1)
+        m = re.search(r'(?:[-_/\s]|^)(2\.(?:2|4|6|8|10|12|14))(?:\b|$)', s_clean)
         if m:
             return m.group(1)
-        m2 = re.search(r'(2\.(?:2|4|6|8|10|12))', src)
+        m2 = re.search(r'(2\.(?:2|4|6|8|10|12|14))', s_clean)
         if m2:
             return m2.group(1)
     return ""
