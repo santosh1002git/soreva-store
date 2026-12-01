@@ -6025,13 +6025,13 @@
                             <span style="color: var(--admin-muted); display: block; font-size: 0.76rem; text-transform: uppercase;">Subtotal</span>
                             <span style="color: #fff;" id="inspectSubtotal">₹0</span>
                         </div>
-                                                <div id="inspectGstRowWrap" style="display: none; justify-content: space-between; margin-bottom: 6px; font-size: 0.9rem; color: #c5a059;">
-                            <span>GST</span>
-                            <strong id="inspectGstRow">₹0</strong>
-                        </div>
                         <div id="inspectDiscountRowWrap" style="display: none;">
                             <span style="color: var(--admin-muted); display: block; font-size: 0.76rem; text-transform: uppercase;">Discount Applied</span>
-                            <span style="color: #f87171;" id="inspectDiscountRow">-₹0</span>
+                            <span style="color: #4ade80; font-weight: 600;" id="inspectDiscountRow">-₹0</span>
+                        </div>
+                        <div id="inspectGstRowWrap" style="display: none;">
+                            <span style="color: var(--admin-muted); display: block; font-size: 0.76rem; text-transform: uppercase;">GST</span>
+                            <strong style="color: #c5a059;" id="inspectGstRow">₹0</strong>
                         </div>
                     </div>
                     <div style="border-top: 1px solid rgba(197, 160, 89, 0.3); padding-top: 10px; display: flex; justify-content: space-between; align-items: center;">
@@ -6818,7 +6818,7 @@
     <div class="toast-container" id="adminToastContainer"></div>
 
     <!-- Scripts -->
-    <script src="admin.js?v=v113_soreva_inv_id"></script>
+    <script src="admin.js?v=v114_inv_subtotal_fix"></script>
 
     </body>
 </html>

@@ -1395,7 +1395,8 @@ def init_extended_tables():
             "ALTER TABLE orders ADD COLUMN invoiceStatus TEXT",
             "ALTER TABLE orders ADD COLUMN invoiceSentAt TEXT",
             "ALTER TABLE orders ADD COLUMN customerGstin TEXT",
-            "ALTER TABLE orders ADD COLUMN billingAddress TEXT"
+            "ALTER TABLE orders ADD COLUMN billingAddress TEXT",
+            "ALTER TABLE orders ADD COLUMN shippingAmount REAL DEFAULT 0"
         ]:
             try:
                 c.execute(col_stmt)
@@ -1488,6 +1489,7 @@ def init_extended_tables():
                     or "SORÈVA ATELIER" in str(ihtml) or "CGST (1.5%)" not in str(ihtml)
                     or "GST No:" not in str(ihtml) or "<strong>Note:</strong>" in str(ihtml)
                     or "29AALCS1928K1Z5" in str(ihtml) or "Product ID:" not in str(ihtml)
+                    or "SOREVA_INV_V2" not in str(ihtml)
                     or "czm_" in str(ihtml).lower()
                 ):
                     ihtml = generate_digital_invoice_html(od, lookup_map=startup_czm_lookup)
@@ -3077,6 +3079,7 @@ def generate_manufacturer_order_sheet_html(order_data, enriched_items):
     )
 
     return f"""<!DOCTYPE html>
+<!-- SOREVA_INV_V2 -->
 <html lang="en">
 <head>
     <meta charset="UTF-8">
@@ -3454,6 +3457,75 @@ def calculate_shipping_for_country(country_name, taxable_amount_inr=0):
     }
 
 
+def compute_invoice_financial_breakdown(order_data):
+    """
+    Compute exact, authoritative GST Tax Invoice financial breakdown reconciling to the exact paisa
+    for both Exclusive-GST checkout orders (with or without coupon discount / shipping) and
+    legacy GST-inclusive orders.
+    """
+    items = extract_order_items_list(order_data)
+    items_sum = round(sum(float(it.get("price") or it.get("priceINR") or 0) * int(it.get("qty") or 1) for it in items), 2)
+
+    total_val = round(float(order_data.get("totalAmount") or 0), 2)
+    raw_sub = round(float(order_data.get("subtotalAmount") or 0), 2)
+    discount_val = round(max(0.0, float(order_data.get("discountAmount") or 0)), 2)
+    gst_rate = float(order_data.get("gstRate") if order_data.get("gstRate") is not None else 3.0) or 3.0
+    stored_gst = round(max(0.0, float(order_data.get("gstAmount") or 0)), 2)
+
+    subtotal_val = raw_sub if raw_sub > 0 else (items_sum if items_sum > 0 else total_val)
+    if items_sum > 0 and abs(subtotal_val - total_val) < 0.01 and discount_val > 0 and items_sum > total_val:
+        subtotal_val = items_sum
+
+    net_after_discount = max(0.0, round(subtotal_val - discount_val, 2))
+
+    raw_ship = order_data.get("shippingAmount")
+    explicit_ship = round(max(0.0, float(raw_ship or 0)), 2) if raw_ship is not None else None
+
+    expected_excl_gst = round(net_after_discount * (gst_rate / 100.0), 2)
+    is_exclusive_gst = (
+        stored_gst > 0
+        or (total_val > net_after_discount + (explicit_ship or 0.0) + 0.05)
+    )
+
+    if is_exclusive_gst:
+        if explicit_ship is not None and explicit_ship > 0:
+            shipping_val = explicit_ship
+        elif stored_gst > 0 and total_val > round(net_after_discount + stored_gst + 0.5, 2):
+            shipping_val = round(total_val - net_after_discount - stored_gst, 2)
+        elif stored_gst <= 0 and total_val > round(net_after_discount + expected_excl_gst + 1.5, 2):
+            shipping_val = round(total_val - net_after_discount - round(expected_excl_gst), 2)
+        else:
+            shipping_val = 0.0
+
+        taxable_val = net_after_discount
+        derived_gst = round(max(0.0, total_val - shipping_val - taxable_val), 2)
+        total_gst = derived_gst if abs(derived_gst - (stored_gst or expected_excl_gst)) <= 2.0 else (stored_gst or expected_excl_gst)
+        cgst_val = round(total_gst / 2.0, 2)
+        sgst_val = round(total_gst - cgst_val, 2)
+        is_gst_inclusive_items = False
+    else:
+        shipping_val = explicit_ship if (explicit_ship is not None and explicit_ship > 0) else 0.0
+        amount_ex_shipping = max(0.0, round(total_val - shipping_val, 2))
+        taxable_val = round(amount_ex_shipping / (1.0 + (gst_rate / 100.0)), 2)
+        total_gst = round(amount_ex_shipping - taxable_val, 2)
+        cgst_val = round(total_gst / 2.0, 2)
+        sgst_val = round(total_gst - cgst_val, 2)
+        is_gst_inclusive_items = True
+
+    return {
+        "subtotalAmount": subtotal_val,
+        "discountAmount": discount_val,
+        "taxableValue": taxable_val,
+        "gstRate": gst_rate,
+        "totalGstAmount": total_gst,
+        "cgstAmount": cgst_val,
+        "sgstAmount": sgst_val,
+        "shippingAmount": shipping_val,
+        "totalAmount": total_val,
+        "isGstInclusiveItems": is_gst_inclusive_items,
+    }
+
+
 def build_invoice_structured_json(order_data, lookup_map=None):
     """Build structured JSON metadata for database retention of the tax invoice (customer-safe Sorèva IDs only)."""
     order_num = str(order_data.get("orderNumber", "SRV-ORDER"))
@@ -3471,14 +3543,14 @@ def build_invoice_structured_json(order_data, lookup_map=None):
     full_shipping_str = ", ".join([p for p in [shipping_addr, addr2, city, state, f"PIN: {pincode}" if pincode else "", country] if p])
     billing_addr_str = str(order_data.get("billingAddress") or "").strip() or full_shipping_str
 
-    total_val = float(order_data.get("totalAmount", 0) or 0)
-    subtotal_val = float(order_data.get("subtotalAmount", total_val) or total_val)
-    discount_val = float(order_data.get("discountAmount", 0) or 0)
-    shipping_val = float(order_data.get("shippingAmount", 0) or 0)
-    gst_rate = float(order_data.get("gstRate", 3) or 3)
-    amount_ex_shipping = max(0.0, total_val - shipping_val)
-    taxable_val = round(amount_ex_shipping / (1.0 + (gst_rate / 100.0)), 2)
-    total_gst = round(amount_ex_shipping - taxable_val, 2)
+    fin = compute_invoice_financial_breakdown(order_data)
+    total_val = fin["totalAmount"]
+    subtotal_val = fin["subtotalAmount"]
+    discount_val = fin["discountAmount"]
+    shipping_val = fin["shippingAmount"]
+    gst_rate = fin["gstRate"]
+    taxable_val = fin["taxableValue"]
+    total_gst = fin["totalGstAmount"]
 
     state_normalized = (state or city).strip().lower()
     state_code = "29"
@@ -3487,8 +3559,8 @@ def build_invoice_structured_json(order_data, lookup_map=None):
             state_code = s_code
             break
     is_intra_state = (state_code == "29") or ("karnataka" in state_normalized) or ("bangalore" in state_normalized) or ("bengaluru" in state_normalized)
-    cgst_val = round(total_gst / 2.0, 2)
-    sgst_val = round(total_gst - cgst_val, 2)
+    cgst_val = fin["cgstAmount"]
+    sgst_val = fin["sgstAmount"]
     igst_val = 0.0
 
     items_list = resolve_soreva_invoice_items(order_data, lookup_map=lookup_map)
@@ -3549,17 +3621,17 @@ def generate_digital_invoice_html(order_data, lookup_map=None):
     pay_id = html.escape(str(order_data.get("paymentId", "") or ""))
     order_notes = html.escape(str(order_data.get("orderNotes", "") or ""))
 
-    total_val = float(order_data.get("totalAmount", 0) or 0)
-    subtotal_val = float(order_data.get("subtotalAmount", total_val) or total_val)
-    discount_val = float(order_data.get("discountAmount", 0) or 0)
-    shipping_val = float(order_data.get("shippingAmount", 0) or 0)
+    fin = compute_invoice_financial_breakdown(order_data)
+    total_val = fin["totalAmount"]
+    subtotal_val = fin["subtotalAmount"]
+    discount_val = fin["discountAmount"]
+    shipping_val = fin["shippingAmount"]
+    taxable_val = fin["taxableValue"]
+    cgst_val = fin["cgstAmount"]
+    sgst_val = fin["sgstAmount"]
+    is_gst_inclusive_items = fin["isGstInclusiveItems"]
     coupon_code = html.escape(str(order_data.get("couponCode", "") or ""))
 
-    amount_ex_shipping = max(0.0, total_val - shipping_val)
-    taxable_val = round(amount_ex_shipping / 1.03, 2)
-    total_gst = round(amount_ex_shipping - taxable_val, 2)
-    cgst_val = round(total_gst / 2.0, 2)
-    sgst_val = round(total_gst - cgst_val, 2)
     is_inv_domestic = str(order_data.get("country", "India") or "India").strip().lower() in ("india", "in", "bharat")
     if shipping_val > 0:
         inv_ship_label = "Domestic Express Shipping (India)" if is_inv_domestic else f"International Shipping ({country})"
@@ -3601,15 +3673,40 @@ def generate_digital_invoice_html(order_data, lookup_map=None):
         </tr>
         """
 
-    discount_row_html = ""
-    if discount_val > 0:
-        c_code_label = f" ({coupon_code})" if coupon_code and coupon_code != "None" else ""
-        discount_row_html = f"""
-        <tr>
-            <td style="padding: 6px 0; color: #16a34a; font-size: 14px;">Discount{c_code_label}</td>
-            <td style="padding: 6px 0; text-align: right; color: #16a34a; font-size: 14px;">-₹{discount_val:,.2f}</td>
-        </tr>
-        """
+    c_code_label = f" ({coupon_code})" if coupon_code and coupon_code != "None" else ""
+    if not is_gst_inclusive_items:
+        subtotal_block_html = f"""
+                        <tr>
+                            <td style="padding: 5px 0; color: #4b5563; font-size: 14px;">Subtotal</td>
+                            <td style="padding: 5px 0; text-align: right; color: #111827; font-size: 14px;">₹{subtotal_val:,.2f}</td>
+                        </tr>"""
+        if discount_val > 0:
+            subtotal_block_html += f"""
+                        <tr>
+                            <td style="padding: 5px 0; color: #16a34a; font-size: 14px;">Discount{c_code_label}</td>
+                            <td style="padding: 5px 0; text-align: right; color: #16a34a; font-size: 14px;">-₹{discount_val:,.2f}</td>
+                        </tr>
+                        <tr>
+                            <td style="padding: 5px 0; color: #4b5563; font-size: 14px; border-top: 1px dashed #e5e7eb;">Taxable Value</td>
+                            <td style="padding: 5px 0; text-align: right; color: #111827; font-weight: 600; font-size: 14px; border-top: 1px dashed #e5e7eb;">₹{taxable_val:,.2f}</td>
+                        </tr>"""
+    else:
+        subtotal_block_html = ""
+        if discount_val > 0:
+            subtotal_block_html += f"""
+                        <tr>
+                            <td style="padding: 5px 0; color: #4b5563; font-size: 14px;">Items Subtotal</td>
+                            <td style="padding: 5px 0; text-align: right; color: #111827; font-size: 14px;">₹{subtotal_val:,.2f}</td>
+                        </tr>
+                        <tr>
+                            <td style="padding: 5px 0; color: #16a34a; font-size: 14px;">Discount{c_code_label}</td>
+                            <td style="padding: 5px 0; text-align: right; color: #16a34a; font-size: 14px;">-₹{discount_val:,.2f}</td>
+                        </tr>"""
+        subtotal_block_html += f"""
+                        <tr>
+                            <td style="padding: 5px 0; color: #4b5563; font-size: 14px;">Subtotal (Taxable)</td>
+                            <td style="padding: 5px 0; text-align: right; color: #111827; font-size: 14px;">₹{taxable_val:,.2f}</td>
+                        </tr>"""
 
     full_addr_str = ", ".join([p for p in [shipping_addr, addr2, city, state, pincode, country] if p])
     billing_addr_str = html.escape(str(order_data.get("billingAddress") or "").strip()) or full_addr_str
@@ -3617,6 +3714,7 @@ def generate_digital_invoice_html(order_data, lookup_map=None):
     pay_id_html = f'<div style="margin-top: 4px; font-size: 13px; color: #6b7280;">Ref: {pay_id}</div>' if pay_id and pay_id != "N/A" else ""
 
     return f"""<!DOCTYPE html>
+<!-- SOREVA_INV_V2 -->
 <html lang="en">
 <head>
 <meta charset="utf-8">
@@ -3766,10 +3864,7 @@ def generate_digital_invoice_html(order_data, lookup_map=None):
                 <td style="width: 50%;"></td>
                 <td style="width: 50%;">
                     <table width="100%" cellpadding="0" cellspacing="0" border="0">
-                        <tr>
-                            <td style="padding: 5px 0; color: #4b5563; font-size: 14px;">Subtotal (Taxable)</td>
-                            <td style="padding: 5px 0; text-align: right; color: #111827; font-size: 14px;">₹{taxable_val:,.2f}</td>
-                        </tr>
+                        {subtotal_block_html}
                         <tr>
                             <td style="padding: 5px 0; color: #4b5563; font-size: 14px;">CGST (1.5%)</td>
                             <td style="padding: 5px 0; text-align: right; color: #4b5563; font-size: 14px;">₹{cgst_val:,.2f}</td>
@@ -3778,7 +3873,6 @@ def generate_digital_invoice_html(order_data, lookup_map=None):
                             <td style="padding: 5px 0; color: #4b5563; font-size: 14px;">SGST (1.5%)</td>
                             <td style="padding: 5px 0; text-align: right; color: #4b5563; font-size: 14px;">₹{sgst_val:,.2f}</td>
                         </tr>
-                        {discount_row_html}
                         {shipping_row_html}
                         <tr style="border-top: 2px solid #111827;">
                             <td style="padding: 12px 0 0 0; font-size: 16px; font-weight: 700; color: #111827;">Total</td>
@@ -3851,17 +3945,17 @@ def generate_customer_order_html_email(order_data, custom_heading=None, custom_b
         rendered_body = html.escape(format_notification_template(custom_body, order_data))
         custom_body_html = f'<div style="margin: 14px auto 0 auto; max-width: 520px; color: #d1c7bd; font-size: 13px; line-height: 1.6; white-space: pre-line; text-align: left; background: rgba(255,255,255,0.03); border: 1px solid #2a2321; border-radius: 8px; padding: 14px 18px;">{rendered_body}</div>'
     
-    total_val = float(order_data.get("totalAmount", 0) or 0)
-    subtotal_val = float(order_data.get("subtotalAmount", total_val) or total_val)
-    discount_val = float(order_data.get("discountAmount", 0) or 0)
-    shipping_val = float(order_data.get("shippingAmount", 0) or 0)
+    fin = compute_invoice_financial_breakdown(order_data)
+    total_val = fin["totalAmount"]
+    subtotal_val = fin["subtotalAmount"]
+    discount_val = fin["discountAmount"]
+    shipping_val = fin["shippingAmount"]
+    taxable_val = fin["taxableValue"]
+    cgst_val = fin["cgstAmount"]
+    sgst_val = fin["sgstAmount"]
+    is_gst_inclusive_items = fin["isGstInclusiveItems"]
     email_country = html.escape(str(order_data.get("country", "India") or "India"))
     coupon_code = str(order_data.get("couponCode", "") or "").strip()
-    amount_ex_shipping = max(0.0, total_val - shipping_val)
-    taxable_val = round(amount_ex_shipping / 1.03, 2)
-    total_gst = round(amount_ex_shipping - taxable_val, 2)
-    cgst_val = round(total_gst / 2.0, 2)
-    sgst_val = round(total_gst - cgst_val, 2)
     is_email_domestic = str(order_data.get("country", "India") or "India").strip().lower() in ("india", "in", "bharat")
     if shipping_val > 0:
         email_ship_label = "Domestic Express Shipping (India):" if is_email_domestic else f"International Shipping ({email_country}):"
@@ -3916,16 +4010,41 @@ def generate_customer_order_html_email(order_data, custom_heading=None, custom_b
         </tr>
         """
 
-    # Discount block
-    discount_html = ""
-    if discount_val > 0:
-        coupon_label = f" ({html.escape(coupon_code)})" if coupon_code and coupon_code != "None" else ""
-        discount_html = f"""
-        <tr>
-            <td style="padding: 5px 0; color: #a3958f; font-size: 13px;">Special Discount{coupon_label}:</td>
-            <td style="padding: 5px 0; text-align: right; color: #4ade80; font-size: 13px; font-weight: 600;">-₹{discount_val:,.2f}</td>
-        </tr>
-        """
+    # Subtotal & Discount rows in exact accounting order
+    coupon_label = f" ({html.escape(coupon_code)})" if coupon_code and coupon_code != "None" else ""
+    if not is_gst_inclusive_items:
+        email_subtotal_block_html = f"""
+                    <tr>
+                        <td style="padding: 5px 0; color: #a3958f; font-size: 13px;">Subtotal:</td>
+                        <td style="padding: 5px 0; text-align: right; color: #f5f2eb; font-size: 13px;">₹{subtotal_val:,.2f}</td>
+                    </tr>"""
+        if discount_val > 0:
+            email_subtotal_block_html += f"""
+                    <tr>
+                        <td style="padding: 5px 0; color: #a3958f; font-size: 13px;">Special Discount{coupon_label}:</td>
+                        <td style="padding: 5px 0; text-align: right; color: #4ade80; font-size: 13px; font-weight: 600;">-₹{discount_val:,.2f}</td>
+                    </tr>
+                    <tr>
+                        <td style="padding: 5px 0; color: #a3958f; font-size: 13px; border-top: 1px dashed #2a2321;">Taxable Value:</td>
+                        <td style="padding: 5px 0; text-align: right; color: #f5f2eb; font-weight: 600; font-size: 13px; border-top: 1px dashed #2a2321;">₹{taxable_val:,.2f}</td>
+                    </tr>"""
+    else:
+        email_subtotal_block_html = ""
+        if discount_val > 0:
+            email_subtotal_block_html += f"""
+                    <tr>
+                        <td style="padding: 5px 0; color: #a3958f; font-size: 13px;">Items Subtotal:</td>
+                        <td style="padding: 5px 0; text-align: right; color: #f5f2eb; font-size: 13px;">₹{subtotal_val:,.2f}</td>
+                    </tr>
+                    <tr>
+                        <td style="padding: 5px 0; color: #a3958f; font-size: 13px;">Special Discount{coupon_label}:</td>
+                        <td style="padding: 5px 0; text-align: right; color: #4ade80; font-size: 13px; font-weight: 600;">-₹{discount_val:,.2f}</td>
+                    </tr>"""
+        email_subtotal_block_html += f"""
+                    <tr>
+                        <td style="padding: 5px 0; color: #a3958f; font-size: 13px;">Subtotal (Taxable):</td>
+                        <td style="padding: 5px 0; text-align: right; color: #f5f2eb; font-size: 13px;">₹{taxable_val:,.2f}</td>
+                    </tr>"""
 
     # Notes block
     notes_html = ""
@@ -4017,10 +4136,7 @@ def generate_customer_order_html_email(order_data, custom_heading=None, custom_b
             <!-- FINANCIAL SUMMARY -->
             <div style="margin-top: 18px; padding-top: 14px; border-top: 1px solid #2a2321;">
                 <table width="100%" cellpadding="0" cellspacing="0" border="0">
-                    <tr>
-                        <td style="padding: 5px 0; color: #a3958f; font-size: 13px;">Subtotal (Taxable):</td>
-                        <td style="padding: 5px 0; text-align: right; color: #f5f2eb; font-size: 13px;">₹{taxable_val:,.2f}</td>
-                    </tr>
+                    {email_subtotal_block_html}
                     <tr>
                         <td style="padding: 5px 0; color: #a3958f; font-size: 13px;">CGST (1.5%):</td>
                         <td style="padding: 5px 0; text-align: right; color: #c5a059; font-size: 13px;">₹{cgst_val:,.2f}</td>
@@ -4029,7 +4145,6 @@ def generate_customer_order_html_email(order_data, custom_heading=None, custom_b
                         <td style="padding: 5px 0; color: #a3958f; font-size: 13px;">SGST (1.5%):</td>
                         <td style="padding: 5px 0; text-align: right; color: #c5a059; font-size: 13px;">₹{sgst_val:,.2f}</td>
                     </tr>
-                    {discount_html}
                     {email_shipping_row_html}
                     <tr>
                         <td style="padding: 12px 0 0 0; border-top: 1px solid #332a28; color: #f5f2eb; font-size: 15px; font-weight: 700;">Grand Total:</td>
@@ -8894,16 +9009,16 @@ def record_order_in_db(
                 paymentMethod, paymentId, subtotalAmount, discountAmount, couponCode,
                 itemsSummary, itemsJson, totalAmount, status, createdAt,
                 gstAmount, gstRate, invoiceNumber, invoiceHtml, invoiceCreatedAt,
-                invoiceJson, invoiceStatus, customerGstin, billingAddress
+                invoiceJson, invoiceStatus, customerGstin, billingAddress, shippingAmount
             )
-            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
         """, (
             order_id, order_num, customer_name, customer_email, customer_phone,
             shipping_address, address_line2 or "", city, state or "", pincode or "", country or "India", order_notes or "",
             payment_method, payment_id_str, subtotal, discount, coupon_code or "",
             items_summary, items_json_str, total_amount, order_status, now_str,
             gst_amt_val, gst_rate_val, invoice_num, invoice_html, invoice_created_at,
-            invoice_json_str, invoice_status, customer_gstin or "", effective_billing_address
+            invoice_json_str, invoice_status, customer_gstin or "", effective_billing_address, shipping_val
         ))
 
         # Persist into dedicated invoices table linked to orderId and customerEmail
@@ -12071,6 +12186,7 @@ class SorevaHandler(SimpleHTTPRequestHandler):
                            COALESCE(invoiceSentAt, '') as invoiceSentAt,
                            COALESCE(customerGstin, '') as customerGstin,
                            COALESCE(billingAddress, '') as billingAddress,
+                           COALESCE(shippingAmount, 0) as shippingAmount,
                            COALESCE(invoiceJson, '') as invoiceJson
                     FROM orders 
                     ORDER BY rowid DESC
@@ -12148,6 +12264,7 @@ class SorevaHandler(SimpleHTTPRequestHandler):
                            COALESCE(invoiceSentAt, '') as invoiceSentAt,
                            COALESCE(customerGstin, '') as customerGstin,
                            COALESCE(billingAddress, '') as billingAddress,
+                           COALESCE(shippingAmount, 0) as shippingAmount,
                            COALESCE(invoiceJson, '') as invoiceJson
                     FROM orders
                 """
@@ -12341,6 +12458,7 @@ class SorevaHandler(SimpleHTTPRequestHandler):
                     not invoice_html or len(invoice_html.strip()) < 50
                     or "29AALCS1928K1Z5" in invoice_html
                     or "Product ID:" not in invoice_html
+                    or "SOREVA_INV_V2" not in invoice_html
                     or "czm_" in invoice_html.lower()
                 ):
                     inv_lmap = build_czm_product_lookup_map(c)

@@ -6729,7 +6729,7 @@ function openOrderModal(orderId) {
     if (gstWrap && gstEl) {
         if (gstAmt > 0) {
             gstEl.textContent = `+₹${gstAmt.toLocaleString('en-IN')}${o.gstRate ? ` (${o.gstRate}%)` : ''}`;
-            gstWrap.style.display = 'flex';
+            gstWrap.style.display = 'block';
         } else {
             gstWrap.style.display = 'none';
         }
