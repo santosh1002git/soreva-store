@@ -244,17 +244,59 @@ def check_stop_requested():
 
 
 # ─── Profit & Pricing Configuration ──────────────────────────────────
-def get_profit_config():
-    """Retrieve pricing markup & flat fee from store-data.json."""
+DEFAULT_PRICING_EXPENSES = {
+    "boxEarringsRingsINR": 60,
+    "boxBanglesPendantsINR": 80,
+    "boxNecklaceINR": 150,
+    "boxDefaultINR": 100,
+    "shippingINR": 200,
+    "razorpayPct": 2.5,
+    "gstPct": 3.0,
+    "monthlyMarketingINR": 15000,
+    "monthlyHostingINR": 2000,
+    "monthlyAiINR": 2000,
+    "roundToBoutique": True,
+}
+
+DEFAULT_PRICING_TIERS = [
+    {"id": "t1", "label": "Under ₹250 (Studs, Rings)",        "minCost": 0,    "maxCost": 250,    "baseFactor": 1.85, "minPureProfit": 220,  "adsTechShare": 180},
+    {"id": "t2", "label": "₹250 – ₹499 (Small Earrings)",     "minCost": 250,  "maxCost": 500,    "baseFactor": 1.75, "minPureProfit": 300,  "adsTechShare": 250},
+    {"id": "t3", "label": "₹500 – ₹999 (Jhumkas, Bangles)",   "minCost": 500,  "maxCost": 1000,   "baseFactor": 1.68, "minPureProfit": 420,  "adsTechShare": 330},
+    {"id": "t4", "label": "₹1,000 – ₹1,999 (Classic Sets)",   "minCost": 1000, "maxCost": 2000,   "baseFactor": 1.62, "minPureProfit": 700,  "adsTechShare": 420},
+    {"id": "t5", "label": "₹2,000 – ₹3,999 (Collar/Festive)", "minCost": 2000, "maxCost": 4000,   "baseFactor": 1.52, "minPureProfit": 1250, "adsTechShare": 550},
+    {"id": "t6", "label": "₹4,000+ (Bridal Necklaces)",       "minCost": 4000, "maxCost": 999999, "baseFactor": 1.48, "minPureProfit": 2100, "adsTechShare": 700},
+]
+
+_PRICING_SETTINGS_CACHE = {"mtime": 0, "settings": None}
+
+
+def get_pricing_settings():
+    """Retrieve full pricing settings (mode, markup, expenses, tiers) from store-metadata.json or store-data.json."""
+    meta_path = os.path.join(os.path.dirname(STORE_DATA_PATH), 'store-metadata.json')
+    target_path = meta_path if os.path.exists(meta_path) else STORE_DATA_PATH
     try:
-        if os.path.exists(STORE_DATA_PATH):
-            with open(STORE_DATA_PATH, 'r', encoding='utf-8') as f:
-                store_data = json.load(f)
-                settings = store_data.get('settings', {})
-                return float(settings.get('profitMarkup', 2.2)), int(settings.get('profitFlat', 0))
+        if os.path.exists(target_path):
+            mtime = os.path.getmtime(target_path)
+            if _PRICING_SETTINGS_CACHE["settings"] is not None and _PRICING_SETTINGS_CACHE["mtime"] == mtime:
+                return _PRICING_SETTINGS_CACHE["settings"]
+            with open(target_path, 'r', encoding='utf-8') as f:
+                doc = json.load(f)
+                settings = doc.get('settings', {}) if isinstance(doc, dict) else {}
+                _PRICING_SETTINGS_CACHE["mtime"] = mtime
+                _PRICING_SETTINGS_CACHE["settings"] = settings
+                return settings
     except Exception:
         pass
-    return 2.2, 0
+    return {}
+
+
+def get_profit_config():
+    """Retrieve pricing markup & flat fee from store settings."""
+    settings = get_pricing_settings()
+    try:
+        return float(settings.get('profitMarkup', 2.2)), int(settings.get('profitFlat', 0))
+    except Exception:
+        return 2.2, 0
 
 
 def normalize_czm_plating(raw_str):
@@ -293,14 +335,76 @@ def convert_czm_usd_to_inr(raw_usd_price):
     return round(round(val * 68.82) / 1.11, 2)
 
 
-def calculate_retail_pricing(wholesale_inr, profit_markup=2.2, profit_flat=0):
+def get_category_box_cost_inr(category, expenses=None):
+    """Return category-specific luxury packaging box cost in INR."""
+    exp = dict(DEFAULT_PRICING_EXPENSES)
+    if isinstance(expenses, dict):
+        exp.update(expenses)
+    cat = str(category or '').strip().lower()
+    if cat in ('earrings', 'earring', 'rings', 'ring'):
+        return float(exp.get('boxEarringsRingsINR', 60))
+    if cat in ('wristwear', 'bangles', 'bracelets', 'pendants', 'pendant', 'mangalsutra'):
+        return float(exp.get('boxBanglesPendantsINR', 80))
+    if cat in ('necklace', 'necklaces'):
+        return float(exp.get('boxNecklaceINR', 150))
+    return float(exp.get('boxDefaultINR', 100))
+
+
+def calculate_retail_pricing(wholesale_inr, profit_markup=2.2, profit_flat=0, category="", pricing_settings=None):
     """
     Compute retail price and original strikethrough price from CZM wholesale INR.
-    - Retail formula: round(wholesale * profit_markup + profit_flat)
-    - Original strikethrough: round(retail * 1.1)
+    Supports both:
+      - 'tiered': 6-Tier Expense-Backed Pricing (Wholesale factor/floor + Category Box + Shipping + Ads/Tech Share + Razorpay gross-up, rounded to ₹X49/₹X99)
+      - 'flat':   Classic round(wholesale * profit_markup + profit_flat)
     """
-    wholesale = float(wholesale_inr)
-    retail = int(round(wholesale * profit_markup + profit_flat))
+    wholesale = float(wholesale_inr or 0.0)
+    if wholesale <= 0:
+        return 0, 0
+
+    settings = pricing_settings if isinstance(pricing_settings, dict) else get_pricing_settings()
+    mode = str((settings or {}).get('pricingMode', 'flat') or 'flat').strip().lower()
+
+    if mode == 'tiered':
+        exp = dict(DEFAULT_PRICING_EXPENSES)
+        if isinstance(settings.get('pricingExpenses'), dict):
+            exp.update(settings['pricingExpenses'])
+        tiers = settings.get('pricingTiers')
+        if not isinstance(tiers, list) or len(tiers) == 0:
+            tiers = DEFAULT_PRICING_TIERS
+
+        matched_tier = tiers[-1]
+        for t in tiers:
+            try:
+                lo = float(t.get('minCost', 0))
+                hi = float(t.get('maxCost', 9999999))
+                if lo <= wholesale < hi:
+                    matched_tier = t
+                    break
+            except Exception:
+                continue
+
+        base_factor = float(matched_tier.get('baseFactor', 1.65))
+        min_pure_profit = float(matched_tier.get('minPureProfit', 300))
+        ads_tech_share = float(matched_tier.get('adsTechShare', 300))
+
+        box_inr = get_category_box_cost_inr(category, exp)
+        shipping_inr = float(exp.get('shippingINR', 200))
+        rzp_pct = float(exp.get('razorpayPct', 2.5))
+        gst_pct = float(exp.get('gstPct', 3.0))
+        net_keep = max(0.5, 1.0 - (rzp_pct / 100.0) * (1.0 + gst_pct / 100.0))
+
+        raw_p = (max(wholesale * base_factor, wholesale + min_pure_profit) + box_inr + shipping_inr + ads_tech_share) / net_keep
+        if bool(exp.get('roundToBoutique', True)):
+            import math
+            base_100 = int(math.floor(raw_p / 100.0)) * 100
+            cands = [base_100 - 1, base_100 + 49, base_100 + 99, base_100 + 149]
+            retail = min(cands, key=lambda x: abs(x - raw_p) if x >= raw_p - 15 else 999999999)
+            retail = max(int(retail), 499)
+        else:
+            retail = max(int(round(raw_p)), 1)
+    else:
+        retail = int(round(wholesale * float(profit_markup) + float(profit_flat)))
+
     orig = int(round(retail * 1.1))
     return retail, orig
 
@@ -1113,7 +1217,7 @@ def build_product_record(
         else ([primary_img] if primary_img else [])
     )
 
-    retail_inr, orig_inr = calculate_retail_pricing(wholesale_inr, profit_markup, profit_flat)
+    retail_inr, orig_inr = calculate_retail_pricing(wholesale_inr, profit_markup, profit_flat, category=cat_resolved)
 
     if any(w in title_lower for w in ['rose gold', 'rosegold', 'pink gold']):
         plating = 'rosegold'
@@ -2504,7 +2608,11 @@ def run_czm_coworker_agent(mode="full_discovery", max_pages=0, remove_missing=Fa
 
     # Pricing setup
     profit_markup, profit_flat = get_profit_config()
-    tracker.log(f"📊 Pricing Formula: Wholesale INR × {profit_markup} Markup + ₹{profit_flat} Flat")
+    _active_ps = get_pricing_settings()
+    if str(_active_ps.get('pricingMode', 'flat')).lower() == 'tiered':
+        tracker.log("📊 Pricing Formula: 6-Tier Expense-Backed Pricing (Category Box + ₹200 Ship + Ads/Tech Share + 2.5% Razorpay)")
+    else:
+        tracker.log(f"📊 Pricing Formula: Wholesale INR × {profit_markup} Markup + ₹{profit_flat} Flat")
 
     # Connect DB
     conn = sqlite3.connect(DB_PATH)

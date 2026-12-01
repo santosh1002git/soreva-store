@@ -2154,11 +2154,17 @@ def save_stored_data(data, allow_hero_overwrite=False):
 
             inc_settings = data.get('settings') or {}
             ex_settings = existing_sd.get('settings') or {}
+            if isinstance(data.get('settings'), dict) and isinstance(ex_settings, dict):
+                for _pk in ('pricingMode', 'pricingExpenses', 'pricingTiers'):
+                    if _pk not in data['settings'] and _pk in ex_settings:
+                        data['settings'][_pk] = ex_settings[_pk]
+                inc_settings = data['settings']
             inc_markup = float(inc_settings.get('profitMarkup', 2.2))
             inc_flat = int(inc_settings.get('profitFlat', 0))
             ex_markup = float(ex_settings.get('profitMarkup', 2.2))
             ex_flat = int(ex_settings.get('profitFlat', 0))
-            markup_changed = (abs(inc_markup - ex_markup) > 1e-4) or (inc_flat != ex_flat)
+            effective_pricing_mode = str(inc_settings.get('pricingMode') or ex_settings.get('pricingMode') or 'flat').strip().lower()
+            markup_changed = (effective_pricing_mode == 'flat') and ((abs(inc_markup - ex_markup) > 1e-4) or (inc_flat != ex_flat))
 
             # Detect if incoming payload is a stale full-catalog snapshot from an older browser tab
             diff_price_count = 0
@@ -2299,6 +2305,287 @@ def save_stored_data(data, allow_hero_overwrite=False):
         print(f"[Warning] Failed to sync coupons.json: {ce}")
 
     return True
+
+
+# ─── 6-Tier Expense-Backed Pricing Engine & Snapshot Rollback ───────────────
+DEFAULT_PRICING_EXPENSES = {
+    "boxEarringsRingsINR": 60,
+    "boxBanglesPendantsINR": 80,
+    "boxNecklaceINR": 150,
+    "boxDefaultINR": 100,
+    "shippingINR": 200,
+    "razorpayPct": 2.5,
+    "gstPct": 3.0,
+    "monthlyMarketingINR": 15000,
+    "monthlyHostingINR": 2000,
+    "monthlyAiINR": 2000,
+    "roundToBoutique": True,
+}
+
+DEFAULT_PRICING_TIERS = [
+    {"id": "t1", "label": "Under ₹250 (Studs, Rings)",        "minCost": 0,    "maxCost": 250,    "baseFactor": 1.85, "minPureProfit": 220,  "adsTechShare": 180},
+    {"id": "t2", "label": "₹250 – ₹499 (Small Earrings)",     "minCost": 250,  "maxCost": 500,    "baseFactor": 1.75, "minPureProfit": 300,  "adsTechShare": 250},
+    {"id": "t3", "label": "₹500 – ₹999 (Jhumkas, Bangles)",   "minCost": 500,  "maxCost": 1000,   "baseFactor": 1.68, "minPureProfit": 420,  "adsTechShare": 330},
+    {"id": "t4", "label": "₹1,000 – ₹1,999 (Classic Sets)",   "minCost": 1000, "maxCost": 2000,   "baseFactor": 1.62, "minPureProfit": 700,  "adsTechShare": 420},
+    {"id": "t5", "label": "₹2,000 – ₹3,999 (Collar/Festive)", "minCost": 2000, "maxCost": 4000,   "baseFactor": 1.52, "minPureProfit": 1250, "adsTechShare": 550},
+    {"id": "t6", "label": "₹4,000+ (Bridal Necklaces)",       "minCost": 4000, "maxCost": 999999, "baseFactor": 1.48, "minPureProfit": 2100, "adsTechShare": 700},
+]
+
+PRICE_ROLLBACK_SNAPSHOT_PATH = os.path.join(DATA_DIR, 'price-rollback-snapshot.json')
+PRICE_BASELINE_SNAPSHOT_PATH = os.path.join(DATA_DIR, 'price-baseline-2.2x-snapshot.json')
+
+
+def get_category_box_cost_inr(category, expenses=None):
+    """Return category-specific luxury packaging box cost in INR."""
+    exp = dict(DEFAULT_PRICING_EXPENSES)
+    if isinstance(expenses, dict):
+        exp.update(expenses)
+    cat = str(category or '').strip().lower()
+    if cat in ('earrings', 'earring', 'rings', 'ring'):
+        return float(exp.get('boxEarringsRingsINR', 60))
+    if cat in ('wristwear', 'bangles', 'bracelets', 'pendants', 'pendant', 'mangalsutra'):
+        return float(exp.get('boxBanglesPendantsINR', 80))
+    if cat in ('necklace', 'necklaces'):
+        return float(exp.get('boxNecklaceINR', 150))
+    return float(exp.get('boxDefaultINR', 100))
+
+
+def compute_product_retail_price(wholesale_inr, category='', settings=None):
+    """
+    Compute (retail_inr, original_strikethrough_inr) for a product under either:
+      - 'tiered' mode: 6-tier expense-backed formula (category box + shipping + ads/tech share + Razorpay gross-up, boutique rounded ₹X49/₹X99)
+      - 'flat' mode:   classic round(wholesale * profitMarkup + profitFlat)
+    """
+    w = float(wholesale_inr or 0.0)
+    if w <= 0:
+        return 0, 0
+
+    st = settings if isinstance(settings, dict) else ((get_stored_metadata() or {}).get('settings') or {})
+    mode = str(st.get('pricingMode', 'flat') or 'flat').strip().lower()
+
+    if mode == 'tiered':
+        exp = dict(DEFAULT_PRICING_EXPENSES)
+        if isinstance(st.get('pricingExpenses'), dict):
+            exp.update(st['pricingExpenses'])
+        tiers = st.get('pricingTiers')
+        if not isinstance(tiers, list) or len(tiers) == 0:
+            tiers = DEFAULT_PRICING_TIERS
+
+        matched_tier = tiers[-1]
+        for t in tiers:
+            try:
+                lo = float(t.get('minCost', 0))
+                hi = float(t.get('maxCost', 9999999))
+                if lo <= w < hi:
+                    matched_tier = t
+                    break
+            except Exception:
+                continue
+
+        base_factor = float(matched_tier.get('baseFactor', 1.65))
+        min_pure_profit = float(matched_tier.get('minPureProfit', 300))
+        ads_tech_share = float(matched_tier.get('adsTechShare', 300))
+
+        box_inr = get_category_box_cost_inr(category, exp)
+        shipping_inr = float(exp.get('shippingINR', 200))
+        rzp_pct = float(exp.get('razorpayPct', 2.5))
+        gst_pct = float(exp.get('gstPct', 3.0))
+        net_keep = max(0.5, 1.0 - (rzp_pct / 100.0) * (1.0 + gst_pct / 100.0))
+
+        raw_p = (max(w * base_factor, w + min_pure_profit) + box_inr + shipping_inr + ads_tech_share) / net_keep
+        if bool(exp.get('roundToBoutique', True)):
+            import math
+            base_100 = int(math.floor(raw_p / 100.0)) * 100
+            cands = [base_100 - 1, base_100 + 49, base_100 + 99, base_100 + 149]
+            retail = min(cands, key=lambda x: abs(x - raw_p) if x >= raw_p - 15 else 999999999)
+            retail = max(int(retail), 499)
+        else:
+            retail = max(int(round(raw_p)), 1)
+    else:
+        profit_markup = float(st.get('profitMarkup', 2.2))
+        profit_flat = float(st.get('profitFlat', 0))
+        retail = max(int(round(w * profit_markup + profit_flat)), 1)
+
+    orig = int(round(retail * 1.1))
+    return retail, orig
+
+
+def _read_snapshot_meta(path):
+    if not os.path.exists(path):
+        return None
+    try:
+        with open(path, 'r', encoding='utf-8') as f:
+            doc = json.load(f)
+        if not isinstance(doc, dict) or not isinstance(doc.get('prices'), dict):
+            return None
+        prev_st = doc.get('previousSettings') or {}
+        return {
+            "createdAt": doc.get('createdAt', ''),
+            "reason": doc.get('reason', ''),
+            "pricingMode": prev_st.get('pricingMode', 'flat'),
+            "profitMarkup": prev_st.get('profitMarkup', 2.2),
+            "profitFlat": prev_st.get('profitFlat', 0),
+            "productCount": len(doc.get('prices', {})),
+            "flat200MinSpendINR": doc.get('previousFlat200MinSpend'),
+        }
+    except Exception:
+        return None
+
+
+def get_pricing_rollback_status(current_settings=None):
+    st = current_settings if isinstance(current_settings, dict) else ((get_stored_metadata() or {}).get('settings') or {})
+    base_meta = _read_snapshot_meta(PRICE_BASELINE_SNAPSHOT_PATH)
+    prev_meta = _read_snapshot_meta(PRICE_ROLLBACK_SNAPSHOT_PATH)
+    return {
+        "currentPricingMode": str(st.get('pricingMode', 'flat') or 'flat').strip().lower(),
+        "hasBaseline": bool(base_meta),
+        "baseline": base_meta,
+        "hasPrevious": bool(prev_meta),
+        "previous": prev_meta,
+        "defaultExpenses": DEFAULT_PRICING_EXPENSES,
+        "defaultTiers": DEFAULT_PRICING_TIERS,
+    }
+
+
+def create_price_rollback_snapshot(conn, sd, reason="recalculate"):
+    """Capture exact pre-change prices & pricing settings so Admin can roll back in 1 click."""
+    prices_map = {}
+    if conn is not None:
+        try:
+            cur = conn.cursor()
+            cur.execute("SELECT id, priceINR, originalPriceINR, usdWholesale FROM products")
+            for pid, p_inr, op_inr, w_inr in cur.fetchall():
+                if pid is not None:
+                    prices_map[str(pid)] = [int(p_inr or 0), int(op_inr or 0), round(float(w_inr or 0.0), 2)]
+        except Exception as e:
+            print(f"[Snapshot DB Read Warning] {e}")
+
+    if isinstance(sd, dict) and isinstance(sd.get('products'), list):
+        for p in sd['products']:
+            if isinstance(p, dict) and p.get('id') is not None:
+                pid = str(p['id'])
+                if pid not in prices_map:
+                    prices_map[pid] = [
+                        int(p.get('priceINR') or 0),
+                        int(p.get('originalPriceINR') or 0),
+                        round(float(p.get('usdWholesale') or 0.0), 2),
+                    ]
+
+    st = (sd.get('settings') if isinstance(sd, dict) else None) or {}
+    prev_mode = str(st.get('pricingMode', 'flat') or 'flat').strip().lower()
+    prev_settings = {
+        "pricingMode": prev_mode,
+        "profitMarkup": float(st.get('profitMarkup', 2.2)),
+        "profitFlat": int(float(st.get('profitFlat', 0))),
+        "pricingExpenses": st.get('pricingExpenses', DEFAULT_PRICING_EXPENSES),
+        "pricingTiers": st.get('pricingTiers', DEFAULT_PRICING_TIERS),
+    }
+
+    prev_flat200_min = None
+    coupons_list = (sd.get('coupons') if isinstance(sd, dict) else None) or ((get_stored_metadata() or {}).get('coupons') or [])
+    for cp in coupons_list:
+        if isinstance(cp, dict) and str(cp.get('code', '')).upper() == 'FLAT200':
+            prev_flat200_min = int(float(cp.get('minSpendINR') or 0))
+            break
+
+    snap_doc = {
+        "createdAt": datetime.now(timezone.utc).isoformat().replace('+00:00', 'Z'),
+        "reason": reason,
+        "previousSettings": prev_settings,
+        "previousFlat200MinSpend": prev_flat200_min,
+        "prices": prices_map,
+    }
+
+    os.makedirs(DATA_DIR, exist_ok=True)
+    tmp_prev = PRICE_ROLLBACK_SNAPSHOT_PATH + '.tmp'
+    with open(tmp_prev, 'w', encoding='utf-8') as f:
+        json.dump(snap_doc, f, ensure_ascii=False)
+    os.replace(tmp_prev, PRICE_ROLLBACK_SNAPSHOT_PATH)
+
+    # Preserve original flat-markup baseline snapshot permanently if not yet saved or currently in flat mode
+    if prev_mode == 'flat' or not os.path.exists(PRICE_BASELINE_SNAPSHOT_PATH):
+        tmp_base = PRICE_BASELINE_SNAPSHOT_PATH + '.tmp'
+        with open(tmp_base, 'w', encoding='utf-8') as bf:
+            json.dump(snap_doc, bf, ensure_ascii=False)
+        os.replace(tmp_base, PRICE_BASELINE_SNAPSHOT_PATH)
+
+    return len(prices_map)
+
+
+def restore_price_rollback_snapshot(conn, target="baseline"):
+    """Restore exact product prices and pricing mode from saved baseline or previous snapshot."""
+    target_norm = str(target or 'baseline').strip().lower()
+    if target_norm == 'previous' and os.path.exists(PRICE_ROLLBACK_SNAPSHOT_PATH):
+        snap_path = PRICE_ROLLBACK_SNAPSHOT_PATH
+        used_target = 'previous'
+    elif os.path.exists(PRICE_BASELINE_SNAPSHOT_PATH):
+        snap_path = PRICE_BASELINE_SNAPSHOT_PATH
+        used_target = 'baseline'
+    elif os.path.exists(PRICE_ROLLBACK_SNAPSHOT_PATH):
+        snap_path = PRICE_ROLLBACK_SNAPSHOT_PATH
+        used_target = 'previous'
+    else:
+        return {"success": False, "error": "No price rollback snapshot found yet."}
+
+    with open(snap_path, 'r', encoding='utf-8') as f:
+        snap_doc = json.load(f)
+
+    prices_map = snap_doc.get('prices') or {}
+    if not prices_map:
+        return {"success": False, "error": "Snapshot contains zero product prices."}
+
+    prev_settings = snap_doc.get('previousSettings') or {}
+    prev_flat200_min = snap_doc.get('previousFlat200MinSpend')
+
+    restored_db = 0
+    if conn is not None:
+        cur = conn.cursor()
+        for pid, vals in prices_map.items():
+            if isinstance(vals, (list, tuple)) and len(vals) >= 2:
+                p_inr = int(vals[0])
+                op_inr = int(vals[1])
+                if p_inr > 0:
+                    cur.execute("UPDATE products SET priceINR = ?, originalPriceINR = ? WHERE id = ?", (p_inr, op_inr, pid))
+                    restored_db += cur.rowcount
+        conn.commit()
+
+    sd = get_stored_data() or {}
+    if 'settings' not in sd or not isinstance(sd['settings'], dict):
+        sd['settings'] = {}
+    sd['settings']['pricingMode'] = str(prev_settings.get('pricingMode', 'flat') or 'flat').strip().lower()
+    sd['settings']['profitMarkup'] = float(prev_settings.get('profitMarkup', 2.2))
+    sd['settings']['profitFlat'] = int(float(prev_settings.get('profitFlat', 0)))
+    if 'pricingExpenses' in prev_settings:
+        sd['settings']['pricingExpenses'] = prev_settings['pricingExpenses']
+    if 'pricingTiers' in prev_settings:
+        sd['settings']['pricingTiers'] = prev_settings['pricingTiers']
+
+    if prev_flat200_min is not None and isinstance(sd.get('coupons'), list):
+        for cp in sd['coupons']:
+            if isinstance(cp, dict) and str(cp.get('code', '')).upper() == 'FLAT200':
+                cp['minSpendINR'] = int(prev_flat200_min)
+
+    restored_sd = 0
+    if isinstance(sd.get('products'), list):
+        for p in sd['products']:
+            if isinstance(p, dict) and p.get('id') is not None:
+                vals = prices_map.get(str(p['id']))
+                if isinstance(vals, (list, tuple)) and len(vals) >= 2 and int(vals[0]) > 0:
+                    p['priceINR'] = int(vals[0])
+                    p['originalPriceINR'] = int(vals[1])
+                    restored_sd += 1
+
+    save_stored_data(sd)
+    return {
+        "success": True,
+        "restored": max(restored_db, restored_sd),
+        "targetUsed": used_target,
+        "snapshotCreatedAt": snap_doc.get('createdAt', ''),
+        "restoredMode": sd['settings']['pricingMode'],
+        "profitMarkup": sd['settings']['profitMarkup'],
+        "profitFlat": sd['settings']['profitFlat'],
+        "rollbackStatus": get_pricing_rollback_status(sd['settings']),
+    }
 
 
 
@@ -10579,6 +10866,28 @@ class SorevaHandler(SimpleHTTPRequestHandler):
         # ----------------------------------------------------
         # API: CZMakers Stock & Pricing Co-Worker Agent Status & Schedule
         # ----------------------------------------------------
+        if parsed.path == '/api/admin/pricing-rollback-status':
+            meta_doc = get_stored_metadata() or {}
+            meta_s = meta_doc.get('settings') or {}
+            flat200_min = 0
+            for _cp in (meta_doc.get('coupons') or []):
+                if isinstance(_cp, dict) and str(_cp.get('code', '')).upper() == 'FLAT200':
+                    flat200_min = int(float(_cp.get('minSpendINR') or 0))
+                    break
+            self._send_json({
+                "success": True,
+                **get_pricing_rollback_status(meta_s),
+                "flat200MinSpendINR": flat200_min,
+                "settings": {
+                    "pricingMode": meta_s.get('pricingMode', 'flat'),
+                    "profitMarkup": meta_s.get('profitMarkup', 2.2),
+                    "profitFlat": meta_s.get('profitFlat', 0),
+                    "pricingExpenses": meta_s.get('pricingExpenses', DEFAULT_PRICING_EXPENSES),
+                    "pricingTiers": meta_s.get('pricingTiers', DEFAULT_PRICING_TIERS),
+                }
+            })
+            return
+
         if parsed.path == '/api/admin/czm-agent/schedule':
             sched_cfg = get_czm_schedule_config()
             self._send_json({
@@ -13146,6 +13455,15 @@ class SorevaHandler(SimpleHTTPRequestHandler):
 
                 conn.commit()
 
+                _flat200_min = 0
+                try:
+                    for _cp in ((get_stored_metadata() or {}).get("coupons") or []):
+                        if isinstance(_cp, dict) and str(_cp.get("code", "")).upper() == "FLAT200":
+                            _flat200_min = int(float(_cp.get("minSpendINR") or 0))
+                            break
+                except Exception:
+                    pass
+
                 self._send_json({
                     "success": True,
                     "token": session_token,
@@ -13159,11 +13477,11 @@ class SorevaHandler(SimpleHTTPRequestHandler):
                     "coupon": {
                         "code": "FLAT200",
                         "discountAmountINR": 200,
-                        "minSpendINR": 0,
+                        "minSpendINR": _flat200_min,
                         "active": True,
-                        "description": "FLAT ₹200 OFF on your first luxury order"
+                        "description": f"FLAT ₹200 OFF on orders ₹{_flat200_min}+" if _flat200_min > 0 else "FLAT ₹200 OFF on your first luxury order"
                     },
-                    "message": "Welcome to Sorèva! Your ₹200 welcome discount (FLAT200) has been applied."
+                    "message": (f"Welcome to Sorèva! Code FLAT200 (₹200 OFF on orders ₹{_flat200_min}+) is ready for your cart." if _flat200_min > 0 else "Welcome to Sorèva! Your ₹200 welcome discount (FLAT200) has been applied.")
                 })
                 return
             except Exception as e:
@@ -14254,6 +14572,7 @@ class SorevaHandler(SimpleHTTPRequestHandler):
                 if check_all:
                     rows = c.execute("""
                         SELECT i.id, i.sku, i.productName, i.status, i.stockQty,
+                               COALESCE(p.category, i.category, '') as category,
                                COALESCE(i.usdWholesale, p.usdWholesale, 0.0) as usdWholesale 
                         FROM inventory i
                         LEFT JOIN products p ON (i.id = p.id OR i.productName = p.name)
@@ -14264,6 +14583,7 @@ class SorevaHandler(SimpleHTTPRequestHandler):
                 else:
                     rows = c.execute("""
                         SELECT i.id, i.sku, i.productName, i.status, i.stockQty,
+                               COALESCE(p.category, i.category, '') as category,
                                COALESCE(i.usdWholesale, p.usdWholesale, 0.0) as usdWholesale 
                         FROM inventory i
                         LEFT JOIN products p ON (i.id = p.id OR i.productName = p.name)
@@ -14276,6 +14596,7 @@ class SorevaHandler(SimpleHTTPRequestHandler):
                 if check_all:
                     rows = c.execute("""
                         SELECT i.id, i.sku, i.productName, i.status, i.stockQty,
+                               COALESCE(p.category, i.category, '') as category,
                                COALESCE(i.usdWholesale, p.usdWholesale, 0.0) as usdWholesale 
                         FROM inventory i
                         LEFT JOIN products p ON (i.id = p.id OR i.productName = p.name)
@@ -14285,6 +14606,7 @@ class SorevaHandler(SimpleHTTPRequestHandler):
                 else:
                     rows = c.execute("""
                         SELECT i.id, i.sku, i.productName, i.status, i.stockQty,
+                               COALESCE(p.category, i.category, '') as category,
                                COALESCE(i.usdWholesale, p.usdWholesale, 0.0) as usdWholesale 
                         FROM inventory i
                         LEFT JOIN products p ON (i.id = p.id OR i.productName = p.name)
@@ -14493,8 +14815,8 @@ class SorevaHandler(SimpleHTTPRequestHandler):
                 orig_inr = None
                 if czm_cost and czm_cost > 0:
                     base_inr = czm_cost
-                    retail_inr = int(round(base_inr * profit_markup + profit_flat))
-                    orig_inr = int(round(retail_inr * 1.1))
+                    _row_cat = item_row['category'] if 'category' in item_row.keys() else ''
+                    retail_inr, orig_inr = compute_product_retail_price(base_inr, _row_cat, settings)
 
                 if is_live:
                     in_stock_count += 1
@@ -14620,8 +14942,10 @@ class SorevaHandler(SimpleHTTPRequestHandler):
                                 gallery = [primary_img, hover_img] if (hover_img and hover_img != primary_img) else ([primary_img] if primary_img else [])
                                 gallery_json = json.dumps(gallery)
 
-                                retail_inr = int(round(discovered_cost * profit_markup + profit_flat)) if discovered_cost > 0 else 2499
-                                orig_inr = int(round(retail_inr * 1.1))
+                                if discovered_cost > 0:
+                                    retail_inr, orig_inr = compute_product_retail_price(discovered_cost, resolved_cat, settings)
+                                else:
+                                    retail_inr, orig_inr = 2499, int(round(2499 * 1.1))
                                 new_badge = 'New Launch' if resolved_subcat == 'Collar Necklaces' else ''
 
                                 existing = c.execute("SELECT id, category, subCategory FROM products WHERE id = ?", (czm_id,)).fetchone()
@@ -14830,8 +15154,7 @@ class SorevaHandler(SimpleHTTPRequestHandler):
                             if isinstance(p.get('more_details'), dict) and p['more_details'].get('czmCostINR') != winr:
                                 p['more_details']['czmCostINR'] = winr
                                 sd_modified = True
-                            ret_inr = int(round(winr * profit_markup + profit_flat))
-                            orig_ret_inr = int(round(ret_inr * 1.1))
+                            ret_inr, orig_ret_inr = compute_product_retail_price(winr, p.get('category', ''), settings)
                             if p.get('priceINR') != ret_inr or p.get('originalPriceINR') != orig_ret_inr:
                                 p['priceINR'] = ret_inr
                                 p['originalPriceINR'] = orig_ret_inr
@@ -14923,19 +15246,52 @@ class SorevaHandler(SimpleHTTPRequestHandler):
                 return
             try:
                 sd = get_stored_data() or {}
-                st = sd.get('settings', {})
-                req_markup = payload.get('profitMarkup') if isinstance(payload, dict) else None
-                req_flat = payload.get('profitFlat') if isinstance(payload, dict) else None
-                profit_markup = float(req_markup if req_markup is not None else st.get('profitMarkup', 2.2))
-                profit_flat = int(float(req_flat if req_flat is not None else st.get('profitFlat', 0)))
                 if 'settings' not in sd or not isinstance(sd['settings'], dict):
                     sd['settings'] = {}
+                st = sd['settings']
+
+                # Capture automatic pre-recalculation snapshot BEFORE modifying any prices or settings
+                snap_count = create_price_rollback_snapshot(conn, sd, reason="admin_recalculate")
+
+                req_mode = payload.get('pricingMode') if isinstance(payload, dict) else None
+                req_markup = payload.get('profitMarkup') if isinstance(payload, dict) else None
+                req_flat = payload.get('profitFlat') if isinstance(payload, dict) else None
+                req_expenses = payload.get('pricingExpenses') if isinstance(payload, dict) else None
+                req_tiers = payload.get('pricingTiers') if isinstance(payload, dict) else None
+                req_flat200_min = payload.get('flat200MinSpendINR') if isinstance(payload, dict) else None
+
+                pricing_mode = str(req_mode if req_mode is not None else st.get('pricingMode', 'flat')).strip().lower()
+                if pricing_mode not in ('tiered', 'flat'):
+                    pricing_mode = 'flat'
+                profit_markup = float(req_markup if req_markup is not None else st.get('profitMarkup', 2.2))
+                profit_flat = int(float(req_flat if req_flat is not None else st.get('profitFlat', 0)))
+
+                merged_exp = dict(DEFAULT_PRICING_EXPENSES)
+                if isinstance(st.get('pricingExpenses'), dict):
+                    merged_exp.update(st['pricingExpenses'])
+                if isinstance(req_expenses, dict):
+                    merged_exp.update(req_expenses)
+
+                active_tiers = req_tiers if (isinstance(req_tiers, list) and len(req_tiers) > 0) else (
+                    st.get('pricingTiers') if (isinstance(st.get('pricingTiers'), list) and len(st.get('pricingTiers')) > 0) else DEFAULT_PRICING_TIERS
+                )
+
+                sd['settings']['pricingMode'] = pricing_mode
                 sd['settings']['profitMarkup'] = profit_markup
                 sd['settings']['profitFlat'] = profit_flat
-                
+                sd['settings']['pricingExpenses'] = merged_exp
+                sd['settings']['pricingTiers'] = active_tiers
+
+                if req_flat200_min is not None and isinstance(sd.get('coupons'), list):
+                    for cp in sd['coupons']:
+                        if isinstance(cp, dict) and str(cp.get('code', '')).upper() == 'FLAT200':
+                            cp['minSpendINR'] = max(0, int(float(req_flat200_min)))
+
                 c = conn.cursor()
                 c.execute("""
-                    SELECT p.id, COALESCE(p.usdWholesale, i.usdWholesale, 0.0) as wholesale
+                    SELECT p.id,
+                           COALESCE(p.category, i.category, '') as category,
+                           COALESCE(p.usdWholesale, i.usdWholesale, 0.0) as wholesale
                     FROM products p
                     LEFT JOIN inventory i ON i.id = p.id
                     WHERE COALESCE(p.usdWholesale, i.usdWholesale, 0.0) > 0
@@ -14943,18 +15299,20 @@ class SorevaHandler(SimpleHTTPRequestHandler):
                 rows = c.fetchall()
                 updated = 0
                 cost_by_id = {}
+                cat_by_id = {}
                 for r in rows:
-                    p_id, wholesale_inr = r
+                    p_id, p_cat, wholesale_inr = r
                     winr = round(float(wholesale_inr), 2)
-                    cost_by_id[str(p_id)] = winr
-                    retail = int(round(winr * profit_markup + profit_flat))
-                    orig = int(round(retail * 1.1))
+                    pid_s = str(p_id)
+                    cost_by_id[pid_s] = winr
+                    cat_by_id[pid_s] = p_cat or ''
+                    retail, orig = compute_product_retail_price(winr, p_cat, sd['settings'])
                     c.execute("UPDATE products SET priceINR = ?, originalPriceINR = ?, usdWholesale = ? WHERE id = ?", (retail, orig, winr, p_id))
                     c.execute("UPDATE inventory SET usdWholesale = ? WHERE id = ?", (winr, p_id))
                     updated += 1
-                
+
                 conn.commit()
-                
+
                 if sd and 'products' in sd:
                     for p in sd.get('products', []):
                         pid = str(p.get('id', ''))
@@ -14963,17 +15321,48 @@ class SorevaHandler(SimpleHTTPRequestHandler):
                             p['usdWholesale'] = round(winr, 2)
                             if isinstance(p.get('more_details'), dict):
                                 p['more_details']['czmCostINR'] = round(winr, 2)
-                            ret = int(round(winr * profit_markup + profit_flat))
-                            or_ret = int(round(ret * 1.1))
+                            p_cat = p.get('category') or cat_by_id.get(pid, '')
+                            ret, or_ret = compute_product_retail_price(winr, p_cat, sd['settings'])
                             p['priceINR'] = ret
                             p['originalPriceINR'] = or_ret
                     save_stored_data(sd)
-                
+
                 conn.close()
-                self._send_json({"success": True, "updated": updated, "profitMarkup": profit_markup, "profitFlat": profit_flat})
+                self._send_json({
+                    "success": True,
+                    "updated": updated,
+                    "snapshotSaved": snap_count,
+                    "pricingMode": pricing_mode,
+                    "profitMarkup": profit_markup,
+                    "profitFlat": profit_flat,
+                    "rollbackStatus": get_pricing_rollback_status(sd['settings']),
+                })
             except Exception as e:
                 import traceback
                 traceback.print_exc()
+                self._send_json({"error": str(e)}, 500)
+            return
+
+        if parsed.path == '/api/admin/rollback-prices':
+            conn = get_db()
+            if not conn:
+                self._send_json({"error": "DB unavailable"}, 500)
+                return
+            try:
+                target = (payload.get('target') if isinstance(payload, dict) else None) or 'baseline'
+                result = restore_price_rollback_snapshot(conn, target=target)
+                conn.close()
+                if result.get('success'):
+                    self._send_json(result)
+                else:
+                    self._send_json(result, 404)
+            except Exception as e:
+                import traceback
+                traceback.print_exc()
+                try:
+                    conn.close()
+                except Exception:
+                    pass
                 self._send_json({"error": str(e)}, 500)
             return
         if parsed.path == '/api/inventory/update':

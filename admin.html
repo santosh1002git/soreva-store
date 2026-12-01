@@ -4927,33 +4927,138 @@
                                 </div>
                             </div>
                             
-                            <!-- WHOLESALE PROFIT CONFIGURATION -->
-                            <div style="border-top: 1px dashed rgba(255,255,255,0.12); padding-top: 16px; margin-top: 16px; margin-bottom: 16px;">
-                                <div style="display: flex; align-items: center; justify-content: space-between; margin-bottom: 12px;">
-                                    <h5 style="margin: 0; font-size: 0.95rem; color: #c5a059; display: flex; align-items: center; gap: 8px;">
-                                        <i class="fa-solid fa-chart-line"></i> Wholesale Profit Adjustment
+                            <!-- WHOLESALE PROFIT & 6-TIER EXPENSE-BACKED PRICING ENGINE -->
+                            <div style="border-top: 1px dashed rgba(255,255,255,0.14); padding-top: 18px; margin-top: 18px; margin-bottom: 18px;">
+                                <div style="display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; margin-bottom: 12px;">
+                                    <h5 style="margin: 0; font-size: 0.96rem; color: #f4c6cf; display: flex; align-items: center; gap: 8px;">
+                                        <i class="fa-solid fa-chart-line"></i> Wholesale Pricing &amp; Expense Engine
                                     </h5>
-                                    <span class="badge" style="background: rgba(197,160,89,0.2); color: #c5a059; padding: 3px 10px; border-radius: 12px; font-size: 0.72rem; font-weight: 600;">Pricing Engine</span>
+                                    <span id="pricingActiveModeBadge" class="badge" style="background: rgba(244,198,207,0.16); color: #f4c6cf; border: 1px solid rgba(244,198,207,0.35); padding: 4px 11px; border-radius: 999px; font-size: 0.72rem; font-weight: 600;">6-Tier Expense-Backed</span>
                                 </div>
-                                <div class="form-row-2">
-                                    <div class="form-group">
-                                        <label for="settingProfitMarkup">Profit Markup Multiplier *</label>
-                                        <input type="number" id="settingProfitMarkup" class="admin-input" step="0.1" value="2.2" placeholder="2.2">
-                                        <div style="font-size: 0.74rem; color: var(--admin-muted); margin-top: 5px;">
-                                            Multiplied over CZMakers base wholesale cost (e.g. 2.2x).
+
+                                <div class="form-group" style="margin-bottom: 14px;">
+                                    <label for="settingPricingMode">Active Pricing Strategy *</label>
+                                    <select id="settingPricingMode" class="admin-input" onchange="togglePricingModeUI()">
+                                        <option value="tiered">6-Tier Expense-Backed Pricing (Covers Box, ₹200 Ship, 2.5% Razorpay &amp; ₹19k/mo Ads+Tech)</option>
+                                        <option value="flat">Classic Flat Multiplier (Wholesale × Multiplier + Flat ₹)</option>
+                                    </select>
+                                </div>
+
+                                <!-- TIERED EXPENSE-BACKED CONFIG -->
+                                <div id="tieredPricingConfigBlock" style="background: rgba(255,255,255,0.03); border: 1px solid rgba(255,255,255,0.1); border-radius: 10px; padding: 14px; margin-bottom: 14px;">
+                                    <div style="display: flex; align-items: center; justify-content: space-between; margin-bottom: 10px; flex-wrap: wrap; gap: 8px;">
+                                        <span style="font-size: 0.8rem; font-weight: 600; color: #e5e7eb;">1. Per-Order Fulfilment &amp; Gateway Expenses</span>
+                                        <label style="display: inline-flex; align-items: center; gap: 6px; font-size: 0.76rem; color: #d1d5db; cursor: pointer; margin: 0;">
+                                            <input type="checkbox" id="expRoundBoutique" checked> Round to ₹X49 / ₹X99 boutique prices
+                                        </label>
+                                    </div>
+                                    <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(125px, 1fr)); gap: 10px; margin-bottom: 14px;">
+                                        <div class="form-group" style="margin-bottom: 0;">
+                                            <label style="font-size: 0.73rem;">Earrings/Rings Box (₹)</label>
+                                            <input type="number" id="expBoxEarrings" class="admin-input" step="1" value="60">
+                                        </div>
+                                        <div class="form-group" style="margin-bottom: 0;">
+                                            <label style="font-size: 0.73rem;">Bangles/Pendants Box (₹)</label>
+                                            <input type="number" id="expBoxBangles" class="admin-input" step="1" value="80">
+                                        </div>
+                                        <div class="form-group" style="margin-bottom: 0;">
+                                            <label style="font-size: 0.73rem;">Necklace Box (₹)</label>
+                                            <input type="number" id="expBoxNecklace" class="admin-input" step="1" value="150">
+                                        </div>
+                                        <div class="form-group" style="margin-bottom: 0;">
+                                            <label style="font-size: 0.73rem;">Shipping / Order (₹)</label>
+                                            <input type="number" id="expShippingINR" class="admin-input" step="1" value="200">
+                                        </div>
+                                        <div class="form-group" style="margin-bottom: 0;">
+                                            <label style="font-size: 0.73rem;">Razorpay Fee (%)</label>
+                                            <input type="number" id="expRazorpayPct" class="admin-input" step="0.1" value="2.5">
+                                        </div>
+                                        <div class="form-group" style="margin-bottom: 0;">
+                                            <label style="font-size: 0.73rem;">FLAT200 Min Spend (₹)</label>
+                                            <input type="number" id="expFlat200MinSpend" class="admin-input" step="1" value="1299">
                                         </div>
                                     </div>
-                                    <div class="form-group">
-                                        <label for="settingProfitFlat">Flat Profit Addition (₹) *</label>
-                                        <input type="number" id="settingProfitFlat" class="admin-input" step="1" value="0" placeholder="0">
-                                        <div style="font-size: 0.74rem; color: var(--admin-muted); margin-top: 5px;">
-                                            Flat fee added after the multiplier. Retail Price = (Cost × Multiplier) + Flat Fee.
+
+                                    <div style="display: flex; align-items: center; justify-content: space-between; margin-bottom: 8px; flex-wrap: wrap; gap: 8px;">
+                                        <span style="font-size: 0.8rem; font-weight: 600; color: #e5e7eb;">2. Monthly Fixed &amp; Marketing Overhead (<span id="expMonthlyTotalLabel" style="color: #f4c6cf;">₹19,000/mo</span>)</span>
+                                    </div>
+                                    <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(145px, 1fr)); gap: 10px; margin-bottom: 14px;">
+                                        <div class="form-group" style="margin-bottom: 0;">
+                                            <label style="font-size: 0.73rem;">Marketing / Mo (₹)</label>
+                                            <input type="number" id="expMonthlyMarketing" class="admin-input" step="500" value="15000" oninput="updateMonthlyOverheadTotalLabel()">
+                                        </div>
+                                        <div class="form-group" style="margin-bottom: 0;">
+                                            <label style="font-size: 0.73rem;">Site Hosting / Mo (₹)</label>
+                                            <input type="number" id="expMonthlyHosting" class="admin-input" step="100" value="2000" oninput="updateMonthlyOverheadTotalLabel()">
+                                        </div>
+                                        <div class="form-group" style="margin-bottom: 0;">
+                                            <label style="font-size: 0.73rem;">AI Management / Mo (₹)</label>
+                                            <input type="number" id="expMonthlyAi" class="admin-input" step="100" value="2000" oninput="updateMonthlyOverheadTotalLabel()">
+                                        </div>
+                                    </div>
+
+                                    <div style="display: flex; align-items: center; justify-content: space-between; margin-bottom: 8px; flex-wrap: wrap; gap: 8px;">
+                                        <span style="font-size: 0.8rem; font-weight: 600; color: #e5e7eb;">3. Sliding Wholesale Tiers (Factor + Guaranteed Profit Floor + Ads/Tech Share)</span>
+                                        <button type="button" class="btn-admin-outline" onclick="resetPricingTiersToDefault()" style="font-size: 0.72rem; padding: 3px 9px;">
+                                            <i class="fa-solid fa-arrow-rotate-left"></i> Reset Default 6 Tiers
+                                        </button>
+                                    </div>
+                                    <div style="overflow-x: auto;">
+                                        <table style="width: 100%; border-collapse: collapse; font-size: 0.77rem;">
+                                            <thead>
+                                                <tr style="border-bottom: 1px solid rgba(255,255,255,0.12); color: #9ca3af; text-align: left;">
+                                                    <th style="padding: 6px 6px;">Tier</th>
+                                                    <th style="padding: 6px 6px;">Min Cost (₹)</th>
+                                                    <th style="padding: 6px 6px;">Max Cost (₹)</th>
+                                                    <th style="padding: 6px 6px;">Base Factor (x)</th>
+                                                    <th style="padding: 6px 6px;">Min Profit (₹)</th>
+                                                    <th style="padding: 6px 6px;">Ads+Tech (₹)</th>
+                                                </tr>
+                                            </thead>
+                                            <tbody id="pricingTiersTableBody"></tbody>
+                                        </table>
+                                    </div>
+                                    <div style="font-size: 0.72rem; color: var(--admin-muted); margin-top: 8px;">
+                                        Formula: <code>(max(Cost × Factor, Cost + Min Profit) + Category Box + Shipping + Ads/Tech) ÷ (1 − Gateway%)</code>
+                                    </div>
+                                </div>
+
+                                <!-- CLASSIC FLAT MULTIPLIER CONFIG -->
+                                <div id="flatPricingConfigBlock" style="display: none; background: rgba(255,255,255,0.03); border: 1px solid rgba(255,255,255,0.1); border-radius: 10px; padding: 14px; margin-bottom: 14px;">
+                                    <div class="form-row-2">
+                                        <div class="form-group" style="margin-bottom: 0;">
+                                            <label for="settingProfitMarkup">Profit Markup Multiplier *</label>
+                                            <input type="number" id="settingProfitMarkup" class="admin-input" step="0.1" value="2.2" placeholder="2.2">
+                                            <div style="font-size: 0.74rem; color: var(--admin-muted); margin-top: 5px;">
+                                                Multiplied over CZMakers base wholesale cost (e.g. 2.2x).
+                                            </div>
+                                        </div>
+                                        <div class="form-group" style="margin-bottom: 0;">
+                                            <label for="settingProfitFlat">Flat Profit Addition (₹) *</label>
+                                            <input type="number" id="settingProfitFlat" class="admin-input" step="1" value="0" placeholder="0">
+                                            <div style="font-size: 0.74rem; color: var(--admin-muted); margin-top: 5px;">
+                                                Retail Price = (Cost × Multiplier) + Flat Fee.
+                                            </div>
                                         </div>
                                     </div>
                                 </div>
-                                <div style="margin-top: 10px; text-align: right;">
-                                    <button class="btn-admin-outline" type="button" onclick="recalculateCatalogPrices()" style="font-size: 0.8rem; padding: 6px 12px; display: inline-flex; align-items: center; gap: 6px; border-color: #c5a059; color: #c5a059;">
-                                        <i class="fa-solid fa-calculator"></i> Apply to Entire Catalog Now
+
+                                <!-- ROLLBACK SAFETY BANNER & APPLY ACTIONS -->
+                                <div id="pricingRollbackBanner" style="background: rgba(255,255,255,0.04); border: 1px solid rgba(255,255,255,0.12); border-radius: 10px; padding: 11px 13px; display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 10px;">
+                                    <div id="pricingRollbackInfoText" style="font-size: 0.76rem; color: #d1d5db; line-height: 1.45;">
+                                        <i class="fa-solid fa-shield-halved" style="color: #f4c6cf;"></i> Automatic snapshot protection enabled — exact prior prices are backed up before every recalculation.
+                                    </div>
+                                    <div style="display: flex; align-items: center; gap: 8px; flex-wrap: wrap;">
+                                        <button id="btnRollbackBaselinePrices" class="btn-admin-outline" type="button" onclick="rollbackCatalogPrices('baseline')" style="display: none; font-size: 0.78rem; padding: 6px 12px; align-items: center; gap: 6px; border-color: rgba(248,113,113,0.55); color: #fca5a5;">
+                                            <i class="fa-solid fa-rotate-left"></i> Rollback to Original 2.2x Prices
+                                        </button>
+                                        <button id="btnRollbackPreviousPrices" class="btn-admin-outline" type="button" onclick="rollbackCatalogPrices('previous')" style="display: none; font-size: 0.78rem; padding: 6px 12px; align-items: center; gap: 6px; border-color: rgba(255,255,255,0.28); color: #e5e7eb;">
+                                            <i class="fa-solid fa-clock-rotate-left"></i> Undo Last Change
+                                        </button>
+                                        <button id="btnRecalculateCatalogPrices" class="btn-admin-outline" type="button" onclick="recalculateCatalogPrices()" style="font-size: 0.8rem; padding: 7px 14px; display: inline-flex; align-items: center; gap: 6px; border-color: #f4c6cf; color: #111827; background: #f4c6cf; font-weight: 600;">
+                                            <i class="fa-solid fa-calculator"></i> Apply to Entire Catalog Now
+                                        </button>
+                                    </div>
                                 </div>
                             </div>
 
@@ -6818,7 +6923,7 @@
     <div class="toast-container" id="adminToastContainer"></div>
 
     <!-- Scripts -->
-    <script src="admin.js?v=v114_inv_subtotal_fix"></script>
+    <script src="admin.js?v=v115_tiered_pricing_rollback"></script>
 
     </body>
 </html>
