@@ -1274,67 +1274,35 @@ def is_code_like_product_name(name):
     return False
 
 
-def generate_indo_italian_name(prod_id, category="", sub_category="", plating="gold", stone_color="Full White"):
+from scripts.luxury_naming import (
+    allocate_unique_luxury_name,
+    ensure_catalog_unique_names,
+    is_code_or_placeholder_name,
+    load_existing_catalog_name_registry,
+)
+
+
+def generate_indo_italian_name(
+    prod_id,
+    category="",
+    sub_category="",
+    plating="gold",
+    stone_color="Full White",
+    used_names_lower=None,
+    used_base_names_lower=None,
+):
     """
-    Deterministically generates a concise 2-3 word luxury Indo-Italian portmanteau name
-    inspired by Swarovski & Italian-Indian haute joaillerie, strictly aligned with the
-    product's category and subCategory.
+    Deterministically allocates a 3-to-4 word collision-free Sorèva Haute Joaillerie name
+    from 165,000+ combinations per subcategory, checking `used_names_lower` / `used_base_names_lower`
+    when provided so no product ever collides with an existing catalog title.
     """
-    pid_s = str(prod_id or "0").strip()
-    num_m = re.search(r'(\d+)', pid_s)
-    seed_num = int(num_m.group(1)) if num_m else sum(ord(ch) * (i + 1) for i, ch in enumerate(pid_s))
-
-    p_idx = (seed_num * 37 + 13) % len(INDO_ITALIAN_PORTMANTEAUS)
-    portmanteau = INDO_ITALIAN_PORTMANTEAUS[p_idx]
-
-    sub_l = str(sub_category or "").strip().lower()
-    cat_l = str(category or "").strip().lower()
-
-    if sub_l in SUBCAT_NOUN_VARIANTS:
-        nouns = SUBCAT_NOUN_VARIANTS[sub_l]
-    elif "collar" in sub_l:
-        nouns = SUBCAT_NOUN_VARIANTS["collar necklaces"]
-    elif "classic" in sub_l:
-        nouns = SUBCAT_NOUN_VARIANTS["classic necklaces"]
-    elif "bridal" in sub_l:
-        nouns = SUBCAT_NOUN_VARIANTS["bridal necklaces"]
-    elif "traditional" in sub_l:
-        nouns = SUBCAT_NOUN_VARIANTS["traditional necklaces"]
-    elif "aurous" in sub_l:
-        nouns = SUBCAT_NOUN_VARIANTS["aurous collection"]
-    elif "jhumka" in sub_l:
-        nouns = SUBCAT_NOUN_VARIANTS["jhumka earrings"]
-    elif "tops" in sub_l or "stud" in sub_l:
-        nouns = SUBCAT_NOUN_VARIANTS["tops & studs"]
-    elif "big" in sub_l and "earring" in sub_l:
-        nouns = SUBCAT_NOUN_VARIANTS["big size earrings"]
-    elif "small" in sub_l and "earring" in sub_l:
-        nouns = SUBCAT_NOUN_VARIANTS["small earrings"]
-    elif "earring" in sub_l or cat_l in ("earrings", "earring"):
-        nouns = SUBCAT_NOUN_VARIANTS["medium earrings"]
-    elif "combo" in sub_l:
-        nouns = SUBCAT_NOUN_VARIANTS["bracelets & rings combo"]
-    elif "bangle" in sub_l:
-        nouns = SUBCAT_NOUN_VARIANTS["cz bangles"]
-    elif "bracelet" in sub_l or cat_l in ("wristwear", "bracelets"):
-        nouns = SUBCAT_NOUN_VARIANTS["cz bracelets"]
-    elif "mangalsutra" in sub_l:
-        nouns = SUBCAT_NOUN_VARIANTS["cz mangalsutra"]
-    elif "broad chain" in sub_l:
-        nouns = SUBCAT_NOUN_VARIANTS["pendants with broad chain"]
-    elif "medium chain" in sub_l:
-        nouns = SUBCAT_NOUN_VARIANTS["pendants with medium chain"]
-    elif "pendant" in sub_l or cat_l in ("pendants", "pendant"):
-        nouns = SUBCAT_NOUN_VARIANTS["cz pendant sets"]
-    elif "ring" in sub_l or cat_l in ("rings", "finger-rings", "ring"):
-        nouns = SUBCAT_NOUN_VARIANTS["cz finger rings"]
-    elif cat_l in ("necklace", "necklaces"):
-        nouns = SUBCAT_NOUN_VARIANTS["classic necklaces"]
-    else:
-        nouns = ["Crystal Jewel"]
-
-    noun = nouns[(seed_num * 53 + 7) % len(nouns)]
-    return f"{portmanteau} {noun}"
+    return allocate_unique_luxury_name(
+        seed_id=prod_id,
+        category=category,
+        sub_category=sub_category,
+        used_names_lower=used_names_lower,
+        used_base_names_lower=used_base_names_lower,
+    )
 
 
 def init_extended_tables():
@@ -1673,12 +1641,15 @@ def init_extended_tables():
             md_bangle_updates = []
             inv_name_updates = []
             db_prod_map = {}
+            startup_used_names = set()
+            startup_used_base_names = set()
             for pr in all_prod_rows:
                 pid_val = pr['id']
                 cat_val = pr['category'] or ''
                 sub_val = pr['subCategory'] or ''
                 plat_val = pr['plating'] or 'gold'
                 cur_name = (pr['name'] or '').strip()
+                cur_base_name = (pr['baseName'] or '').strip() or cur_name.split(' — ')[0].strip()
                 pr_bsz = extract_product_bangle_size(dict(pr))
                 if pr_bsz and pr['more_details']:
                     try:
@@ -1689,12 +1660,37 @@ def init_extended_tables():
                             md_bangle_updates.append((json.dumps(md_obj, ensure_ascii=False), pid_val))
                     except Exception:
                         pass
-                has_variant_group = bool(pr['designGroup'] or (' — ' in cur_name))
-                if has_variant_group and cur_name and not is_code_like_product_name(cur_name):
+                if (
+                    cur_name
+                    and not is_code_like_product_name(cur_name)
+                    and not is_code_or_placeholder_name(cur_name)
+                    and cur_name.lower() not in startup_used_names
+                ):
                     target_name = cur_name
+                    startup_used_names.add(target_name.lower())
+                    if cur_base_name:
+                        startup_used_base_names.add(cur_base_name.lower())
+                    target_base_name = cur_base_name or target_name.split(' — ')[0].strip()
                     target_desc = pr['description'] or f"Exquisitely crafted from the Sorèva Haute Joaillerie collection, the {target_name} features hand-set AAA+ Austrian Cubic Zirconia crystals."
                 else:
-                    target_name = generate_indo_italian_name(pid_val, cat_val, sub_val, plat_val)
+                    fresh_bn = allocate_unique_luxury_name(
+                        seed_id=pid_val,
+                        category=cat_val,
+                        sub_category=sub_val,
+                        used_names_lower=startup_used_names,
+                        used_base_names_lower=startup_used_base_names,
+                    )
+                    if pr['designGroup'] and pr['variantColor']:
+                        cand_var_nm = f"{fresh_bn} — {pr['variantColor']}"
+                        if cand_var_nm.lower() not in startup_used_names:
+                            target_name = cand_var_nm
+                            startup_used_names.add(target_name.lower())
+                        else:
+                            target_name = fresh_bn
+                        target_base_name = fresh_bn
+                    else:
+                        target_name = fresh_bn
+                        target_base_name = fresh_bn
                     cur_desc = pr['description'] or ''
                     if cur_name and cur_name in cur_desc and cur_name != target_name:
                         target_desc = cur_desc.replace(cur_name, target_name)
@@ -1703,8 +1699,8 @@ def init_extended_tables():
                         target_desc = f"Exquisitely crafted from the Sorèva Haute Joaillerie collection, the {target_name} features hand-set AAA+ Austrian Cubic Zirconia crystals in a hypoallergenic anti-tarnish {plat_label} finish."
                     else:
                         target_desc = cur_desc
-                if cur_name != target_name or (pr['description'] or '') != target_desc:
-                    name_updates.append((target_name, target_desc, pid_val))
+                if cur_name != target_name or (pr['baseName'] or '') != target_base_name or (pr['description'] or '') != target_desc:
+                    name_updates.append((target_name, target_base_name, target_desc, pid_val))
                 inv_name_updates.append((target_name, pid_val))
                 db_prod_map[pid_val] = {
                     'name': target_name,
@@ -1714,7 +1710,7 @@ def init_extended_tables():
                     'badge': pr['badge'] if pr['badge'] is not None else '',
                     'stoneColor': pr['stoneColor'],
                     'designGroup': pr['designGroup'],
-                    'baseName': pr['baseName'],
+                    'baseName': target_base_name,
                     'variantColor': pr['variantColor'],
                     'variantHex': pr['variantHex'],
                     'variantCount': pr['variantCount'],
@@ -1723,7 +1719,7 @@ def init_extended_tables():
                     'bangleSize': pr_bsz
                 }
             if name_updates:
-                c.executemany("UPDATE products SET name = ?, description = ? WHERE id = ?", name_updates)
+                c.executemany("UPDATE products SET name = ?, baseName = ?, description = ? WHERE id = ?", name_updates)
             if md_bangle_updates:
                 c.executemany("UPDATE products SET more_details = ? WHERE id = ?", md_bangle_updates)
             if inv_name_updates:
@@ -1770,13 +1766,18 @@ def init_extended_tables():
                                 sp['more_details']['bangleSize'] = sp_bsz
                                 sp['more_details']['size'] = sp_bsz
                                 sd_changed = True
-                            target_sp_name = db_info['name'] or sp.get('name')
+                        if db_info and db_info.get('name'):
+                            target_sp_name = db_info['name']
+                        elif sp.get('name') and not is_code_or_placeholder_name(sp.get('name')) and str(sp.get('name')).strip().lower() not in startup_used_names:
+                            target_sp_name = str(sp.get('name')).strip()
+                            startup_used_names.add(target_sp_name.lower())
                         else:
-                            target_sp_name = sp.get('name') if (sp.get('designGroup') and sp.get('name')) else generate_indo_italian_name(
-                                sp_id,
-                                sp.get('category', ''),
-                                sp.get('subCategory', ''),
-                                sp.get('plating', 'gold')
+                            target_sp_name = allocate_unique_luxury_name(
+                                seed_id=sp_id,
+                                category=sp.get('category', ''),
+                                sub_category=sp.get('subCategory', ''),
+                                used_names_lower=startup_used_names,
+                                used_base_names_lower=startup_used_base_names,
                             )
                         cur_sp_desc = str(sp.get('description', ''))
                         old_n = sp.get('name', '')
@@ -15169,6 +15170,7 @@ class SorevaHandler(SimpleHTTPRequestHandler):
             # Category scanning for new arrivals & accurate subCategory updates
             new_discovered = []
             from scripts.czm_sync_agent import ALL_CZM_CATEGORIES as CZM_SCAN_CATEGORIES, DATA_CAT_MAP, BYPASS_DATA_CATS
+            scan_used_names, scan_used_base_names, _ = load_existing_catalog_name_registry(conn=conn)
 
             if scan_categories:
                 if canonical_cat and canonical_cat not in ('all', ''):
@@ -15226,8 +15228,6 @@ class SorevaHandler(SimpleHTTPRequestHandler):
                                 raw_card_price = float(dp.group(1)) if dp else 0.0
                                 discovered_cost = round(raw_card_price, 2) if page_curr == "INR" else convert_czm_usd_to_inr(raw_card_price)
 
-                                name = generate_indo_italian_name(czm_id, resolved_cat, resolved_subcat)
-
                                 img_m = re.search(r'<img[^>]+(?:src|data-src)=[\"\']([^\"\']+)[\"\']', part)
                                 img_thumb = img_m.group(1) if img_m else ""
                                 primary_img = (
@@ -15256,8 +15256,19 @@ class SorevaHandler(SimpleHTTPRequestHandler):
                                     retail_inr, orig_inr = 2499, int(round(2499 * 1.1))
                                 new_badge = 'New Launch'
 
-                                existing = c.execute("SELECT id, category, subCategory FROM products WHERE id = ?", (czm_id,)).fetchone()
+                                existing = c.execute("SELECT id, name, category, subCategory FROM products WHERE id = ?", (czm_id,)).fetchone()
                                 if existing:
+                                    ex_nm = str(existing['name'] or '').strip()
+                                    if ex_nm and not is_code_or_placeholder_name(ex_nm):
+                                        name = ex_nm
+                                    else:
+                                        name = allocate_unique_luxury_name(
+                                            seed_id=czm_id,
+                                            category=resolved_cat,
+                                            sub_category=resolved_subcat,
+                                            used_names_lower=scan_used_names,
+                                            used_base_names_lower=scan_used_base_names,
+                                        )
                                     c.execute("""
                                         UPDATE products 
                                         SET name = ?,
@@ -15296,6 +15307,13 @@ class SorevaHandler(SimpleHTTPRequestHandler):
                                         WHERE id = ? OR sku = ? OR sku = ?
                                     """, (name, resolved_cat, resolved_subcat, discovered_cost, discovered_cost, sync_time_iso, czm_id, sku, model_sku))
                                 else:
+                                    name = allocate_unique_luxury_name(
+                                        seed_id=f"new_stock::{czm_id}::{sync_time_iso}",
+                                        category=resolved_cat,
+                                        sub_category=resolved_subcat,
+                                        used_names_lower=scan_used_names,
+                                        used_base_names_lower=scan_used_base_names,
+                                    )
                                     c.execute("""
                                         INSERT OR IGNORE INTO products (
                                             id, name, category, subCategory, priceINR, originalPriceINR,
@@ -15411,10 +15429,14 @@ class SorevaHandler(SimpleHTTPRequestHandler):
                                 p['subCategory'] = subcat_val
                                 sd_modified = True
 
-                        # Ensure Indo-Italian portmanteau name is synchronized while preserving multi-variant color suffixes
-                        target_p_name = db_name_map.get(p_id) or db_name_map.get(p_db_id) or generate_indo_italian_name(p_id, p.get('category', ''), p.get('subCategory', ''), p.get('plating', 'gold'))
-                        if p.get('baseName') and p.get('variantColor') and ' — ' in str(p.get('name', '')):
-                            target_p_name = f"{p['baseName']} — {p['variantColor']}"
+                        # Synchronize unique luxury product title from SQLite without clobbering qualified variant suffixes
+                        target_p_name = db_name_map.get(p_id) or db_name_map.get(p_db_id) or p.get('name') or allocate_unique_luxury_name(
+                            seed_id=p_id,
+                            category=p.get('category', ''),
+                            sub_category=p.get('subCategory', ''),
+                            used_names_lower=scan_used_names,
+                            used_base_names_lower=scan_used_base_names,
+                        )
                         if target_p_name and p.get('name') != target_p_name:
                             p['name'] = target_p_name
                             sd_modified = True
@@ -15502,6 +15524,10 @@ class SorevaHandler(SimpleHTTPRequestHandler):
                             newly_added_ids=new_discovered
                         )
                         refresh_homepage_curations(
+                            conn=conn,
+                            sd_products=sd.get('products', [])
+                        )
+                        ensure_catalog_unique_names(
                             conn=conn,
                             sd_products=sd.get('products', [])
                         )
@@ -15668,6 +15694,50 @@ class SorevaHandler(SimpleHTTPRequestHandler):
                     self._send_json(result)
                 else:
                     self._send_json(result, 404)
+            except Exception as e:
+                import traceback
+                traceback.print_exc()
+                try:
+                    conn.close()
+                except Exception:
+                    pass
+                self._send_json({"error": str(e)}, 500)
+            return
+        if parsed.path == '/api/admin/products/refresh-unique-names':
+            conn = get_db()
+            if not conn:
+                self._send_json({"error": "DB unavailable"}, 500)
+                return
+            try:
+                force_all = bool(payload.get('forceRefreshAll', False)) if isinstance(payload, dict) else False
+                sd = get_stored_data() or {}
+                sd_prods = sd.get('products', [])
+                prior_names = set()
+                if force_all:
+                    prior_names, _, _ = load_existing_catalog_name_registry(conn=conn, sd_products=sd_prods)
+                nonce = f"admin_refresh::{datetime.utcnow().isoformat()}Z" if force_all else ""
+                updated_cnt = ensure_catalog_unique_names(
+                    conn=conn,
+                    sd_products=sd_prods,
+                    force_refresh_all=force_all,
+                    avoid_names_lower=prior_names if force_all else None,
+                    seed_nonce=nonce,
+                )
+                if sd_prods:
+                    sd['lastUpdated'] = datetime.utcnow().isoformat() + 'Z'
+                    save_stored_data(sd)
+                c = conn.cursor()
+                total_db, distinct_db = c.execute("SELECT COUNT(*), COUNT(DISTINCT LOWER(name)) FROM products").fetchone()
+                conn.close()
+                self._send_json({
+                    "success": True,
+                    "forceRefreshAll": force_all,
+                    "updatedCount": updated_cnt,
+                    "totalProducts": total_db,
+                    "distinctNames": distinct_db,
+                    "duplicateCount": int(total_db - distinct_db),
+                    "sampleTitles": [p.get('name') for p in sd_prods[:8] if isinstance(p, dict)],
+                })
             except Exception as e:
                 import traceback
                 traceback.print_exc()

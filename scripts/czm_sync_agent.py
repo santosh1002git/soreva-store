@@ -1089,67 +1089,33 @@ SUBCAT_NOUN_VARIANTS = {
 }
 
 
-def generate_indo_italian_name(prod_id, category="", sub_category="", plating="gold", stone_color="Full White"):
+try:
+    from scripts.luxury_naming import (
+        allocate_unique_luxury_name,
+        ensure_catalog_unique_names,
+        is_code_or_placeholder_name,
+        load_existing_catalog_name_registry,
+    )
+except ImportError:
+    from luxury_naming import (
+        allocate_unique_luxury_name,
+        ensure_catalog_unique_names,
+        is_code_or_placeholder_name,
+        load_existing_catalog_name_registry,
+    )
+
+
+def generate_indo_italian_name(prod_id, category="", sub_category="", plating="gold", stone_color="Full White", used_names_lower=None):
     """
-    Deterministically generates a concise 2-3 word luxury Indo-Italian portmanteau name
-    inspired by Swarovski & Italian-Indian haute joaillerie, strictly aligned with the
-    product's category and subCategory.
+    Deterministically allocates a 3-to-4 word collision-free Sorèva Haute Joaillerie name
+    from 165,000+ combinations per subcategory.
     """
-    pid_s = str(prod_id or "0").strip()
-    num_m = re.search(r'(\d+)', pid_s)
-    seed_num = int(num_m.group(1)) if num_m else sum(ord(ch) * (i + 1) for i, ch in enumerate(pid_s))
-
-    p_idx = (seed_num * 37 + 13) % len(INDO_ITALIAN_PORTMANTEAUS)
-    portmanteau = INDO_ITALIAN_PORTMANTEAUS[p_idx]
-
-    sub_l = str(sub_category or "").strip().lower()
-    cat_l = str(category or "").strip().lower()
-
-    if sub_l in SUBCAT_NOUN_VARIANTS:
-        nouns = SUBCAT_NOUN_VARIANTS[sub_l]
-    elif "collar" in sub_l:
-        nouns = SUBCAT_NOUN_VARIANTS["collar necklaces"]
-    elif "classic" in sub_l:
-        nouns = SUBCAT_NOUN_VARIANTS["classic necklaces"]
-    elif "bridal" in sub_l:
-        nouns = SUBCAT_NOUN_VARIANTS["bridal necklaces"]
-    elif "traditional" in sub_l:
-        nouns = SUBCAT_NOUN_VARIANTS["traditional necklaces"]
-    elif "aurous" in sub_l:
-        nouns = SUBCAT_NOUN_VARIANTS["aurous collection"]
-    elif "jhumka" in sub_l:
-        nouns = SUBCAT_NOUN_VARIANTS["jhumka earrings"]
-    elif "tops" in sub_l or "stud" in sub_l:
-        nouns = SUBCAT_NOUN_VARIANTS["tops & studs"]
-    elif "big" in sub_l and "earring" in sub_l:
-        nouns = SUBCAT_NOUN_VARIANTS["big size earrings"]
-    elif "small" in sub_l and "earring" in sub_l:
-        nouns = SUBCAT_NOUN_VARIANTS["small earrings"]
-    elif "earring" in sub_l or cat_l in ("earrings", "earring"):
-        nouns = SUBCAT_NOUN_VARIANTS["medium earrings"]
-    elif "combo" in sub_l:
-        nouns = SUBCAT_NOUN_VARIANTS["bracelets & rings combo"]
-    elif "bangle" in sub_l:
-        nouns = SUBCAT_NOUN_VARIANTS["cz bangles"]
-    elif "bracelet" in sub_l or cat_l in ("wristwear", "bracelets"):
-        nouns = SUBCAT_NOUN_VARIANTS["cz bracelets"]
-    elif "mangalsutra" in sub_l:
-        nouns = SUBCAT_NOUN_VARIANTS["cz mangalsutra"]
-    elif "broad chain" in sub_l:
-        nouns = SUBCAT_NOUN_VARIANTS["pendants with broad chain"]
-    elif "medium chain" in sub_l:
-        nouns = SUBCAT_NOUN_VARIANTS["pendants with medium chain"]
-    elif "pendant" in sub_l or cat_l in ("pendants", "pendant"):
-        nouns = SUBCAT_NOUN_VARIANTS["cz pendant sets"]
-    elif "ring" in sub_l or cat_l in ("rings", "finger-rings", "ring"):
-        nouns = SUBCAT_NOUN_VARIANTS["cz finger rings"]
-    elif cat_l in ("necklace", "necklaces"):
-        nouns = SUBCAT_NOUN_VARIANTS["classic necklaces"]
-    else:
-        nouns = ["Crystal Jewel"]
-
-    noun = nouns[(seed_num * 53 + 7) % len(nouns)]
-    return f"{portmanteau} {noun}"
+    return allocate_unique_luxury_name(
+        seed_id=prod_id,
+        category=category,
+        sub_category=sub_category,
+        used_names_lower=used_names_lower,
+    )
 
 
 # ─── Unified Product Record Builder & Category Parsers ───────────────
@@ -3317,6 +3283,14 @@ def run_czm_coworker_agent(mode="full_discovery", max_pages=0, remove_missing=Fa
         conn.close()
         return
 
+    # Snapshot prior catalog names BEFORE any wipe/category-replace so refreshed stock never reuses prior titles
+    prior_wipe_names = set()
+    prior_wipe_base_names = set()
+    if mode == "complete_refresh" or wipe_products:
+        prior_wipe_names, prior_wipe_base_names, _ = load_existing_catalog_name_registry(
+            conn=conn, sd_products=sd_products
+        )
+
     # ─── ATOMIC WIPE & FRESH RELOAD (ONLY AFTER SUCCESSFUL DISCOVERY) ──
     if mode == "complete_refresh" or wipe_products:
         if target_cat and target_cat not in ('all', ''):
@@ -3369,6 +3343,15 @@ def run_czm_coworker_agent(mode="full_discovery", max_pages=0, remove_missing=Fa
     out_of_stock_count = 0
     new_added_ids = []
 
+    # Load all existing product names & baseNames so newly discovered stock NEVER collides with any existing title
+    used_names_reg, used_base_names_reg, existing_id_to_name = load_existing_catalog_name_registry(
+        conn=conn, sd_products=sd_products
+    )
+    if prior_wipe_names:
+        used_names_reg.update(prior_wipe_names)
+    if prior_wipe_base_names:
+        used_base_names_reg.update(prior_wipe_base_names)
+
     for czm_id, p in discovered_products.items():
         if p.get('category', '').lower() in BYPASS_CATEGORIES or p.get('subCategory', '').lower() in BYPASS_CATEGORIES:
             continue
@@ -3396,6 +3379,41 @@ def run_czm_coworker_agent(mode="full_discovery", max_pages=0, remove_missing=Fa
             matched_id = str(sd_by_sku[srv_sku].get('id'))
         elif model_sku and model_sku in sd_by_sku and not str(sd_by_sku[model_sku].get('id', '')).startswith('czm_'):
             matched_id = str(sd_by_sku[model_sku].get('id'))
+
+        if matched_id:
+            # Preserve existing unique product title (or allocate a collision-free one if empty/code-like)
+            old_gen_nm = str(p.get('name') or '')
+            preserved_nm = (
+                existing_id_to_name.get(matched_id)
+                or existing_id_to_name.get(czm_id)
+                or str((sd_by_id.get(matched_id) or {}).get('name') or '').strip()
+            )
+            if preserved_nm and not is_code_or_placeholder_name(preserved_nm):
+                p['name'] = preserved_nm
+            else:
+                p['name'] = allocate_unique_luxury_name(
+                    seed_id=matched_id,
+                    category=p.get('category', ''),
+                    sub_category=p.get('subCategory', ''),
+                    used_names_lower=used_names_reg,
+                    used_base_names_lower=used_base_names_reg,
+                )
+                existing_id_to_name[matched_id] = p['name']
+            if old_gen_nm and old_gen_nm in str(p.get('description') or '') and old_gen_nm != p['name']:
+                p['description'] = p['description'].replace(old_gen_nm, p['name'])
+        else:
+            # Brand-new incoming stock item: allocate a fresh luxury title guaranteed NOT in any existing product name
+            old_gen_nm = str(p.get('name') or '')
+            p['name'] = allocate_unique_luxury_name(
+                seed_id=f"new_stock::{p['id']}::{sync_time_iso}",
+                category=p.get('category', ''),
+                sub_category=p.get('subCategory', ''),
+                used_names_lower=used_names_reg,
+                used_base_names_lower=used_base_names_reg,
+            )
+            existing_id_to_name[str(p['id'])] = p['name']
+            if old_gen_nm and old_gen_nm in str(p.get('description') or '') and old_gen_nm != p['name']:
+                p['description'] = p['description'].replace(old_gen_nm, p['name'])
 
         if matched_id:
             # Record all alias forms of the matched ID so Step 3 never marks matched products as Out of Stock
@@ -3952,6 +3970,18 @@ def run_czm_coworker_agent(mode="full_discovery", max_pages=0, remove_missing=Fa
         reconcile_variant_groups_and_colors(conn=conn, sd_products=sd_products, tracker=tracker)
     except Exception as e:
         tracker.log(f"⚠ Variant color reconciliation notice: {e}")
+
+    # ─── STEP 3.75: Enforce 100% Globally Unique Product & Design-Group Names ─
+    try:
+        ensure_catalog_unique_names(
+            conn=conn,
+            sd_products=sd_products,
+            tracker=tracker,
+            avoid_names_lower=prior_wipe_names if prior_wipe_names else None,
+            seed_nonce=sync_time_iso if prior_wipe_names else "",
+        )
+    except Exception as e:
+        tracker.log(f"⚠ Unique luxury naming enforcement notice: {e}")
 
     # ─── STEP 3.8: Refresh Homepage New Launch (FIFO), Trending & Best Sellers ─
     tracker.log("✨ Rotating Homepage New Launch arrivals, Trending & Best Sellers curations...")
