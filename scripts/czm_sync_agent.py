@@ -2098,6 +2098,7 @@ def sync_homepage_product_videos(conn, sd_products, ssl_ctx=None, tracker=None):
     videos_to_pull = []
     seen_vids = set()
     cleaned_hover_ids = []
+    nl_vid_groups, tr_vid_groups, bs_vid_groups = set(), set(), set()
 
     for p in sd_products:
         if not isinstance(p, dict):
@@ -2119,13 +2120,26 @@ def sync_homepage_product_videos(conn, sd_products, ssl_ctx=None, tracker=None):
                     p['gallery'] = [g for g in p['gallery'] if str(g).split('/')[-1].split('?')[0] != h_fn] or [p['primaryImg']]
                 cleaned_hover_ids.append((str(p.get('id') or ''), json.dumps(p.get('gallery') or [])))
 
-        # 2. Queue homepage product MP4 video for local disk pre-caching
-        v_url = str(p.get('videoUrl') or '').strip()
-        if v_url and 'indian-jewellery.com' in v_url and v_url.lower().endswith('.mp4'):
-            v_fn = v_url.split('/')[-1].split('?')[0].strip()
-            if v_fn and v_fn not in existing_vids and v_fn not in seen_vids:
-                seen_vids.add(v_fn)
-                videos_to_pull.append((v_fn, v_url))
+        # 2. Pre-cache MP4 videos for visible top Homepage cards (Top 8 New Launch + Top 6 Trending + Top 6 Best Sellers)
+        gk = _product_design_group_key(p)
+        want_precache = False
+        if ('new' in badge_l or 'launch' in badge_l) and len(nl_vid_groups) < 8 and gk not in nl_vid_groups:
+            nl_vid_groups.add(gk)
+            want_precache = True
+        elif 'trend' in badge_l and len(tr_vid_groups) < 6 and gk not in tr_vid_groups:
+            tr_vid_groups.add(gk)
+            want_precache = True
+        elif ('best' in badge_l or 'seller' in badge_l) and len(bs_vid_groups) < 6 and gk not in bs_vid_groups:
+            bs_vid_groups.add(gk)
+            want_precache = True
+
+        if want_precache:
+            v_url = str(p.get('videoUrl') or '').strip()
+            if v_url and 'indian-jewellery.com' in v_url and v_url.lower().endswith('.mp4'):
+                v_fn = v_url.split('/')[-1].split('?')[0].strip()
+                if v_fn and v_fn not in existing_vids and v_fn not in seen_vids:
+                    seen_vids.add(v_fn)
+                    videos_to_pull.append((v_fn, v_url))
 
     if cleaned_hover_ids and conn is not None:
         try:
@@ -2155,16 +2169,17 @@ def sync_homepage_product_videos(conn, sd_products, ssl_ctx=None, tracker=None):
     try:
         import requests
         from requests.adapters import HTTPAdapter
-        # Direct CDN session first (indian-jewellery.com serves static MP4s directly at full gigabit speed)
+        # Direct CDN session first (trust_env=False avoids slow local tunnel for static CDN MP4s)
         sess = requests.Session()
-        adapter = HTTPAdapter(pool_connections=8, pool_maxsize=12, max_retries=1)
+        sess.trust_env = False
+        adapter = HTTPAdapter(pool_connections=8, pool_maxsize=12, max_retries=0)
         sess.mount('https://', adapter)
         sess.mount('http://', adapter)
         sess.verify = False
         proxies = get_czm_proxies()
         if proxies:
             proxy_sess = requests.Session()
-            p_adapter = HTTPAdapter(pool_connections=4, pool_maxsize=8, max_retries=1)
+            p_adapter = HTTPAdapter(pool_connections=4, pool_maxsize=8, max_retries=0)
             proxy_sess.mount('https://', p_adapter)
             proxy_sess.mount('http://', p_adapter)
             proxy_sess.verify = False
@@ -2183,7 +2198,7 @@ def sync_homepage_product_videos(conn, sd_products, ssl_ctx=None, tracker=None):
         tmp_path = f"{out_path}.tmp.{os.getpid()}_{threading.get_ident()}"
         for active_s in ([s for s in (sess, proxy_sess) if s is not None]):
             try:
-                with active_s.get(v_url, headers=req_headers, stream=True, timeout=18) as r:
+                with active_s.get(v_url, headers=req_headers, stream=True, timeout=(4, 12)) as r:
                     if r.status_code == 200:
                         written = 0
                         with open(tmp_path, 'wb') as vf:
