@@ -13247,12 +13247,19 @@ body:has(.cart-drawer.active, .wishlist-drawer.active, .mobile-nav-drawer.active
     color: #e5aeb8;
 }
 
-/* Keep Live View pill neatly positioned above bottom frosted captions on Hero / Tall cards */
+/* Keep Live View pill neatly positioned above bottom frosted captions & Quick View overlays */
 .curation-bento-hero .editorial-video-pill {
     top: 16px;
     bottom: auto;
     left: auto;
     right: 56px;
+}
+
+.curation-bento-item .editorial-video-pill {
+    top: 12px;
+    bottom: auto;
+    left: 12px;
+    right: auto;
 }
 
 .product-card.is-editorial-tall .editorial-video-pill {
@@ -13263,8 +13270,10 @@ body:has(.cart-drawer.active, .wishlist-drawer.active, .mobile-nav-drawer.active
 }
 
 .curation-runway-card .editorial-video-pill {
-    bottom: 12px;
-    left: 12px;
+    top: 14px;
+    bottom: auto;
+    left: auto;
+    right: 54px;
 }
 
 .bestseller-stage-card .editorial-video-pill {

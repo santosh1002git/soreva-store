@@ -1778,104 +1778,446 @@ def enforce_disabled_categories_on_refresh(conn, sd, sd_products, tracker):
     return len(disabled_ids)
 
 
+def _product_design_group_key(item):
+    """Return canonical design-group key so homepage curations showcase distinct designs across color variants."""
+    if not isinstance(item, dict):
+        return ""
+    dg = str(item.get('designGroup') or '').strip()
+    if dg:
+        return dg
+    code, _, stem = _parse_design_code_and_serial(item)
+    cat = str(item.get('category') or 'jewellery').strip().lower()
+    if code:
+        return f"{cat}_{code}"
+    return str(item.get('sku') or item.get('id') or stem).strip()
+
+
 def enforce_new_launch_fifo(conn, sd_products, new_launch_capacity=30, newly_added_ids=None):
     """
-    Enforce First-In-First-Out (FIFO) policy for 'New Launch' collection strictly for Collar Necklaces:
-    1. Ensures ONLY Collar Necklaces (subCategory = 'Collar Necklaces') carry the 'New Launch' badge.
-    2. Newly discovered Collar Necklaces are prioritized first, followed by existing New Launch Collar Necklaces,
-       and backfilled from the newest active in-stock Collar Necklaces up to new_launch_capacity.
-    3. Clears 'New Launch' badge from any non-Collar Necklace, Out of Stock, disabled, or demoted pieces.
+    Enforce First-In-First-Out (FIFO) policy for 'New Launch' collection across ALL active categories:
+    1. Ranks all active, in-stock products across enabled categories by newest arrival first
+       (prioritizing newly discovered arrivals in this sync + latest CZM design date + highest numeric CZM ID + video/photo availability).
+    2. Selects the top `new_launch_capacity` distinct design groups (tagging active variants in those groups)
+       so the homepage New Launch Bento Grid & New Launch page always showcase fresh arrivals across categories.
+    3. Demotes older, Out of Stock, or disabled pieces cleanly.
     """
     c = conn.cursor()
     sync_time_iso = datetime.utcnow().isoformat() + "Z"
 
-    # 1. Clear New Launch badge for any non-Collar Necklace, Out of Stock, or disabled products
+    # 1. Clear New Launch badge from any Out of Stock or disabled products
     c.execute("""
         UPDATE products 
         SET badge = '' 
         WHERE (LOWER(badge) LIKE '%new%' OR LOWER(badge) LIKE '%launch%') 
-          AND (disabled = 1 OR active = 0 OR COALESCE(subCategory, '') != 'Collar Necklaces')
+          AND (disabled = 1 OR active = 0)
     """)
 
-    # 2. Rank all active in-stock Collar Necklaces by Latest Design first (prioritizing newly discovered arrivals)
     newly_added_set = set(str(nid).strip() for nid in (newly_added_ids or []))
+    selected_groups = []
+    selected_group_set = set()
     retained_ids = []
     retained_set = set()
 
+    def _nl_rank_key(it):
+        pid_s = str(it.get('id', '')).strip()
+        is_new_today = 1 if pid_s in newly_added_set else 0
+        has_img = 1 if str(it.get('primaryImg') or '').strip() else 0
+        has_vid = 1 if str(it.get('videoUrl') or '').strip() else 0
+        # Sort by: (has_img, is_new_today, latest_design_sort_key=(in_stock, design_date, czm_num, date_added), has_vid)
+        base_k = latest_design_sort_key(it)
+        return (has_img, is_new_today, base_k[0], base_k[1], has_vid, base_k[2], base_k[3])
+
+    active_candidates = []
     if sd_products:
-        collar_candidates = [
-            item for item in sd_products
-            if isinstance(item, dict)
-            and item.get('subCategory') == 'Collar Necklaces'
-            and not item.get('disabled')
-            and item.get('active') not in (0, False)
-            and str(item.get('stockStatus') or 'In Stock').lower() != 'out of stock'
-        ]
-        collar_candidates.sort(
-            key=lambda it: (1 if str(it.get('id', '')).strip() in newly_added_set else 0,) + latest_design_sort_key(it),
-            reverse=True
-        )
-        for item in collar_candidates:
+        for item in sd_products:
+            if not isinstance(item, dict):
+                continue
+            if str(item.get('category') or '').strip().lower() in BYPASS_CATEGORIES:
+                continue
+            if item.get('disabled') or item.get('active') in (0, False):
+                continue
+            if str(item.get('stockStatus') or 'In Stock').strip().lower() in ('out of stock', 'disabled'):
+                continue
+            if int(item.get('stockQty', 15) if item.get('stockQty') is not None else 15) <= 0:
+                continue
+            active_candidates.append(item)
+
+    if active_candidates:
+        active_candidates.sort(key=_nl_rank_key, reverse=True)
+        for item in active_candidates:
+            gk = _product_design_group_key(item)
+            if gk and gk not in selected_group_set:
+                if len(selected_groups) >= new_launch_capacity:
+                    continue
+                selected_group_set.add(gk)
+                selected_groups.append(gk)
+
+        # Retain all active in-stock variants belonging to the selected top design groups so color swatches work
+        for item in active_candidates:
             pid = str(item.get('id', '')).strip()
-            if pid and pid not in retained_set and len(retained_ids) < new_launch_capacity:
+            gk = _product_design_group_key(item)
+            if pid and gk in selected_group_set and pid not in retained_set:
                 retained_set.add(pid)
                 retained_ids.append(pid)
 
-    # Fallback from SQLite if sd_products had fewer than capacity
-    if len(retained_ids) < new_launch_capacity:
+    # Fallback from SQLite if sd_products was empty
+    if not retained_ids:
         backfill_rows = c.execute("""
-            SELECT id, more_details, dateAdded
+            SELECT id, category, subCategory, primaryImg, videoUrl, more_details, dateAdded
             FROM products
-            WHERE subCategory = 'Collar Necklaces' AND disabled = 0 AND active = 1
+            WHERE disabled = 0 AND active = 1
         """).fetchall()
-        bf_items = [{'id': r[0], 'more_details': r[1], 'dateAdded': r[2], 'active': 1, 'disabled': 0, 'stockStatus': 'In Stock'} for r in backfill_rows]
-        bf_items.sort(
-            key=lambda it: (1 if str(it.get('id', '')).strip() in newly_added_set else 0,) + latest_design_sort_key(it),
-            reverse=True
-        )
+        bf_items = [
+            {
+                'id': r[0], 'category': r[1], 'subCategory': r[2],
+                'primaryImg': r[3], 'videoUrl': r[4], 'more_details': r[5], 'dateAdded': r[6],
+                'active': 1, 'disabled': 0, 'stockStatus': 'In Stock'
+            }
+            for r in backfill_rows
+            if str(r[1] or '').strip().lower() not in BYPASS_CATEGORIES
+        ]
+        bf_items.sort(key=_nl_rank_key, reverse=True)
         for it in bf_items:
+            gk = _product_design_group_key(it)
             bf_id = str(it['id']).strip()
-            if bf_id and bf_id not in retained_set and len(retained_ids) < new_launch_capacity:
+            if gk not in selected_group_set:
+                if len(selected_groups) >= new_launch_capacity:
+                    continue
+                selected_group_set.add(gk)
+                selected_groups.append(gk)
+            if bf_id and gk in selected_group_set and bf_id not in retained_set:
                 retained_set.add(bf_id)
                 retained_ids.append(bf_id)
 
-    # 5. Identify demoted IDs
+    # Identify demoted IDs
     all_prev_nl_rows = c.execute("""
         SELECT id FROM products 
         WHERE (LOWER(badge) LIKE '%new%' OR LOWER(badge) LIKE '%launch%')
     """).fetchall()
     demoted_ids = [r[0] for r in all_prev_nl_rows if r[0] not in retained_set]
 
-    # 6. Update SQLite database
+    # Update SQLite database
     if retained_ids:
-        placeholders_ret = ','.join('?' for _ in retained_ids)
-        c.execute(f"""
-            UPDATE products 
-            SET badge = 'New Launch',
-                dateAdded = CASE WHEN dateAdded IS NULL OR dateAdded = '' THEN ? ELSE dateAdded END
-            WHERE id IN ({placeholders_ret})
-        """, [sync_time_iso] + retained_ids)
+        for i in range(0, len(retained_ids), 400):
+            batch = retained_ids[i:i + 400]
+            placeholders_ret = ','.join('?' for _ in batch)
+            c.execute(f"""
+                UPDATE products 
+                SET badge = 'New Launch',
+                    dateAdded = CASE WHEN dateAdded IS NULL OR dateAdded = '' THEN ? ELSE dateAdded END
+                WHERE id IN ({placeholders_ret})
+            """, [sync_time_iso] + batch)
 
     if demoted_ids:
-        placeholders_dem = ','.join('?' for _ in demoted_ids)
-        c.execute(f"UPDATE products SET badge = '' WHERE id IN ({placeholders_dem})", demoted_ids)
+        for i in range(0, len(demoted_ids), 400):
+            batch = demoted_ids[i:i + 400]
+            placeholders_dem = ','.join('?' for _ in batch)
+            c.execute(f"UPDATE products SET badge = '' WHERE id IN ({placeholders_dem})", batch)
 
     conn.commit()
 
-    # 7. Synchronize in-memory/store-data products dictionary
+    # Synchronize in-memory/store-data products list
     if sd_products:
+        demoted_set = set(demoted_ids)
         for item in sd_products:
+            if not isinstance(item, dict):
+                continue
             pid = str(item.get('id', '')).strip()
+            b_low = str(item.get('badge') or '').lower()
             if pid in retained_set:
                 item['badge'] = 'New Launch'
-            elif pid in demoted_ids or item.get('subCategory') != 'Collar Necklaces':
-                if item.get('badge') and ('new' in item['badge'].lower() or 'launch' in item['badge'].lower()):
-                    item['badge'] = ''
-            elif item.get('stockStatus') == 'Out of Stock' or item.get('disabled') == 1 or item.get('active') == 0:
-                if item.get('badge') and ('new' in item['badge'].lower() or 'launch' in item['badge'].lower()):
-                    item['badge'] = ''
+            elif pid in demoted_set or ('new' in b_low or 'launch' in b_low):
+                item['badge'] = ''
 
-    return len(retained_ids), len(demoted_ids)
+    return len(selected_groups), len(demoted_ids)
+
+
+def refresh_homepage_curations(conn, sd_products, trending_capacity=24, per_cat_bestsellers=6, tracker=None):
+    """
+    Refresh 'Trending' and 'Bestseller' homepage badges during every stock sync so:
+      - 'Trending' rotates to the newest active video/photo-rich designs not already in 'New Launch'.
+      - 'Bestseller' stays fully stocked across all 5 jewellery categories (replacing any Out of Stock items).
+    """
+    if not sd_products:
+        return
+    c = conn.cursor()
+
+    active_items = []
+    nl_groups = set()
+    existing_bs_ids = set()
+
+    for item in sd_products:
+        if not isinstance(item, dict):
+            continue
+        b_low = str(item.get('badge') or '').strip().lower()
+        is_live = (
+            not item.get('disabled')
+            and item.get('active') not in (0, False)
+            and str(item.get('stockStatus') or 'In Stock').strip().lower() not in ('out of stock', 'disabled')
+            and int(item.get('stockQty', 15) if item.get('stockQty') is not None else 15) > 0
+            and str(item.get('category') or '').strip().lower() not in BYPASS_CATEGORIES
+        )
+        if not is_live:
+            if 'trend' in b_low or 'best' in b_low or 'seller' in b_low:
+                item['badge'] = ''
+            continue
+        active_items.append(item)
+        gk = _product_design_group_key(item)
+        if 'new' in b_low or 'launch' in b_low:
+            nl_groups.add(gk)
+        elif 'best' in b_low or 'seller' in b_low:
+            existing_bs_ids.add(str(item.get('id') or '').strip())
+
+    # 1. Refresh 'Trending' across newest active designs not in New Launch (favoring video-ready pieces)
+    tr_candidates = [it for it in active_items if _product_design_group_key(it) not in nl_groups]
+    tr_candidates.sort(
+        key=lambda it: (
+            1 if str(it.get('primaryImg') or '').strip() else 0,
+            1 if str(it.get('videoUrl') or '').strip() else 0,
+        ) + latest_design_sort_key(it),
+        reverse=True
+    )
+    tr_groups = set()
+    for it in tr_candidates:
+        gk = _product_design_group_key(it)
+        if gk and gk not in tr_groups:
+            tr_groups.add(gk)
+            if len(tr_groups) >= trending_capacity:
+                break
+
+    tr_ids = set()
+    for it in tr_candidates:
+        if _product_design_group_key(it) in tr_groups:
+            tr_ids.add(str(it.get('id') or '').strip())
+
+    # 2. Ensure 'Bestseller' has healthy in-stock representation across all 5 categories (excluding New Launch & Trending)
+    bs_by_cat = {}
+    for it in active_items:
+        pid = str(it.get('id') or '').strip()
+        gk = _product_design_group_key(it)
+        if gk in nl_groups or gk in tr_groups:
+            continue
+        if pid in existing_bs_ids:
+            cat = str(it.get('category') or '').strip().lower()
+            grp_set = bs_by_cat.setdefault(cat, set())
+            if len(grp_set) < per_cat_bestsellers:
+                grp_set.add(gk)
+
+    for cat in ('necklace', 'earrings', 'rings', 'wristwear', 'pendants'):
+        grp_set = bs_by_cat.setdefault(cat, set())
+        if len(grp_set) < per_cat_bestsellers:
+            cat_pool = [
+                it for it in active_items
+                if str(it.get('category') or '').strip().lower() == cat
+                and _product_design_group_key(it) not in nl_groups
+                and _product_design_group_key(it) not in tr_groups
+                and _product_design_group_key(it) not in grp_set
+            ]
+            cat_pool.sort(
+                key=lambda it: (
+                    1 if str(it.get('videoUrl') or '').strip() else 0,
+                    1 if str(it.get('primaryImg') or '').strip() else 0,
+                ) + latest_design_sort_key(it),
+                reverse=True
+            )
+            for it in cat_pool:
+                gk = _product_design_group_key(it)
+                if gk and gk not in grp_set:
+                    grp_set.add(gk)
+                    if len(grp_set) >= per_cat_bestsellers:
+                        break
+
+    all_bs_groups = set()
+    for gs in bs_by_cat.values():
+        all_bs_groups.update(gs)
+
+    bs_ids = set()
+    for it in active_items:
+        gk = _product_design_group_key(it)
+        if gk in all_bs_groups and gk not in nl_groups and gk not in tr_groups:
+            bs_ids.add(str(it.get('id') or '').strip())
+
+    # Apply Trending & Bestseller updates to sd_products and SQLite
+    c.execute("UPDATE products SET badge = '' WHERE LOWER(badge) LIKE '%trend%' OR LOWER(badge) LIKE '%best%' OR LOWER(badge) LIKE '%seller%'")
+    tr_list = sorted(tr_ids)
+    for i in range(0, len(tr_list), 400):
+        batch = tr_list[i:i + 400]
+        ph = ','.join('?' for _ in batch)
+        c.execute(f"UPDATE products SET badge = 'Trending' WHERE id IN ({ph})", batch)
+    bs_list = sorted(bs_ids)
+    for i in range(0, len(bs_list), 400):
+        batch = bs_list[i:i + 400]
+        ph = ','.join('?' for _ in batch)
+        c.execute(f"UPDATE products SET badge = 'Bestseller' WHERE id IN ({ph})", batch)
+    conn.commit()
+
+    for it in sd_products:
+        if not isinstance(it, dict):
+            continue
+        pid = str(it.get('id') or '').strip()
+        b_low = str(it.get('badge') or '').strip().lower()
+        if 'new' in b_low or 'launch' in b_low:
+            continue
+        if pid in tr_ids:
+            it['badge'] = 'Trending'
+        elif pid in bs_ids:
+            it['badge'] = 'Bestseller'
+        elif 'trend' in b_low or 'best' in b_low or 'seller' in b_low:
+            it['badge'] = ''
+
+    if tracker:
+        tracker.log(
+            f"🏠 Homepage curations refreshed: {len(tr_groups)} Trending designs & {len(all_bs_groups)} Best Seller designs synced."
+        )
+
+
+def sync_homepage_product_videos(conn, sd_products, ssl_ctx=None, tracker=None):
+    """
+    Pre-caches product MP4 videos and validates secondary hover photos for all Homepage Curated pieces
+    ('New Launch', 'Trending', 'Bestseller') so homepage photos and videos render instantaneously after 12:00 AM sync.
+    """
+    if not sd_products:
+        return
+    img_cache_dir = os.path.join(PROJECT_DIR, 'data', 'img_cache')
+    video_cache_dir = os.path.join(PROJECT_DIR, 'data', 'video_cache')
+    os.makedirs(video_cache_dir, exist_ok=True)
+
+    try:
+        existing_imgs = set(os.listdir(img_cache_dir)) if os.path.exists(img_cache_dir) else set()
+    except Exception:
+        existing_imgs = set()
+
+    try:
+        existing_vids = {
+            fn for fn in os.listdir(video_cache_dir)
+            if os.path.getsize(os.path.join(video_cache_dir, fn)) > 1000
+        }
+    except Exception:
+        existing_vids = set()
+
+    videos_to_pull = []
+    seen_vids = set()
+    cleaned_hover_ids = []
+
+    for p in sd_products:
+        if not isinstance(p, dict):
+            continue
+        if p.get('disabled') or p.get('active') in (0, False):
+            continue
+        badge_l = str(p.get('badge') or '').strip().lower()
+        if not badge_l:
+            continue
+
+        # 1. Verify secondary hoverImg exists in local cache; if upstream A.jpg 404'd, clear it cleanly
+        h_raw = str(p.get('hoverImg') or '').strip()
+        if h_raw and ('indian-jewellery.com' in h_raw or h_raw.startswith('/api/img/')):
+            h_fn = h_raw.split('/')[-1].split('?')[0].strip()
+            h_stem = re.sub(r'(_sm)?\.(jpg|jpeg|png|webp)$', '', h_fn, flags=re.I)
+            if h_stem and not any(f"{h_stem}{ext}" in existing_imgs for ext in ('_sm.webp', '.webp', '.jpg', '.jpeg', '.png')):
+                p['hoverImg'] = ''
+                if isinstance(p.get('gallery'), list) and p.get('primaryImg'):
+                    p['gallery'] = [g for g in p['gallery'] if str(g).split('/')[-1].split('?')[0] != h_fn] or [p['primaryImg']]
+                cleaned_hover_ids.append((str(p.get('id') or ''), json.dumps(p.get('gallery') or [])))
+
+        # 2. Queue homepage product MP4 video for local disk pre-caching
+        v_url = str(p.get('videoUrl') or '').strip()
+        if v_url and 'indian-jewellery.com' in v_url and v_url.lower().endswith('.mp4'):
+            v_fn = v_url.split('/')[-1].split('?')[0].strip()
+            if v_fn and v_fn not in existing_vids and v_fn not in seen_vids:
+                seen_vids.add(v_fn)
+                videos_to_pull.append((v_fn, v_url))
+
+    if cleaned_hover_ids and conn is not None:
+        try:
+            cur = conn.cursor()
+            for pid_c, gal_json in cleaned_hover_ids:
+                if pid_c:
+                    cur.execute("UPDATE products SET hoverImg = '', gallery = ? WHERE id = ?", (gal_json, pid_c))
+            conn.commit()
+        except Exception:
+            pass
+
+    if not videos_to_pull:
+        if tracker:
+            tracker.log("🎬 All homepage arrival & showcase videos are cached and ready.")
+        return
+
+    if tracker:
+        tracker.log(f"🎬 Pre-caching {len(videos_to_pull)} homepage product videos for instant playback...")
+
+    req_headers = {
+        'User-Agent': HEADERS['User-Agent'],
+        'Referer': 'https://czmakers.com/',
+        'Accept': 'video/mp4,video/*;q=0.9,*/*;q=0.8',
+    }
+    sess = None
+    try:
+        import requests
+        from requests.adapters import HTTPAdapter
+        sess = requests.Session()
+        adapter = HTTPAdapter(pool_connections=8, pool_maxsize=12, max_retries=1)
+        sess.mount('https://', adapter)
+        sess.mount('http://', adapter)
+        sess.verify = False
+        proxies = get_czm_proxies()
+        if proxies:
+            sess.proxies.update(proxies)
+    except Exception:
+        sess = None
+
+    opener = get_czm_opener(ssl_ctx) if sess is None else None
+
+    def _pull_video(task):
+        v_fn, v_url = task
+        if check_stop_requested():
+            return False
+        out_path = os.path.join(video_cache_dir, v_fn)
+        tmp_path = f"{out_path}.tmp.{os.getpid()}_{threading.get_ident()}"
+        try:
+            if sess is not None:
+                with sess.get(v_url, headers=req_headers, stream=True, timeout=20) as r:
+                    if r.status_code == 200:
+                        written = 0
+                        with open(tmp_path, 'wb') as vf:
+                            for chunk in r.iter_content(chunk_size=65536):
+                                if chunk:
+                                    vf.write(chunk)
+                                    written += len(chunk)
+                        if written > 1000:
+                            os.replace(tmp_path, out_path)
+                            return True
+            elif opener is not None:
+                req = urllib.request.Request(v_url, headers=req_headers)
+                with opener.open(req, timeout=20) as resp:
+                    if resp.status == 200:
+                        b = resp.read()
+                        if len(b) > 1000:
+                            with open(tmp_path, 'wb') as vf:
+                                vf.write(b)
+                            os.replace(tmp_path, out_path)
+                            return True
+        except Exception:
+            pass
+        finally:
+            if os.path.exists(tmp_path):
+                try:
+                    os.remove(tmp_path)
+                except Exception:
+                    pass
+        return False
+
+    pulled_vids = 0
+    with ThreadPoolExecutor(max_workers=6) as vpool:
+        vfuts = [vpool.submit(_pull_video, t) for t in videos_to_pull]
+        for vf in as_completed(vfuts):
+            try:
+                if vf.result():
+                    pulled_vids += 1
+            except Exception:
+                pass
+
+    if tracker:
+        tracker.log(f"🎬 Homepage video pre-cache complete: {pulled_vids}/{len(videos_to_pull)} new MP4 videos cached on disk.")
 
 
 # ─── Authoritative CZMakers Stone/Plating Facet Sync & Variant Clubbing Engine ──
@@ -3566,11 +3908,21 @@ def run_czm_coworker_agent(mode="full_discovery", max_pages=0, remove_missing=Fa
 
     tracker.stats["outOfStock"] = out_of_stock_count
 
-    # ─── STEP 3.5: Enforce First-In-First-Out (FIFO) New Launch Policy ─
-    tracker.log("✨ Applying First-In-First-Out (FIFO) policy for 'New Launch' collection...")
-    # ─── STEP 3.80: Disable products in admin-disabled categories/collections by default ─
+    # ─── STEP 3.5: Disable products in admin-disabled categories/collections by default ─
     enforce_disabled_categories_on_refresh(conn=conn, sd=sd, sd_products=sd_products, tracker=tracker)
 
+    # ─── STEP 3.6: Pull & Resize Product Images for Fast Storefront Loading ─
+    if not check_stop_requested():
+        sync_and_resize_product_images(sd_products=sd_products, ssl_ctx=ssl_ctx, tracker=tracker)
+
+    # ─── STEP 3.7: Reconcile Design Variant Groups & Gemstone Swatch Colors ─
+    try:
+        reconcile_variant_groups_and_colors(conn=conn, sd_products=sd_products, tracker=tracker)
+    except Exception as e:
+        tracker.log(f"⚠ Variant color reconciliation notice: {e}")
+
+    # ─── STEP 3.8: Refresh Homepage New Launch (FIFO), Trending & Best Sellers ─
+    tracker.log("✨ Rotating Homepage New Launch arrivals, Trending & Best Sellers curations...")
     new_launch_capacity = int(sd.get('settings', {}).get('newLaunchCapacity', 30))
     retained_nl, demoted_nl = enforce_new_launch_fifo(
         conn=conn,
@@ -3579,21 +3931,22 @@ def run_czm_coworker_agent(mode="full_discovery", max_pages=0, remove_missing=Fa
         newly_added_ids=new_added_ids
     )
     tracker.log(
-        f"✨ New Launch FIFO rotation complete: {retained_nl} pieces active in 'New Launch', "
-        f"{demoted_nl} older pieces rotated to normal category (Capacity: {new_launch_capacity})."
+        f"✨ New Launch FIFO rotation complete: {retained_nl} newest designs active in 'New Launch', "
+        f"{demoted_nl} older pieces rotated out (Capacity: {new_launch_capacity} designs)."
     )
-
-    # ─── STEP 3.9: Pull & Resize Product Images for Fast Storefront Loading ─
-    if not check_stop_requested():
-        sync_and_resize_product_images(sd_products=sd_products, ssl_ctx=ssl_ctx, tracker=tracker)
-
-    # ─── STEP 3.95: Reconcile Design Variant Groups & Gemstone Swatch Colors ─
     try:
-        reconcile_variant_groups_and_colors(conn=conn, sd_products=sd_products, tracker=tracker)
+        refresh_homepage_curations(conn=conn, sd_products=sd_products, tracker=tracker)
     except Exception as e:
-        tracker.log(f"⚠ Variant color reconciliation notice: {e}")
+        tracker.log(f"⚠ Homepage curation refresh notice: {e}")
 
-    # ─── STEP 4: Sort Latest Designs First & Save store-data.json ───────────
+    # ─── STEP 3.9: Pre-Cache Homepage Product Videos & Verify Hover Photos ─
+    if not check_stop_requested():
+        try:
+            sync_homepage_product_videos(conn=conn, sd_products=sd_products, ssl_ctx=ssl_ctx, tracker=tracker)
+        except Exception as e:
+            tracker.log(f"⚠ Homepage video pre-cache notice: {e}")
+
+    # ─── STEP 4: Sort Latest Designs First & Atomically Save store-data.json ───
     tracker.log("🔄 Ordering catalog (Latest Designs first in every category) & saving store-data.json...")
     if os.path.exists(STORE_DATA_PATH):
         existing_sd_count = len(sd.get('products', []))
@@ -3614,16 +3967,20 @@ def run_czm_coworker_agent(mode="full_discovery", max_pages=0, remove_missing=Fa
                 if 'settings' in sd:
                     sd['settings']['lastStockSync'] = datetime.utcnow().isoformat() + "Z"
 
-                with open(STORE_DATA_PATH, 'w', encoding='utf-8') as f:
+                sd_tmp = f"{STORE_DATA_PATH}.tmp.{os.getpid()}"
+                with open(sd_tmp, 'w', encoding='utf-8') as f:
                     json.dump(sd, f, ensure_ascii=False, indent=2)
+                os.replace(sd_tmp, STORE_DATA_PATH)
 
-                # Keep store-metadata.json in sync
+                # Keep store-metadata.json in sync atomically
                 metadata_path = os.path.join(PROJECT_DIR, 'data', 'store-metadata.json')
                 meta = {k: v for k, v in sd.items() if k != 'products'}
-                with open(metadata_path, 'w', encoding='utf-8') as mf:
+                meta_tmp = f"{metadata_path}.tmp.{os.getpid()}"
+                with open(meta_tmp, 'w', encoding='utf-8') as mf:
                     json.dump(meta, mf, ensure_ascii=False, indent=2)
+                os.replace(meta_tmp, metadata_path)
 
-                tracker.log(f"✓ store-data.json & store-metadata.json successfully updated with {len(sd_products)} total products.")
+                tracker.log(f"✓ store-data.json & store-metadata.json atomically updated with {len(sd_products)} total products.")
             except Exception as e:
                 tracker.log(f"⚠ store-data.json save error: {e}")
 
