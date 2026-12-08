@@ -2151,9 +2151,11 @@ def sync_homepage_product_videos(conn, sd_products, ssl_ctx=None, tracker=None):
         'Accept': 'video/mp4,video/*;q=0.9,*/*;q=0.8',
     }
     sess = None
+    proxy_sess = None
     try:
         import requests
         from requests.adapters import HTTPAdapter
+        # Direct CDN session first (indian-jewellery.com serves static MP4s directly at full gigabit speed)
         sess = requests.Session()
         adapter = HTTPAdapter(pool_connections=8, pool_maxsize=12, max_retries=1)
         sess.mount('https://', adapter)
@@ -2161,9 +2163,15 @@ def sync_homepage_product_videos(conn, sd_products, ssl_ctx=None, tracker=None):
         sess.verify = False
         proxies = get_czm_proxies()
         if proxies:
-            sess.proxies.update(proxies)
+            proxy_sess = requests.Session()
+            p_adapter = HTTPAdapter(pool_connections=4, pool_maxsize=8, max_retries=1)
+            proxy_sess.mount('https://', p_adapter)
+            proxy_sess.mount('http://', p_adapter)
+            proxy_sess.verify = False
+            proxy_sess.proxies.update(proxies)
     except Exception:
         sess = None
+        proxy_sess = None
 
     opener = get_czm_opener(ssl_ctx) if sess is None else None
 
@@ -2173,9 +2181,9 @@ def sync_homepage_product_videos(conn, sd_products, ssl_ctx=None, tracker=None):
             return False
         out_path = os.path.join(video_cache_dir, v_fn)
         tmp_path = f"{out_path}.tmp.{os.getpid()}_{threading.get_ident()}"
-        try:
-            if sess is not None:
-                with sess.get(v_url, headers=req_headers, stream=True, timeout=20) as r:
+        for active_s in ([s for s in (sess, proxy_sess) if s is not None]):
+            try:
+                with active_s.get(v_url, headers=req_headers, stream=True, timeout=18) as r:
                     if r.status_code == 200:
                         written = 0
                         with open(tmp_path, 'wb') as vf:
@@ -2186,7 +2194,16 @@ def sync_homepage_product_videos(conn, sd_products, ssl_ctx=None, tracker=None):
                         if written > 1000:
                             os.replace(tmp_path, out_path)
                             return True
-            elif opener is not None:
+            except Exception:
+                pass
+            finally:
+                if os.path.exists(tmp_path):
+                    try:
+                        os.remove(tmp_path)
+                    except Exception:
+                        pass
+        if sess is None and opener is not None:
+            try:
                 req = urllib.request.Request(v_url, headers=req_headers)
                 with opener.open(req, timeout=20) as resp:
                     if resp.status == 200:
@@ -2196,14 +2213,14 @@ def sync_homepage_product_videos(conn, sd_products, ssl_ctx=None, tracker=None):
                                 vf.write(b)
                             os.replace(tmp_path, out_path)
                             return True
-        except Exception:
-            pass
-        finally:
-            if os.path.exists(tmp_path):
-                try:
-                    os.remove(tmp_path)
-                except Exception:
-                    pass
+            except Exception:
+                pass
+            finally:
+                if os.path.exists(tmp_path):
+                    try:
+                        os.remove(tmp_path)
+                    except Exception:
+                        pass
         return False
 
     pulled_vids = 0
