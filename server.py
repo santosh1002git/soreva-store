@@ -707,8 +707,8 @@ def get_slim_store_data_cached():
     try:
         s_stat = os.stat(STORE_DATA_PATH)
         h_mtime = os.path.getmtime(HERO_SLIDES_PATH) if os.path.exists(HERO_SLIDES_PATH) else 0
-        combined_mtime = s_stat.st_mtime + h_mtime
-        etag = f'"slim-{int(s_stat.st_mtime)}-{s_stat.st_size}-{int(h_mtime)}"'
+        combined_mtime = (int(s_stat.st_mtime * 1000), s_stat.st_size, int(h_mtime * 1000))
+        etag = f'"slim-{int(s_stat.st_mtime * 1000)}-{s_stat.st_size}-{int(h_mtime)}"'
         if _SLIM_STORE_RAW_CACHE is not None and _SLIM_STORE_GZIP_CACHE is not None and combined_mtime == _SLIM_STORE_MTIME:
             return _SLIM_STORE_RAW_CACHE, _SLIM_STORE_GZIP_CACHE, etag, (_SLIM_PRODUCTS_LIST_CACHE or []), (_SLIM_METADATA_DICT_CACHE or {})
 
@@ -768,11 +768,11 @@ def get_home_store_data_cached():
     if not os.path.exists(STORE_DATA_PATH):
         return None, None, None
     try:
-        s_mtime = os.path.getmtime(STORE_DATA_PATH)
+        s_stat = os.stat(STORE_DATA_PATH)
         h_mtime = os.path.getmtime(HERO_SLIDES_PATH) if os.path.exists(HERO_SLIDES_PATH) else 0
-        combined_mtime = s_mtime + h_mtime
+        combined_mtime = (int(s_stat.st_mtime * 1000), s_stat.st_size, int(h_mtime * 1000))
+        etag = f'"home-{int(s_stat.st_mtime * 1000)}-{s_stat.st_size}-{int(h_mtime)}"'
         if _HOME_DATA_RAW_CACHE is not None and _HOME_DATA_GZIP_CACHE is not None and combined_mtime == _HOME_DATA_MTIME:
-            etag = f'"home-{int(s_mtime)}-{int(h_mtime)}"'
             return _HOME_DATA_RAW_CACHE, _HOME_DATA_GZIP_CACHE, etag
 
         _, _, _, slim_products, meta_dict = get_slim_store_data_cached()
@@ -820,41 +820,62 @@ def get_home_store_data_cached():
             if str(p.get('stockStatus') or '').lower() == 'out of stock' or p.get('stockQty', 1) <= 0:
                 continue
             gk = _dg_key(p)
-            sub_l = str(p.get('subCategory') or '').lower()
             badge_l = str(p.get('badge') or '').lower()
 
-            if 'collar' in sub_l and gk not in nl_seen:
-                if 'new' in badge_l or 'launch' in badge_l:
-                    if len(nl_groups) < 24:
-                        nl_seen.add(gk)
-                        nl_groups.append(gk)
-                elif len(nl_fb_groups) < 24:
+            if ('new' in badge_l or 'launch' in badge_l) and gk not in nl_seen:
+                if len(nl_groups) < 30:
                     nl_seen.add(gk)
-                    nl_fb_groups.append(gk)
+                    nl_groups.append(gk)
+            elif gk not in nl_seen and len(nl_fb_groups) < 24:
+                nl_fb_groups.append(gk)
 
-            if 'classic' in sub_l and gk not in tr_seen:
-                if 'trend' in badge_l:
-                    if len(tr_groups) < 24:
-                        tr_seen.add(gk)
-                        tr_groups.append(gk)
-                elif len(tr_fb_groups) < 24:
+            if 'trend' in badge_l and gk not in tr_seen:
+                if len(tr_groups) < 24:
+                    tr_seen.add(gk)
+                    tr_groups.append(gk)
+
+            if ('best' in badge_l or 'seller' in badge_l) and gk not in bs_seen:
+                if len(bs_groups) < 30:
+                    bs_seen.add(gk)
+                    bs_groups.append(gk)
+
+        chosen_nl = (nl_groups + [g for g in nl_fb_groups if g not in nl_seen])[:30]
+        chosen_nl_set = set(chosen_nl)
+        if len(tr_groups) < 24:
+            for p in all_products:
+                if not p or p.get('disabled') or p.get('active') in (0, False):
+                    continue
+                if str(p.get('stockStatus') or '').lower() == 'out of stock' or p.get('stockQty', 1) <= 0:
+                    continue
+                gk = _dg_key(p)
+                if gk not in chosen_nl_set and gk not in tr_seen:
                     tr_seen.add(gk)
                     tr_fb_groups.append(gk)
+                    if len(tr_groups) + len(tr_fb_groups) >= 24:
+                        break
+        chosen_tr = (tr_groups + tr_fb_groups)[:24]
+        chosen_tr_set = set(chosen_tr)
 
-            if gk not in bs_seen:
-                if 'best' in badge_l or 'seller' in badge_l:
-                    if len(bs_groups) < 24:
-                        bs_seen.add(gk)
-                        bs_groups.append(gk)
-                elif len(bs_fb_groups) < 24:
+        if len(bs_groups) < 24:
+            for p in all_products:
+                if not p or p.get('disabled') or p.get('active') in (0, False):
+                    continue
+                if str(p.get('stockStatus') or '').lower() == 'out of stock' or p.get('stockQty', 1) <= 0:
+                    continue
+                gk = _dg_key(p)
+                if gk not in chosen_nl_set and gk not in chosen_tr_set and gk not in bs_seen:
                     bs_seen.add(gk)
                     bs_fb_groups.append(gk)
+                    if len(bs_groups) + len(bs_fb_groups) >= 24:
+                        break
+        chosen_bs = (bs_groups + bs_fb_groups)[:30]
 
-        target_groups = set((nl_groups + nl_fb_groups)[:24] + (tr_groups + tr_fb_groups)[:24] + (bs_groups + bs_fb_groups)[:24])
+        target_groups = set(chosen_nl + chosen_tr + chosen_bs)
         home_products = [p for p in all_products if p and _dg_key(p) in target_groups]
 
         home_payload = {
             "isHomeSlice": True,
+            "lastStockSync": (meta_dict.get("settings") or {}).get("lastStockSync", ""),
             "settings": meta_dict.get("settings", {}),
             "currencies": meta_dict.get("currencies", {}),
             "coupons": meta_dict.get("coupons", []),
@@ -872,7 +893,6 @@ def get_home_store_data_cached():
         _HOME_DATA_RAW_CACHE = raw_bytes
         _HOME_DATA_GZIP_CACHE = gz_bytes
         _HOME_DATA_MTIME = combined_mtime
-        etag = f'"home-{int(s_mtime)}-{int(h_mtime)}"'
         return raw_bytes, gz_bytes, etag
     except Exception as e:
         print(f"[Home Data Cache Error] {e}")
@@ -1560,59 +1580,49 @@ def init_extended_tables():
                 FROM inventory i
                 WHERE i.id NOT IN (SELECT id FROM products)
             """)
-            # 4. Enforce that ONLY Collar Necklaces carry the 'New Launch' badge
+            # 4. Ensure 'New Launch' & 'Trending' badges remain active across categories (clear only on disabled/OOS)
             c.execute("""
                 UPDATE products
                 SET badge = ''
+                WHERE (LOWER(badge) LIKE '%new%' OR LOWER(badge) LIKE '%launch%' OR LOWER(badge) LIKE '%trend%')
+                  AND (disabled = 1 OR active = 0)
+            """)
+            nl_active_count = c.execute("""
+                SELECT COUNT(*) FROM products
                 WHERE (LOWER(badge) LIKE '%new%' OR LOWER(badge) LIKE '%launch%')
-                  AND COALESCE(subCategory, '') != 'Collar Necklaces'
-            """)
-            nl_collar_count = c.execute("""
-                SELECT COUNT(*) FROM products
-                WHERE subCategory = 'Collar Necklaces'
-                  AND (LOWER(badge) LIKE '%new%' OR LOWER(badge) LIKE '%launch%')
                   AND (disabled = 0 OR disabled IS NULL)
                   AND (active = 1 OR active IS NULL)
             """).fetchone()[0]
-            if nl_collar_count < 24:
-                top_collar_ids = [r[0] for r in c.execute("""
+            if nl_active_count < 12:
+                top_nl_ids = [r[0] for r in c.execute("""
                     SELECT id FROM products
-                    WHERE subCategory = 'Collar Necklaces'
-                      AND (disabled = 0 OR disabled IS NULL)
+                    WHERE (disabled = 0 OR disabled IS NULL)
                       AND (active = 1 OR active IS NULL)
                     ORDER BY CAST(REPLACE(id, 'czm_', '') AS INTEGER) DESC
-                    LIMIT 24
+                    LIMIT 30
                 """).fetchall()]
-                if top_collar_ids:
-                    ph = ','.join('?' for _ in top_collar_ids)
-                    c.execute(f"UPDATE products SET badge = 'New Launch' WHERE id IN ({ph})", top_collar_ids)
+                if top_nl_ids:
+                    ph = ','.join('?' for _ in top_nl_ids)
+                    c.execute(f"UPDATE products SET badge = 'New Launch' WHERE id IN ({ph})", top_nl_ids)
 
-            # 5. Enforce that ONLY Classic Necklaces carry the 'Trending' badge
-            c.execute("""
-                UPDATE products
-                SET badge = ''
-                WHERE LOWER(badge) LIKE '%trend%'
-                  AND COALESCE(subCategory, '') != 'Classic Necklaces'
-            """)
-            tr_classic_count = c.execute("""
+            tr_active_count = c.execute("""
                 SELECT COUNT(*) FROM products
-                WHERE subCategory = 'Classic Necklaces'
-                  AND LOWER(badge) LIKE '%trend%'
+                WHERE LOWER(badge) LIKE '%trend%'
                   AND (disabled = 0 OR disabled IS NULL)
                   AND (active = 1 OR active IS NULL)
             """).fetchone()[0]
-            if tr_classic_count < 24:
-                top_classic_ids = [r[0] for r in c.execute("""
+            if tr_active_count < 12:
+                top_tr_ids = [r[0] for r in c.execute("""
                     SELECT id FROM products
-                    WHERE subCategory = 'Classic Necklaces'
-                      AND (disabled = 0 OR disabled IS NULL)
+                    WHERE (disabled = 0 OR disabled IS NULL)
                       AND (active = 1 OR active IS NULL)
+                      AND COALESCE(badge, '') = ''
                     ORDER BY CAST(REPLACE(id, 'czm_', '') AS INTEGER) DESC
                     LIMIT 24
                 """).fetchall()]
-                if top_classic_ids:
-                    ph_tr = ','.join('?' for _ in top_classic_ids)
-                    c.execute(f"UPDATE products SET badge = 'Trending' WHERE id IN ({ph_tr})", top_classic_ids)
+                if top_tr_ids:
+                    ph_tr = ','.join('?' for _ in top_tr_ids)
+                    c.execute(f"UPDATE products SET badge = 'Trending' WHERE id IN ({ph_tr})", top_tr_ids)
 
             # 5b. Seed Bestseller badges across all 5 categories if missing
             bestseller_count = c.execute("""
@@ -11753,12 +11763,11 @@ class SorevaHandler(SimpleHTTPRequestHandler):
                         continue
                 if badge_q:
                     p_b = str(p.get('badge') or '').lower()
-                    p_sub = str(p.get('subCategory') or '').lower()
                     if 'new' in badge_q or 'launch' in badge_q:
-                        if not ('collar' in p_sub and ('new' in p_b or 'launch' in p_b)):
+                        if not ('new' in p_b or 'launch' in p_b):
                             continue
                     elif 'trend' in badge_q:
-                        if not ('classic' in p_sub and 'trend' in p_b):
+                        if 'trend' not in p_b:
                             continue
                     elif badge_q not in p_b:
                         continue
@@ -11794,9 +11803,9 @@ class SorevaHandler(SimpleHTTPRequestHandler):
             # Fallback if New Launch / Trending badge had 0 explicit matches
             if not matched and badge_q:
                 if 'new' in badge_q or 'launch' in badge_q:
-                    matched = [p for p in slim_products if 'collar' in str(p.get('subCategory') or '').lower()][:48]
+                    matched = list(slim_products[:48])
                 elif 'trend' in badge_q:
-                    matched = [p for p in slim_products if 'classic' in str(p.get('subCategory') or '').lower()][:48]
+                    matched = list(slim_products[30:78])
 
             top_groups = set()
             for p in matched:
@@ -14946,7 +14955,7 @@ class SorevaHandler(SimpleHTTPRequestHandler):
                                     retail_inr, orig_inr = compute_product_retail_price(discovered_cost, resolved_cat, settings)
                                 else:
                                     retail_inr, orig_inr = 2499, int(round(2499 * 1.1))
-                                new_badge = 'New Launch' if resolved_subcat == 'Collar Necklaces' else ''
+                                new_badge = 'New Launch'
 
                                 existing = c.execute("SELECT id, category, subCategory FROM products WHERE id = ?", (czm_id,)).fetchone()
                                 if existing:
@@ -15185,13 +15194,17 @@ class SorevaHandler(SimpleHTTPRequestHandler):
                                 sd_modified = True
 
                     try:
-                        from scripts.czm_sync_agent import enforce_new_launch_fifo
+                        from scripts.czm_sync_agent import enforce_new_launch_fifo, refresh_homepage_curations
                         nl_cap = int(settings.get('newLaunchCapacity', 30))
                         enforce_new_launch_fifo(
                             conn=conn,
                             sd_products=sd.get('products', []),
                             new_launch_capacity=nl_cap,
                             newly_added_ids=new_discovered
+                        )
+                        refresh_homepage_curations(
+                            conn=conn,
+                            sd_products=sd.get('products', [])
                         )
                         sd_modified = True
                     except Exception as fifo_err:

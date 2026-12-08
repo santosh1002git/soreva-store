@@ -3088,15 +3088,16 @@ async function loadStoreDataAndInit() {
         }
     } catch (e) {}
 
-    // 2b. Fast-path for Homepage & Info Pages (no #productsGrid): fetch ~20KB /api/home-data first if cache cold
+    // 2b. Fast-path & nightly-sync freshness for Homepage & Info Pages (no #productsGrid):
+    // Always revalidate ~20KB /api/home-data on homepage so 12:00 AM arrivals, photos & videos appear immediately even for returning visitors with IndexedDB cache
     const hasCatalogGrid = Boolean(document.getElementById('productsGrid'));
     const isPdpPage = Boolean(document.getElementById('pdpTitle') && !hasCatalogGrid);
-    const hasHomeWidgets = Boolean(document.getElementById('homeHero') || document.getElementById('categoryGrid'));
+    const hasHomeWidgets = Boolean(document.getElementById('homeHero') || document.getElementById('categoryGrid') || document.getElementById('track-new-launch'));
     const isCatalogOrPdp = Boolean(hasCatalogGrid || isPdpPage);
     let renderedFromHomeSlice = false;
     if (!renderedFromCache && !isCatalogOrPdp) {
         try {
-            const homeResp = await fetch('/api/home-data?v=fast_v36');
+            const homeResp = await fetch('/api/home-data', { cache: 'no-cache' });
             if (homeResp.ok) {
                 const homeData = await homeResp.json();
                 if (homeData && Array.isArray(homeData.products) && homeData.products.length > 0) {
@@ -3105,6 +3106,19 @@ async function loadStoreDataAndInit() {
                 }
             }
         } catch (e) {}
+    } else if (renderedFromCache && hasHomeWidgets && !isCatalogOrPdp) {
+        fetch('/api/home-data', { cache: 'no-cache' })
+            .then(r => r.ok ? r.json() : null)
+            .then(homeData => {
+                if (!homeData || !Array.isArray(homeData.products) || homeData.products.length === 0) return;
+                const cachedSync = (cached && cached.settings && cached.settings.lastStockSync) || '';
+                const freshSync = (homeData.settings && homeData.settings.lastStockSync) || homeData.lastStockSync || '';
+                if (!cachedSync || (freshSync && freshSync !== cachedSync)) {
+                    cachedEtag = null; // Force full catalog refresh in IndexedDB too
+                    applyStoreData(homeData);
+                }
+            })
+            .catch(() => {});
     }
 
     // 2c. Ultra-fast cold-cache first-paint for catalog.html (~12KB gzipped top-48 Latest Designs slice in parallel with slim full catalog)
@@ -4866,25 +4880,23 @@ function renderProducts(isLoadMore = false) {
     // 2. Badge Filter
     if (activeBadgeFilter) {
         if (activeBadgeFilter.includes('new') || activeBadgeFilter.includes('launch')) {
-            let collarNl = items.filter(p => {
-                const sub = String(p.subCategory || '').toLowerCase();
+            let nlMatched = items.filter(p => {
                 const b = String(p.badge || '').toLowerCase();
-                return sub.includes('collar') && (b.includes('new') || b.includes('launch'));
+                return b.includes('new') || b.includes('launch');
             });
-            if (collarNl.length === 0) {
-                collarNl = items.filter(p => String(p.subCategory || '').toLowerCase().includes('collar')).slice(0, 30);
+            if (nlMatched.length === 0) {
+                nlMatched = items.slice(0, 30);
             }
-            items = collarNl;
+            items = nlMatched;
         } else if (activeBadgeFilter.includes('trend')) {
-            let classicTr = items.filter(p => {
-                const sub = String(p.subCategory || '').toLowerCase();
+            let trMatched = items.filter(p => {
                 const b = String(p.badge || '').toLowerCase();
-                return sub.includes('classic') && b.includes('trend');
+                return b.includes('trend');
             });
-            if (classicTr.length === 0) {
-                classicTr = items.filter(p => String(p.subCategory || '').toLowerCase().includes('classic')).slice(0, 30);
+            if (trMatched.length === 0) {
+                trMatched = items.slice(30, 60);
             }
-            items = classicTr;
+            items = trMatched;
         } else {
             items = items.filter(p => {
                 if (!p.badge) return false;
@@ -13734,7 +13746,7 @@ function renderCuratedBadges() {
         }).join('');
     }
 
-    // Single-pass bucketing over PRODUCTS to avoid 6x full-catalog scans on the main thread
+    // Single-pass bucketing over PRODUCTS across ALL active categories so nightly arrivals always showcase on homepage
     const nlPrimary = [], nlFallback = [], nlSeen = new Set();
     const trPrimary = [], trFallback = [], trSeen = new Set();
     const bsPrimary = [], bsFallback = [], bsSeen = new Set();
@@ -13744,45 +13756,57 @@ function renderCuratedBadges() {
         if (!p || p.disabled || p.active === false || p.active === 0 || isProductOutOfStock(p)) continue;
 
         const gk = getDesignGroupKey(p);
-        const subLower = String(p.subCategory || '').toLowerCase();
         const badgeLower = p.badge ? String(p.badge).toLowerCase() : '';
 
-        if (newLaunchTrack && subLower.includes('collar') && !nlSeen.has(gk)) {
+        if (newLaunchTrack && !nlSeen.has(gk)) {
             if (badgeLower && (badgeLower.includes('new') || badgeLower.includes('launch'))) {
-                if (nlPrimary.length < 24) {
+                if (nlPrimary.length < 30) {
                     nlSeen.add(gk);
                     nlPrimary.push(p);
                 }
             } else if (nlFallback.length < 24) {
-                nlSeen.add(gk);
                 nlFallback.push(p);
             }
         }
 
-        if (trendingTrack && subLower.includes('classic') && !trSeen.has(gk)) {
+        if (trendingTrack && !trSeen.has(gk)) {
             if (badgeLower && badgeLower.includes('trend')) {
                 if (trPrimary.length < 24) {
                     trSeen.add(gk);
                     trPrimary.push(p);
                 }
-            } else if (trFallback.length < 24) {
-                trSeen.add(gk);
+            } else if (trFallback.length < 48) {
                 trFallback.push(p);
             }
         }
 
         if (bestsellersTrack && !bsSeen.has(gk)) {
             if (badgeLower && (badgeLower.includes('best') || badgeLower.includes('seller'))) {
-                if (bsPrimary.length < 24) {
+                if (bsPrimary.length < 30) {
                     bsSeen.add(gk);
                     bsPrimary.push(p);
                 }
-            } else if (bsFallback.length < 24) {
-                bsSeen.add(gk);
+            } else if (bsFallback.length < 48) {
                 bsFallback.push(p);
             }
         }
     }
+
+    // Deduplicate fallbacks so Trending & Best Sellers never duplicate New Launch cards
+    const nlUsedGroups = new Set(nlPrimary.concat(nlFallback).slice(0, 18).map(getDesignGroupKey));
+    const trCleanFallback = trFallback.filter(p => {
+        const gk = getDesignGroupKey(p);
+        if (nlUsedGroups.has(gk) || trSeen.has(gk)) return false;
+        trSeen.add(gk);
+        return true;
+    });
+    const trUsedGroups = new Set(trPrimary.concat(trCleanFallback).slice(0, 18).map(getDesignGroupKey));
+    const bsCleanFallback = bsFallback.filter(p => {
+        const gk = getDesignGroupKey(p);
+        if (nlUsedGroups.has(gk) || trUsedGroups.has(gk) || bsSeen.has(gk)) return false;
+        bsSeen.add(gk);
+        return true;
+    });
 
     function buildBentoNewLaunchHtml(items) {
         return items.slice(0, 5).map((p, idx) => {
@@ -13821,11 +13845,15 @@ function renderCuratedBadges() {
                 `;
             }
 
+            const itemPoster = getCardImgUrl(p.primaryImg);
+            const itemVidHtml = buildEditorialVideoHtml(p, itemPoster);
+            const _frItem = getProductImageFrameAttrs(p);
             return `
-                <div class="curation-card curation-bento-item" data-id="${p.id}" onclick="handleProductCardClick(event, '${p.id}')" role="button" tabindex="0" aria-label="${escapeHtml(p.name)}">
-                    <div class="curation-media-wrap ${!hasHover ? 'scale-hover-only' : ''}">
-                        <img class="curation-img primary-img" src="${getCardImgUrl(p.primaryImg)}" width="360" height="360" alt="${escapeHtml(p.name)}" loading="eager" decoding="async" onload="this.classList.add('is-loaded'); if(this.parentElement) this.parentElement.classList.add('img-loaded');" onerror="this.onerror=null; this.src='assets/placeholder-jewelry.svg'; if(this.parentElement) this.parentElement.classList.add('img-loaded');">
-                        ${hasHover ? `<img class="curation-img hover-img" data-src="${hoverUrl}" width="360" height="360" alt="${escapeHtml(p.name)}" loading="lazy" decoding="async" onload="this.classList.add('is-loaded'); if(this.parentElement) this.parentElement.classList.add('hover-ready');" onerror="this.style.display='none'; if(this.parentElement) this.parentElement.classList.add('scale-hover-only');">` : ''}
+                <div class="curation-card curation-bento-item ${itemVidHtml ? 'has-editorial-video' : ''}" data-id="${p.id}" onclick="handleProductCardClick(event, '${p.id}')" role="button" tabindex="0" aria-label="${escapeHtml(p.name)}">
+                    <div class="curation-media-wrap ${!hasHover || itemVidHtml ? 'scale-hover-only' : ''}">
+                        <img class="curation-img primary-img${_frItem.cls}"${_frItem.style} src="${itemPoster}" width="360" height="360" alt="${escapeHtml(p.name)}" loading="eager" decoding="async" onload="this.classList.add('is-loaded'); if(this.parentElement) this.parentElement.classList.add('img-loaded');" onerror="this.onerror=null; this.src='assets/placeholder-jewelry.svg'; if(this.parentElement) this.parentElement.classList.add('img-loaded');">
+                        ${(!itemVidHtml && hasHover) ? `<img class="curation-img hover-img" data-src="${hoverUrl}" width="360" height="360" alt="${escapeHtml(p.name)}" loading="lazy" decoding="async" onload="this.classList.add('is-loaded'); if(this.parentElement) this.parentElement.classList.add('hover-ready');" onerror="this.style.display='none'; if(this.parentElement) this.parentElement.classList.add('scale-hover-only');">` : ''}
+                        ${itemVidHtml}
                         <button type="button" class="curation-wishlist-btn btn-wishlist ${isWishlisted ? 'active' : ''}" data-id="${p.id}" onclick="event.stopPropagation(); toggleWishlist('${p.id}');" title="Save to Wishlist" aria-label="Save to Wishlist">
                             <i class="${isWishlisted ? 'fa-solid' : 'fa-regular'} fa-heart"></i>
                         </button>
@@ -13857,7 +13885,7 @@ function renderCuratedBadges() {
             const hoverUrl = hasHover ? getCardImgUrl(p.hoverImg) : '';
             const numLabel = String(idx + 1).padStart(2, '0');
             const posterUrl = getCardImgUrl(p.primaryImg);
-            const runwayVidHtml = (idx === 0) ? buildEditorialVideoHtml(p, posterUrl) : '';
+            const runwayVidHtml = buildEditorialVideoHtml(p, posterUrl);
             const _frRun = getProductImageFrameAttrs(p);
 
             return `
@@ -13972,10 +14000,10 @@ function renderCuratedBadges() {
         return `${stageHtml}<div class="bestseller-iconic-row">${rowHtml}</div>`;
     }
 
-    // 1. New Launch (Asymmetric Atelier Bento Grid — prioritize video piece in Hero #1)
+    // 1. New Launch (Asymmetric Atelier Bento Grid — prioritize video piece in Hero #1, render photos & videos across cards)
     if (newLaunchTrack) {
         const nlItems = promoteFirstVideoItem(nlPrimary.concat(nlFallback).slice(0, 18)).slice(0, 5);
-        const sig = 'bento_vid|' + nlItems.map(p => `${p.id}:${p.priceINR}`).join('|') + `@${currentCurrency}`;
+        const sig = 'bento_vid_v2|' + nlItems.map(p => `${p.id}:${p.priceINR}:${p.primaryImg || ''}:${p.videoUrl || ''}`).join('|') + `@${currentCurrency}`;
         if (nlItems.length > 0 && newLaunchTrack.dataset.renderedSig !== sig) {
             newLaunchTrack.dataset.renderedSig = sig;
             newLaunchTrack.innerHTML = buildBentoNewLaunchHtml(nlItems);
@@ -13983,10 +14011,10 @@ function renderCuratedBadges() {
         }
     }
 
-    // 2. Trending Now (Dark Obsidian Staggered Runway Lookbook — prioritize video piece in #01)
+    // 2. Trending Now (Dark Obsidian Staggered Runway Lookbook — prioritize video piece in #01, render photos & videos across cards)
     if (trendingTrack) {
-        const trItems = promoteFirstVideoItem(trPrimary.concat(trFallback).slice(0, 18)).slice(0, 4);
-        const sig = 'runway_vid|' + trItems.map(p => `${p.id}:${p.priceINR}`).join('|') + `@${currentCurrency}`;
+        const trItems = promoteFirstVideoItem(trPrimary.concat(trCleanFallback).slice(0, 18)).slice(0, 4);
+        const sig = 'runway_vid_v2|' + trItems.map(p => `${p.id}:${p.priceINR}:${p.primaryImg || ''}:${p.videoUrl || ''}`).join('|') + `@${currentCurrency}`;
         if (trItems.length > 0 && trendingTrack.dataset.renderedSig !== sig) {
             trendingTrack.dataset.renderedSig = sig;
             trendingTrack.innerHTML = buildRunwayTrendingHtml(trItems);
@@ -13996,8 +14024,8 @@ function renderCuratedBadges() {
 
     // 3. Best Sellers (Blush-Ivory Iconic Collector's Stage — prioritize video piece in #1 Stage)
     if (bestsellersTrack) {
-        const bsItems = promoteFirstVideoItem(bsPrimary.concat(bsFallback).slice(0, 18)).slice(0, 5);
-        const sig = 'iconic_vid|' + bsItems.map(p => `${p.id}:${p.priceINR}`).join('|') + `@${currentCurrency}`;
+        const bsItems = promoteFirstVideoItem(bsPrimary.concat(bsCleanFallback).slice(0, 18)).slice(0, 5);
+        const sig = 'iconic_vid_v2|' + bsItems.map(p => `${p.id}:${p.priceINR}:${p.primaryImg || ''}:${p.videoUrl || ''}`).join('|') + `@${currentCurrency}`;
         if (bsItems.length > 0 && bestsellersTrack.dataset.renderedSig !== sig) {
             bestsellersTrack.dataset.renderedSig = sig;
             bestsellersTrack.innerHTML = buildIconicBestSellersHtml(bsItems);
