@@ -2779,29 +2779,40 @@
                             </div>
                         </div>
 
-                        <div style="margin-top: 16px; padding: 16px; border-radius: 10px; background: rgba(212, 175, 55, 0.05); border: 1px solid rgba(212, 175, 55, 0.22);">
+                        <div style="margin-top: 16px; padding: 16px; border-radius: 10px; background: rgba(244, 198, 207, 0.05); border: 1px solid rgba(244, 198, 207, 0.24);">
                             <div style="display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 10px; margin-bottom: 14px;">
                                 <div style="display: flex; align-items: center; gap: 10px;">
                                     <label style="display: flex; align-items: center; gap: 8px; cursor: pointer; font-weight: 600; font-size: 0.92rem; color: var(--admin-text); margin: 0;">
-                                        <input type="checkbox" id="instaSettingAutoSync" checked onchange="onInstaScheduleModeChange()" style="accent-color: var(--gold); width: 16px; height: 16px;">
-                                        <i class="fa-solid fa-clock" style="color: var(--gold);"></i> Enable Daily Automatic Instagram Data Sync
+                                        <input type="checkbox" id="instaSettingAutoSync" checked onchange="onInstaScheduleModeChange()" style="accent-color: #f4c6cf; width: 16px; height: 16px;">
+                                        <i class="fa-solid fa-bolt" style="color: #f4c6cf;"></i> Enable Automatic Real-Time Instagram Video Refresh
                                     </label>
                                 </div>
                                 <span id="instaNextSyncBadge" style="display: inline-flex; align-items: center; gap: 6px; padding: 4px 12px; border-radius: 999px; font-size: 0.76rem; font-weight: 600; background: rgba(16, 185, 129, 0.14); color: #34d399; border: 1px solid rgba(16, 185, 129, 0.3);">
-                                    <i class="fa-solid fa-calendar-check"></i> <span id="instaNextSyncLabel">Next Auto-Sync: Daily at 02:00 AM IST</span>
+                                    <i class="fa-solid fa-satellite-dish"></i> <span id="instaNextSyncLabel">Real-Time Auto-Detect (Every 2 min + Instant Webhook)</span>
                                 </span>
                             </div>
 
                             <div class="form-row-2" id="instaScheduleConfigFields" style="margin-bottom: 12px;">
                                 <div class="form-group" style="margin-bottom: 0;">
-                                    <label style="font-size: 0.8rem;">Auto-Update Schedule Mode</label>
+                                    <label style="font-size: 0.8rem;">Auto-Refresh Mode</label>
                                     <select id="instaSettingScheduleMode" class="admin-input" onchange="onInstaScheduleModeChange()">
-                                        <option value="daily_time" selected>Daily at Fixed Time (Recommended — 2:00 AM Midnight IST)</option>
+                                        <option value="realtime" selected>Real-Time Auto-Detect on New Post (Recommended — Live Watcher + Webhook)</option>
+                                        <option value="daily_time">Daily at Fixed Time (2:00 AM Midnight IST)</option>
                                         <option value="interval">Recurring Hourly Interval</option>
                                     </select>
                                 </div>
 
-                                <div class="form-group" id="instaDailyTimeGroup" style="margin-bottom: 0;">
+                                <div class="form-group" id="instaRealtimeMinutesGroup" style="margin-bottom: 0;">
+                                    <label style="font-size: 0.8rem;">Live New-Post Detection Frequency</label>
+                                    <select id="instaSettingRealtimeMinutes" class="admin-input" onchange="onInstaScheduleModeChange()">
+                                        <option value="1">Check Every 1 Minute (Fastest)</option>
+                                        <option value="2" selected>Check Every 2 Minutes (Recommended)</option>
+                                        <option value="3">Check Every 3 Minutes</option>
+                                        <option value="5">Check Every 5 Minutes</option>
+                                    </select>
+                                </div>
+
+                                <div class="form-group" id="instaDailyTimeGroup" style="margin-bottom: 0; display: none;">
                                     <label style="font-size: 0.8rem;">Daily Auto-Sync Time (IST — Asia/Kolkata)</label>
                                     <div style="display: flex; align-items: center; gap: 8px;">
                                         <input type="time" id="instaSettingDailyTime" class="admin-input" value="02:00" style="max-width: 160px;">
@@ -2819,17 +2830,42 @@
                                 </div>
                             </div>
 
+                            <!-- INSTANT META / ZAPIER WEBHOOK CONFIG -->
+                            <div id="instaWebhookConfigBox" style="margin-bottom: 12px; padding: 12px; border-radius: 8px; background: rgba(255,255,255,0.03); border: 1px solid rgba(255,255,255,0.1);">
+                                <div style="font-size: 0.78rem; font-weight: 600; color: #f4c6cf; margin-bottom: 8px; display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 6px;">
+                                    <span><i class="fa-solid fa-plug-circle-bolt"></i> Optional 0-Second Push Webhook (Meta Developer App / Zapier / Make)</span>
+                                    <span id="instaLastCheckedLabel" style="font-weight: 400; color: var(--admin-text-muted); font-size: 0.74rem;">Live watcher active</span>
+                                </div>
+                                <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); gap: 10px;">
+                                    <div class="form-group" style="margin-bottom: 0;">
+                                        <label style="font-size: 0.74rem;">Webhook Callback URL</label>
+                                        <div style="display: flex; gap: 6px;">
+                                            <input type="text" id="instaWebhookCallbackUrl" class="admin-input" readonly value="/api/webhooks/instagram" style="font-size: 0.76rem;">
+                                            <button type="button" class="btn-admin-outline" onclick="copyInstaWebhookUrl()" style="padding: 5px 10px; font-size: 0.74rem; white-space: nowrap;">Copy</button>
+                                        </div>
+                                    </div>
+                                    <div class="form-group" style="margin-bottom: 0;">
+                                        <label style="font-size: 0.74rem;">Webhook Verify Token</label>
+                                        <input type="text" id="instaWebhookVerifyToken" class="admin-input" value="soreva_ig_live_2026" placeholder="soreva_ig_live_2026" style="font-size: 0.76rem;">
+                                    </div>
+                                    <div class="form-group" style="margin-bottom: 0;">
+                                        <label style="font-size: 0.74rem;">Meta App Secret (Optional HMAC)</label>
+                                        <input type="password" id="instaWebhookAppSecret" class="admin-input" placeholder="Optional X-Hub-Signature-256 secret" style="font-size: 0.76rem;">
+                                    </div>
+                                </div>
+                            </div>
+
                             <div style="display: flex; align-items: center; justify-content: space-between; padding-top: 12px; border-top: 1px solid rgba(255,255,255,0.08); flex-wrap: wrap; gap: 10px;">
                                 <div style="font-size: 0.78rem; color: var(--admin-text-muted); display: flex; align-items: center; gap: 8px; flex-wrap: wrap;">
                                     <span><i class="fa-solid fa-rotate"></i> <span id="instaLastSyncLabel">Last synced: Checking...</span></span>
-                                    <span id="instaLastSyncSourceBadge" style="display: none; padding: 2px 8px; border-radius: 6px; background: rgba(255,255,255,0.06); font-size: 0.72rem; color: var(--gold-light);"></span>
+                                    <span id="instaLastSyncSourceBadge" style="display: none; padding: 2px 8px; border-radius: 6px; background: rgba(244,198,207,0.14); font-size: 0.72rem; color: #f4c6cf;"></span>
                                 </div>
                                 <div style="display: flex; gap: 8px;">
                                     <button type="button" class="btn-admin-outline" onclick="syncInstagramFeed()" style="padding: 6px 12px; font-size: 0.8rem;">
                                         <i class="fa-solid fa-bolt"></i> Run Sync Now
                                     </button>
                                     <button type="button" class="btn-admin-primary" onclick="saveInstagramSettings()" style="padding: 6px 14px; font-size: 0.8rem;">
-                                        <i class="fa-solid fa-floppy-disk"></i> Save Schedule & Config
+                                        <i class="fa-solid fa-floppy-disk"></i> Save Auto-Refresh Config
                                     </button>
                                 </div>
                             </div>
@@ -6950,7 +6986,7 @@
     <div class="toast-container" id="adminToastContainer"></div>
 
     <!-- Scripts -->
-    <script src="admin.js?v=v115_tiered_pricing_rollback"></script>
+    <script src="admin.js?v=v116_insta_realtime"></script>
 
     </body>
 </html>

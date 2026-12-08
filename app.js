@@ -2424,9 +2424,40 @@ function scrollSocialReels(direction) {
 }
 window.scrollSocialReels = scrollSocialReels;
 
+let _liveIgPollStarted = false;
+let _lastLiveIgCheckTs = 0;
+function startLiveHomepageInstagramAutoRefresh() {
+    if (_liveIgPollStarted || typeof document === 'undefined') return;
+    if (!document.getElementById('socialGrid')) return;
+    _liveIgPollStarted = true;
+
+    const checkLatestReels = async () => {
+        if (document.visibilityState === 'hidden') return;
+        const now = Date.now();
+        if (now - _lastLiveIgCheckTs < 45000) return;
+        _lastLiveIgCheckTs = now;
+        try {
+            const resp = await fetch('/api/instagram/feed', { cache: 'no-cache' });
+            if (!resp.ok) return;
+            const data = await resp.json();
+            if (data && data.success && Array.isArray(data.items) && data.items.length > 0) {
+                renderSocialFeed(data.items, data.handle || 'soreva_jewels');
+            }
+        } catch (_) {}
+    };
+
+    setInterval(checkLatestReels, 120000);
+    document.addEventListener('visibilitychange', () => {
+        if (document.visibilityState === 'visible') {
+            checkLatestReels();
+        }
+    });
+}
+
 function renderSocialFeed(instagram, handle = 'soreva_jewels') {
     const container = document.getElementById('socialGrid');
     if (!container) return;
+    startLiveHomepageInstagramAutoRefresh();
 
     const validSynced = Array.isArray(instagram)
         ? instagram.filter(r => r && r.videoUrl && !r.videoUrl.includes('fbcdn.net') && !r.videoUrl.includes('cdninstagram.com'))
@@ -3113,7 +3144,9 @@ async function loadStoreDataAndInit() {
                 if (!homeData || !Array.isArray(homeData.products) || homeData.products.length === 0) return;
                 const cachedSync = (cached && cached.settings && cached.settings.lastStockSync) || '';
                 const freshSync = (homeData.settings && homeData.settings.lastStockSync) || homeData.lastStockSync || '';
-                if (!cachedSync || (freshSync && freshSync !== cachedSync)) {
+                const cachedIg = ((cached && cached.instagram) || []).slice(0, 6).map(r => (r && (r.shortcode || r.id || r.videoUrl)) || '').join('|');
+                const freshIg = ((homeData && homeData.instagram) || []).slice(0, 6).map(r => (r && (r.shortcode || r.id || r.videoUrl)) || '').join('|');
+                if (!cachedSync || (freshSync && freshSync !== cachedSync) || (freshIg && freshIg !== cachedIg)) {
                     cachedEtag = null; // Force full catalog refresh in IndexedDB too
                     applyStoreData(homeData);
                 }
