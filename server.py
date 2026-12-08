@@ -10832,7 +10832,45 @@ class SorevaHandler(SimpleHTTPRequestHandler):
             return
 
         # API: Get Store Data
-                # ----------------------------------------------------
+        # ----------------------------------------------------
+        # API: Official Meta / Instagram Real-Time Webhook Verification (GET)
+        # ----------------------------------------------------
+        if parsed.path in ('/api/webhooks/instagram', '/api/instagram/webhook'):
+            qs = parse_qs(parsed.query)
+            hub_mode = (qs.get('hub.mode', [''])[0] or '').strip()
+            hub_token = (qs.get('hub.verify_token', [''])[0] or '').strip()
+            hub_challenge = (qs.get('hub.challenge', [''])[0] or '').strip()
+            sd_wh = get_stored_metadata() or {}
+            ig_wh = (sd_wh.get('settings') or {}).get('instagram') or {}
+            expected_token = (
+                os.environ.get('INSTAGRAM_WEBHOOK_VERIFY_TOKEN', '').strip()
+                or str(ig_wh.get('webhookVerifyToken') or 'soreva_ig_live_2026').strip()
+            )
+            if hub_mode == 'subscribe':
+                if hub_token and hmac.compare_digest(hub_token, expected_token):
+                    body_bytes = hub_challenge.encode('utf-8')
+                    self._custom_cache_headers = True
+                    self.send_response(200)
+                    self.send_header('Content-Type', 'text/plain; charset=utf-8')
+                    self.send_header('Cache-Control', 'no-store')
+                    self.send_header('Content-Length', str(len(body_bytes)))
+                    self.end_headers()
+                    self.wfile.write(body_bytes)
+                else:
+                    self._send_json({"error": "Invalid webhook verify_token"}, 403)
+                return
+            self._send_json({
+                "success": True,
+                "webhook": "active",
+                "endpoint": "/api/webhooks/instagram",
+                "realtimeWatcherActive": bool(ig_wh.get('autoSync', True)),
+                "mode": ig_wh.get('autoSyncScheduleMode', 'realtime'),
+                "lastCheckedIST": _INSTAGRAM_RUNTIME_WATCH_STATE.get('lastCheckedIST') or ig_wh.get('lastCheckedIST', ''),
+                "lastWebhookIST": _INSTAGRAM_RUNTIME_WATCH_STATE.get('lastWebhookIST') or ig_wh.get('lastWebhookIST', '')
+            })
+            return
+
+        # ----------------------------------------------------
         # API: Get Instagram Video Feed & Status
         # ----------------------------------------------------
         if parsed.path == '/api/instagram/feed':
@@ -10842,12 +10880,16 @@ class SorevaHandler(SimpleHTTPRequestHandler):
                 "handle": "soreva_jewels",
                 "profileUrl": "https://www.instagram.com/soreva_jewels",
                 "autoSync": True,
-                "autoSyncScheduleMode": "daily_time",
+                "autoSyncScheduleMode": "realtime",
+                "realtimeCheckMinutes": 2,
                 "autoSyncDailyTime": "02:00",
                 "autoSyncTimezone": "Asia/Kolkata",
                 "autoSyncIntervalHours": 24
             })
-            schedule_info = _compute_next_insta_sync_info(settings)
+            eff_mode = settings.get('autoSyncScheduleMode') or 'realtime'
+            eff_settings = dict(settings)
+            eff_settings['autoSyncScheduleMode'] = eff_mode
+            schedule_info = _compute_next_insta_sync_info(eff_settings)
             self._send_json({
                 "success": True,
                 "handle": settings.get('handle', 'soreva_jewels'),
@@ -10857,18 +10899,24 @@ class SorevaHandler(SimpleHTTPRequestHandler):
                     "handle": settings.get('handle', 'soreva_jewels'),
                     "instagramAccountId": settings.get('instagramAccountId', '17841439896942804'),
                     "autoSync": settings.get('autoSync', True),
-                    "autoSyncScheduleMode": settings.get('autoSyncScheduleMode', 'daily_time'),
+                    "autoSyncScheduleMode": eff_mode,
+                    "realtimeCheckMinutes": int(settings.get('realtimeCheckMinutes', 2) or 2),
                     "autoSyncDailyTime": settings.get('autoSyncDailyTime', '02:00'),
                     "autoSyncTimezone": settings.get('autoSyncTimezone', 'Asia/Kolkata'),
                     "autoSyncIntervalHours": int(settings.get('autoSyncIntervalHours', 24) or 24),
-                    "hasToken": bool(settings.get('metaAccessToken') or get_meta_pixel_config().get('accessToken')),
+                    "hasToken": bool(settings.get('metaAccessToken') or os.environ.get('META_INSTAGRAM_ACCESS_TOKEN') or os.environ.get('META_SYSTEM_USER_ACCESS_TOKEN')),
+                    "webhookVerifyToken": settings.get('webhookVerifyToken') or 'soreva_ig_live_2026',
+                    "hasWebhookSecret": bool(settings.get('webhookAppSecret') or os.environ.get('INSTAGRAM_APP_SECRET')),
+                    "webhookCallbackPath": "/api/webhooks/instagram",
                     "lastSync": settings.get('lastSync', ''),
                     "lastSyncIST": settings.get('lastSyncIST', ''),
                     "lastSyncSource": settings.get('lastSyncSource', ''),
                     "lastSyncCount": settings.get('lastSyncCount', len(items)),
                     "lastAutoSyncDate": settings.get('lastAutoSyncDate', ''),
+                    "lastCheckedIST": _INSTAGRAM_RUNTIME_WATCH_STATE.get('lastCheckedIST') or settings.get('lastCheckedIST', ''),
+                    "lastWebhookIST": _INSTAGRAM_RUNTIME_WATCH_STATE.get('lastWebhookIST') or settings.get('lastWebhookIST', ''),
                     "nextScheduledSync": schedule_info.get('nextScheduledSync', ''),
-                    "nextScheduledSyncLabel": schedule_info.get('nextScheduledSyncLabel', 'Daily at 02:00 AM IST')
+                    "nextScheduledSyncLabel": schedule_info.get('nextScheduledSyncLabel', 'Real-Time Auto-Detect (Every 2 min + Instant Webhook)')
                 }
             })
             return
@@ -18146,6 +18194,50 @@ class SorevaHandler(SimpleHTTPRequestHandler):
                 # ----------------------------------------------------
         # API: Fast Badge Update (Single or Bulk)
         # ----------------------------------------------------
+        # API: Official Meta / Instagram Real-Time Webhook Event Receiver (POST)
+        # ----------------------------------------------------
+        if parsed.path == '/api/webhooks/instagram':
+            if not check_rate_limit(self, 'ig_webhook_post', max_hits=30, window_sec=60):
+                self._send_json({"error": "Rate limit exceeded"}, 429)
+                return
+            sd_wh = get_stored_metadata() or {}
+            ig_wh = (sd_wh.get('settings') or {}).get('instagram') or {}
+            app_secret = (
+                os.environ.get('INSTAGRAM_APP_SECRET', '').strip()
+                or str(ig_wh.get('webhookAppSecret') or '').strip()
+            )
+            verify_tok = (
+                os.environ.get('INSTAGRAM_WEBHOOK_VERIFY_TOKEN', '').strip()
+                or str(ig_wh.get('webhookVerifyToken') or 'soreva_ig_live_2026').strip()
+            )
+            sig_hdr = (self.headers.get('X-Hub-Signature-256') or '').strip()
+            tok_hdr = (self.headers.get('X-Webhook-Token') or parse_qs(parsed.query).get('token', [''])[0] or '').strip()
+
+            if app_secret:
+                if not sig_hdr.startswith('sha256='):
+                    self._send_json({"error": "Missing X-Hub-Signature-256"}, 403)
+                    return
+                expected_sig = 'sha256=' + hmac.new(app_secret.encode('utf-8'), post_body, hashlib.sha256).hexdigest()
+                if not hmac.compare_digest(sig_hdr, expected_sig):
+                    self._send_json({"error": "Invalid webhook signature"}, 403)
+                    return
+            elif tok_hdr:
+                if not hmac.compare_digest(tok_hdr, verify_tok):
+                    self._send_json({"error": "Invalid webhook token"}, 403)
+                    return
+            else:
+                # Without App Secret configured yet, require valid Instagram webhook envelope {"object": "instagram", ...}
+                if not isinstance(payload, dict) or str(payload.get('object') or '').lower() not in ('instagram', 'page'):
+                    self._send_json({"error": "Unrecognized webhook payload or missing X-Webhook-Token"}, 403)
+                    return
+
+            now_ist_wh = datetime.now(_IST_TZ).strftime('%d %b %Y, %I:%M:%S %p IST')
+            _INSTAGRAM_RUNTIME_WATCH_STATE['lastWebhookAt'] = datetime.now(timezone.utc).isoformat().replace('+00:00', 'Z')
+            _INSTAGRAM_RUNTIME_WATCH_STATE['lastWebhookIST'] = now_ist_wh
+            trigger_instagram_webhook_sync(source_label='Instagram Real-Time Webhook')
+            self._send_json({"received": True, "syncTriggered": True, "receivedAtIST": now_ist_wh})
+            return
+
         # ----------------------------------------------------
         # API: Sync Latest Instagram Video Reels via Meta Graph API
         # ----------------------------------------------------
@@ -18162,23 +18254,28 @@ class SorevaHandler(SimpleHTTPRequestHandler):
             self._send_json(result)
             return
 
-                # ----------------------------------------------------
+        # ----------------------------------------------------
         # API: Save Instagram Configuration Settings
         # ----------------------------------------------------
         if parsed.path == '/api/instagram/settings':
             sd = get_stored_data() or {}
             if 'settings' not in sd: sd['settings'] = {}
             if 'instagram' not in sd['settings']: sd['settings']['instagram'] = {}
+            cur_ig_prev = sd['settings']['instagram']
 
             handle = payload.get('handle', '').strip().replace('@', '') or 'soreva_jewels'
             token = payload.get('metaAccessToken', '').strip()
             if token.startswith('EAIplBm8YawQBStVveBOSRHpc6ZAuePcw'):
                 token = ''
-            account_id = payload.get('instagramAccountId', '').strip() or sd['settings']['instagram'].get('instagramAccountId', '17841439896942804')
+            account_id = payload.get('instagramAccountId', '').strip() or cur_ig_prev.get('instagramAccountId', '17841439896942804')
             auto_sync = bool(payload.get('autoSync', True))
-            schedule_mode = str(payload.get('autoSyncScheduleMode', 'daily_time')).strip() or 'daily_time'
-            if schedule_mode not in ('daily_time', 'interval'):
-                schedule_mode = 'daily_time'
+            schedule_mode = str(payload.get('autoSyncScheduleMode', 'realtime')).strip() or 'realtime'
+            if schedule_mode not in ('realtime', 'daily_time', 'interval'):
+                schedule_mode = 'realtime'
+            try:
+                rt_mins = max(1, min(30, int(payload.get('realtimeCheckMinutes', cur_ig_prev.get('realtimeCheckMinutes', 2)) or 2)))
+            except Exception:
+                rt_mins = 2
             daily_time = str(payload.get('autoSyncDailyTime', '02:00')).strip() or '02:00'
             if not re.match(r'^\d{2}:\d{2}$', daily_time):
                 daily_time = '02:00'
@@ -18187,6 +18284,12 @@ class SorevaHandler(SimpleHTTPRequestHandler):
                 interval = max(1, int(payload.get('autoSyncIntervalHours', 24)))
             except Exception:
                 interval = 24
+            wh_verify_tok = str(payload.get('webhookVerifyToken', cur_ig_prev.get('webhookVerifyToken', 'soreva_ig_live_2026')) or 'soreva_ig_live_2026').strip()
+            wh_app_secret = cur_ig_prev.get('webhookAppSecret', '')
+            if 'webhookAppSecret' in payload:
+                raw_sec = str(payload.get('webhookAppSecret') or '').strip()
+                if raw_sec != '••••••••':
+                    wh_app_secret = raw_sec
 
             sd['settings']['instagram'].update({
                 "handle": handle,
@@ -18195,18 +18298,27 @@ class SorevaHandler(SimpleHTTPRequestHandler):
                 "instagramAccountId": account_id,
                 "autoSync": auto_sync,
                 "autoSyncScheduleMode": schedule_mode,
+                "realtimeCheckMinutes": rt_mins,
                 "autoSyncDailyTime": daily_time,
                 "autoSyncTimezone": tz_name,
-                "autoSyncIntervalHours": interval
+                "autoSyncIntervalHours": interval,
+                "webhookVerifyToken": wh_verify_tok,
+                "webhookAppSecret": wh_app_secret
             })
             schedule_info = _compute_next_insta_sync_info(sd['settings']['instagram'])
             sd['settings']['instagram']['nextScheduledSync'] = schedule_info.get('nextScheduledSync', '')
             sd['settings']['instagram']['nextScheduledSyncLabel'] = schedule_info.get('nextScheduledSyncLabel', '')
             save_stored_data(sd)
+            mode_msg = (
+                f"Instagram real-time auto-refresh enabled (checks every {rt_mins} min + instant webhook)!"
+                if schedule_mode == 'realtime'
+                else f"Instagram settings & {schedule_info.get('nextScheduledSyncLabel', 'schedule')} saved!"
+            )
             self._send_json({
                 "success": True,
-                "message": f"Instagram settings & daily {daily_time} IST schedule saved!",
-                "settings": sd['settings']['instagram'],
+                "message": mode_msg,
+                "settings": {k: v for k, v in sd['settings']['instagram'].items() if k != 'webhookAppSecret'},
+                "hasWebhookSecret": bool(wh_app_secret),
                 "nextScheduledSync": schedule_info.get('nextScheduledSync', ''),
                 "nextScheduledSyncLabel": schedule_info.get('nextScheduledSyncLabel', '')
             })
@@ -20740,6 +20852,50 @@ def generate_gemini_omni_flash_video_from_studio(payload):
 
 
 _IST_TZ = timezone(timedelta(hours=5, minutes=30))
+_INSTAGRAM_RUNTIME_WATCH_STATE = {
+    "seenShortcodes": set(),
+    "initialized": False,
+    "lastCheckEpoch": 0.0,
+    "lastCheckedAt": "",
+    "lastCheckedIST": "",
+    "lastWebhookAt": "",
+    "lastWebhookIST": "",
+    "webhookDebouncePending": False,
+}
+_INSTAGRAM_WATCH_LOCK = threading.Lock()
+
+
+def _ensure_reel_poster_webp(jpg_path):
+    """Ensure a sharp .webp poster exists alongside every reel_{code}_poster.jpg so app.js never 404s."""
+    if not jpg_path or not os.path.exists(jpg_path):
+        return
+    webp_path = re.sub(r'\.(jpg|jpeg|png)$', '.webp', jpg_path, flags=re.I)
+    if webp_path == jpg_path or os.path.exists(webp_path):
+        return
+    try:
+        from PIL import Image
+        tmp_w = f"{webp_path}.tmp.{os.getpid()}_{threading.get_ident()}"
+        with Image.open(jpg_path) as im:
+            rgb = im.convert('RGB')
+            if rgb.width > 720:
+                resample = Image.Resampling.LANCZOS if hasattr(Image, 'Resampling') else Image.LANCZOS
+                rgb.thumbnail((720, 1280), resample)
+            rgb.save(tmp_w, 'WEBP', quality=82, method=4)
+        os.replace(tmp_w, webp_path)
+    except Exception:
+        pass
+
+
+def _backfill_all_reel_posters_webp():
+    reels_dir = os.path.join(BASE_DIR, 'assets', 'reels')
+    if not os.path.isdir(reels_dir):
+        return
+    try:
+        for fn in os.listdir(reels_dir):
+            if fn.lower().endswith('_poster.jpg'):
+                _ensure_reel_poster_webp(os.path.join(reels_dir, fn))
+    except Exception:
+        pass
 
 
 def _compute_next_insta_sync_info(insta_settings=None):
@@ -20750,8 +20906,18 @@ def _compute_next_insta_sync_info(insta_settings=None):
             "nextScheduledSync": "",
             "nextScheduledSyncLabel": "Auto-Sync Disabled (Manual Only)"
         }
-    mode = str(insta_settings.get('autoSyncScheduleMode', 'daily_time')).strip() or 'daily_time'
+    mode = str(insta_settings.get('autoSyncScheduleMode', 'realtime')).strip() or 'realtime'
     now_ist = datetime.now(_IST_TZ)
+    if mode == 'realtime':
+        try:
+            mins = max(1, min(30, int(insta_settings.get('realtimeCheckMinutes', 2) or 2)))
+        except Exception:
+            mins = 2
+        next_dt = now_ist + timedelta(minutes=mins)
+        return {
+            "nextScheduledSync": next_dt.isoformat(),
+            "nextScheduledSyncLabel": f"Real-Time Auto-Detect (Every {mins} min + Instant Webhook)"
+        }
     if mode == 'interval':
         try:
             hours = max(1, int(insta_settings.get('autoSyncIntervalHours', 24)))
@@ -20798,6 +20964,82 @@ def _compute_next_insta_sync_info(insta_settings=None):
     }
 
 
+def _peek_latest_instagram_shortcodes(handle='soreva_jewels', token='', account_id='17841439896942804'):
+    """
+    Lightweight (~0.35s, zero MP4 download) check returning latest Instagram shortcodes for @handle
+    via Meta Graph API (when configured) or public Instagram profile embed.
+    """
+    ssl_ctx = ssl.create_default_context()
+    clean_handle = (handle or 'soreva_jewels').strip().replace('@', '')
+    codes = []
+
+    if token and not token.startswith('EAIplBm8YawQBStVveBOSRHpc6ZAuePcw'):
+        try:
+            eff_acc = account_id or '17841439896942804'
+            g_url = f"https://graph.facebook.com/v19.0/{eff_acc}/media?fields=id,media_type,permalink&limit=6&access_token={token}"
+            req = urllib.request.Request(g_url, headers={'User-Agent': 'SorevaStorefront/1.0'})
+            with urllib.request.urlopen(req, timeout=7, context=ssl_ctx) as resp:
+                g_data = json.loads(resp.read().decode('utf-8'))
+            for item in g_data.get('data', []):
+                permalink = str(item.get('permalink') or '')
+                parts = [p for p in permalink.rstrip('/').split('/') if len(p) >= 8 and p not in ('instagram.com', 'www.instagram.com', 'reel', 'p')]
+                sc = parts[-1] if parts else str(item.get('id') or '')
+                if sc and sc not in codes:
+                    codes.append(sc)
+            if codes:
+                return codes
+        except Exception:
+            pass
+
+    try:
+        class _IGPeekNoRedirect(urllib.request.HTTPRedirectHandler):
+            def redirect_request(self, req, fp, code, msg, headers, newurl):
+                return None
+        ig_opener = urllib.request.build_opener(_IGPeekNoRedirect, urllib.request.HTTPSHandler(context=ssl_ctx))
+        ig_headers = {
+            'User-Agent': 'Mozilla/5.0 (iPhone; CPU iPhone OS 16_6 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/16.6 Mobile/15E148 Safari/604.1',
+            'Accept': 'text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8'
+        }
+        prof_req = urllib.request.Request(f"https://www.instagram.com/{clean_handle}/embed/", headers=ig_headers)
+        with ig_opener.open(prof_req, timeout=7) as presp:
+            phtml = presp.read().decode('utf-8', errors='ignore')
+        m_ctx = re.search(r'contextJSON"?:\s*("(?:\\.|[^"\\])*")', phtml)
+        if m_ctx:
+            pdata = json.loads(json.loads(m_ctx.group(1)))
+            for gm_item in pdata.get('context', {}).get('graphql_media', []):
+                code = str((gm_item.get('shortcode_media') or {}).get('shortcode') or '').strip()
+                if code and code not in codes:
+                    codes.append(code)
+    except Exception:
+        pass
+    return codes
+
+
+def trigger_instagram_webhook_sync(source_label='Instagram Real-Time Webhook'):
+    """Debounced asynchronous sync dispatcher for instant webhook notifications."""
+    with _INSTAGRAM_WATCH_LOCK:
+        if _INSTAGRAM_RUNTIME_WATCH_STATE.get('webhookDebouncePending'):
+            return
+        _INSTAGRAM_RUNTIME_WATCH_STATE['webhookDebouncePending'] = True
+
+    def _worker():
+        try:
+            time.sleep(2.5)
+            res = sync_instagram_reels_data(trigger_source=source_label)
+            with _INSTAGRAM_WATCH_LOCK:
+                for it in (res.get('items') or []):
+                    sc = str(it.get('shortcode') or '').strip()
+                    if sc:
+                        _INSTAGRAM_RUNTIME_WATCH_STATE['seenShortcodes'].add(sc)
+        except Exception as e:
+            print(f"[Instagram Webhook Sync Error] {e}")
+        finally:
+            with _INSTAGRAM_WATCH_LOCK:
+                _INSTAGRAM_RUNTIME_WATCH_STATE['webhookDebouncePending'] = False
+
+    threading.Thread(target=_worker, name="InstagramWebhookSync", daemon=True).start()
+
+
 def sync_instagram_reels_data(override_token='', override_account_id='', override_handle='', trigger_source='Manual Admin Sync'):
     with _INSTAGRAM_SYNC_LOCK:
         sd = get_stored_data() or {}
@@ -20810,9 +21052,9 @@ def sync_instagram_reels_data(override_token='', override_account_id='', overrid
 
         raw_token = (
             (override_token or '').strip()
+            or os.environ.get('META_INSTAGRAM_ACCESS_TOKEN', '').strip()
             or os.environ.get('META_SYSTEM_USER_ACCESS_TOKEN', '').strip()
             or (insta_settings.get('metaAccessToken') or '').strip()
-            or capi_token
         )
         account_id = (
             (override_account_id or '').strip()
@@ -20895,6 +21137,8 @@ def sync_instagram_reels_data(override_token='', override_account_id='', overrid
                                 with urllib.request.urlopen(urllib.request.Request(turl or murl, headers={'User-Agent': 'Mozilla/5.0'}), timeout=10, context=ssl_ctx) as ir:
                                     with open(img_disk, 'wb') as imf:
                                         imf.write(ir.read())
+                            if os.path.exists(img_disk):
+                                _ensure_reel_poster_webp(img_disk)
                         except Exception:
                             pass
                         v_src = local_vid if os.path.exists(vid_disk) else (murl if murl.startswith('http') else turl)
@@ -20965,8 +21209,12 @@ def sync_instagram_reels_data(override_token='', override_account_id='', overrid
                                         with urllib.request.urlopen(urllib.request.Request(i_u, headers={'User-Agent': 'Mozilla/5.0'}), timeout=10, context=ssl_ctx) as ir:
                                             with open(img_disk, 'wb') as imf:
                                                 imf.write(ir.read())
+                                    if os.path.exists(img_disk):
+                                        _ensure_reel_poster_webp(img_disk)
                             except Exception:
                                 pass
+                        elif os.path.exists(img_disk):
+                            _ensure_reel_poster_webp(img_disk)
                         if os.path.exists(vid_disk):
                             reels.append({
                                 "id": str(sm_prof.get('id') or f"ig_{code}"),
@@ -21192,7 +21440,11 @@ def sync_instagram_reels_data(override_token='', override_account_id='', overrid
         if 'autoSync' not in cur_ig:
             cur_ig['autoSync'] = True
         if not cur_ig.get('autoSyncScheduleMode'):
-            cur_ig['autoSyncScheduleMode'] = 'daily_time'
+            cur_ig['autoSyncScheduleMode'] = 'realtime'
+        if not cur_ig.get('realtimeCheckMinutes'):
+            cur_ig['realtimeCheckMinutes'] = 2
+        if not cur_ig.get('webhookVerifyToken'):
+            cur_ig['webhookVerifyToken'] = 'soreva_ig_live_2026'
         if not cur_ig.get('autoSyncDailyTime'):
             cur_ig['autoSyncDailyTime'] = '02:00'
         if not cur_ig.get('autoSyncTimezone'):
@@ -21200,12 +21452,23 @@ def sync_instagram_reels_data(override_token='', override_account_id='', overrid
         if not cur_ig.get('autoSyncIntervalHours'):
             cur_ig['autoSyncIntervalHours'] = 24
 
+        _backfill_all_reel_posters_webp()
+
         cur_ig['lastSync'] = now_utc.isoformat() + "Z"
         cur_ig['lastSyncIST'] = now_ist.strftime('%d %b %Y, %I:%M:%S %p IST')
+        cur_ig['lastCheckedIST'] = cur_ig['lastSyncIST']
         cur_ig['lastSyncSource'] = trigger_source
         cur_ig['lastSyncCount'] = len(reels)
         if 'daily' in trigger_source.lower() or 'scheduled' in trigger_source.lower() or 'auto' in trigger_source.lower():
             cur_ig['lastAutoSyncDate'] = now_ist.strftime('%Y-%m-%d')
+
+        with _INSTAGRAM_WATCH_LOCK:
+            _INSTAGRAM_RUNTIME_WATCH_STATE['lastCheckedAt'] = cur_ig['lastSync']
+            _INSTAGRAM_RUNTIME_WATCH_STATE['lastCheckedIST'] = cur_ig['lastSyncIST']
+            for _r in reels:
+                _sc = str(_r.get('shortcode') or '').strip()
+                if _sc:
+                    _INSTAGRAM_RUNTIME_WATCH_STATE['seenShortcodes'].add(_sc)
 
         schedule_info = _compute_next_insta_sync_info(cur_ig)
         cur_ig['nextScheduledSync'] = schedule_info.get('nextScheduledSync', '')
@@ -21224,24 +21487,80 @@ def sync_instagram_reels_data(override_token='', override_account_id='', overrid
             "lastSyncSource": cur_ig['lastSyncSource'],
             "nextScheduledSync": cur_ig['nextScheduledSync'],
             "nextScheduledSyncLabel": cur_ig['nextScheduledSyncLabel'],
-            "settings": cur_ig
+            "settings": {k: v for k, v in cur_ig.items() if k != 'webhookAppSecret'}
         }
 
 
 def _instagram_daily_auto_sync_worker():
-    print("[Instagram Scheduler] Background daily 02:00 AM IST auto-sync worker started.")
+    print("[Instagram Real-Time Watcher] Background live new-video detector & webhook worker started.")
+    _backfill_all_reel_posters_webp()
     while True:
         try:
-            time.sleep(30)
+            time.sleep(20)
             sd = get_stored_metadata() or {}
             insta_settings = sd.get('settings', {}).get('instagram', {})
             if not insta_settings.get('autoSync', True):
                 continue
 
-            mode = str(insta_settings.get('autoSyncScheduleMode', 'daily_time')).strip() or 'daily_time'
+            # Seed known shortcodes from stored reels + local assets/reels files once on startup
+            if not _INSTAGRAM_RUNTIME_WATCH_STATE.get('initialized'):
+                with _INSTAGRAM_WATCH_LOCK:
+                    for it in (sd.get('instagram') or []):
+                        sc = str((it or {}).get('shortcode') or '').strip()
+                        if sc:
+                            _INSTAGRAM_RUNTIME_WATCH_STATE['seenShortcodes'].add(sc)
+                    reels_dir = os.path.join(BASE_DIR, 'assets', 'reels')
+                    if os.path.isdir(reels_dir):
+                        for fn in os.listdir(reels_dir):
+                            m_fn = re.match(r'^reel_([A-Za-z0-9_-]{8,16})(?:_poster)?\.(?:mp4|jpg|webp)$', fn)
+                            if m_fn:
+                                _INSTAGRAM_RUNTIME_WATCH_STATE['seenShortcodes'].add(m_fn.group(1))
+                    _INSTAGRAM_RUNTIME_WATCH_STATE['initialized'] = True
+
+            mode = str(insta_settings.get('autoSyncScheduleMode', 'realtime')).strip() or 'realtime'
             now_ist = datetime.now(_IST_TZ)
 
-            if mode == 'daily_time':
+            if mode == 'realtime':
+                try:
+                    rt_mins = max(1, min(30, int(insta_settings.get('realtimeCheckMinutes', 2) or 2)))
+                except Exception:
+                    rt_mins = 2
+                now_ep = time.time()
+                if (now_ep - float(_INSTAGRAM_RUNTIME_WATCH_STATE.get('lastCheckEpoch') or 0.0)) >= rt_mins * 60:
+                    _INSTAGRAM_RUNTIME_WATCH_STATE['lastCheckEpoch'] = now_ep
+                    handle = (insta_settings.get('handle') or 'soreva_jewels').strip().replace('@', '')
+                    token = (
+                        os.environ.get('META_INSTAGRAM_ACCESS_TOKEN', '').strip()
+                        or os.environ.get('META_SYSTEM_USER_ACCESS_TOKEN', '').strip()
+                        or (insta_settings.get('metaAccessToken') or '').strip()
+                    )
+                    acc_id = (insta_settings.get('instagramAccountId') or '17841439896942804').strip()
+                    latest_codes = _peek_latest_instagram_shortcodes(handle=handle, token=token, account_id=acc_id)
+                    _INSTAGRAM_RUNTIME_WATCH_STATE['lastCheckedAt'] = datetime.now(timezone.utc).isoformat().replace('+00:00', 'Z')
+                    _INSTAGRAM_RUNTIME_WATCH_STATE['lastCheckedIST'] = now_ist.strftime('%d %b %Y, %I:%M:%S %p IST')
+                    if latest_codes:
+                        with _INSTAGRAM_WATCH_LOCK:
+                            unseen = [c for c in latest_codes if c not in _INSTAGRAM_RUNTIME_WATCH_STATE['seenShortcodes']]
+                            for c in latest_codes:
+                                _INSTAGRAM_RUNTIME_WATCH_STATE['seenShortcodes'].add(c)
+                        if unseen:
+                            print(f"[Instagram Real-Time Watcher] Detected new Instagram post(s) on @{handle}: {unseen} — syncing immediately!")
+                            sync_instagram_reels_data(trigger_source=f"Auto-Detected New Post ({unseen[0]})")
+
+                # Also run daily full safety reconciliation once per day at autoSyncDailyTime (default 02:00 AM IST)
+                daily_time = str(insta_settings.get('autoSyncDailyTime', '02:00')).strip() or '02:00'
+                try:
+                    t_parts = daily_time.split(':')
+                    target_hour = max(0, min(23, int(t_parts[0])))
+                    target_min = max(0, min(59, int(t_parts[1]))) if len(t_parts) > 1 else 0
+                except Exception:
+                    target_hour, target_min = 2, 0
+                today_str = now_ist.strftime('%Y-%m-%d')
+                last_auto_date = str(insta_settings.get('lastAutoSyncDate', '')).strip()
+                if last_auto_date != today_str and now_ist.hour == target_hour and now_ist.minute >= target_min:
+                    sync_instagram_reels_data(trigger_source=f"Daily {daily_time} IST Safety Reconciliation")
+
+            elif mode == 'daily_time':
                 daily_time = str(insta_settings.get('autoSyncDailyTime', '02:00')).strip() or '02:00'
                 try:
                     t_parts = daily_time.split(':')
@@ -21252,7 +21571,6 @@ def _instagram_daily_auto_sync_worker():
 
                 today_str = now_ist.strftime('%Y-%m-%d')
                 last_auto_date = str(insta_settings.get('lastAutoSyncDate', '')).strip()
-                # Trigger during the scheduled hour window once per day at/after target_hour:target_min
                 if last_auto_date != today_str and now_ist.hour == target_hour and now_ist.minute >= target_min:
                     print(f"[Instagram Scheduler] Triggering scheduled daily sync at {now_ist.strftime('%Y-%m-%d %H:%M:%S IST')} (target {daily_time} IST)...")
                     sync_instagram_reels_data(trigger_source=f"Scheduled Daily {daily_time} IST Auto-Sync")

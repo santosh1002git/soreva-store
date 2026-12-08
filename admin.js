@@ -4035,14 +4035,29 @@ function renderInstagramGrid() {
 
 }
 
+function copyInstaWebhookUrl() {
+    const el = document.getElementById('instaWebhookCallbackUrl');
+    const url = el ? el.value : `${window.location.origin}/api/webhooks/instagram`;
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+        navigator.clipboard.writeText(url).then(() => showToast('Webhook Callback URL copied!'));
+    } else if (el) {
+        el.select();
+        document.execCommand('copy');
+        showToast('Webhook Callback URL copied!');
+    }
+}
+
 function onInstaScheduleModeChange() {
     const autoSync = document.getElementById('instaSettingAutoSync')?.checked ?? true;
-    const mode = document.getElementById('instaSettingScheduleMode')?.value || 'daily_time';
+    const mode = document.getElementById('instaSettingScheduleMode')?.value || 'realtime';
     const fieldsWrap = document.getElementById('instaScheduleConfigFields');
+    const rtGroup = document.getElementById('instaRealtimeMinutesGroup');
+    const whBox = document.getElementById('instaWebhookConfigBox');
     const dailyGroup = document.getElementById('instaDailyTimeGroup');
     const intervalGroup = document.getElementById('instaIntervalGroup');
     const nextBadge = document.getElementById('instaNextSyncBadge');
     const nextLabel = document.getElementById('instaNextSyncLabel');
+    const rtMinsVal = document.getElementById('instaSettingRealtimeMinutes')?.value || '2';
     const dailyTimeVal = document.getElementById('instaSettingDailyTime')?.value || '02:00';
     const intervalVal = document.getElementById('instaSettingIntervalHours')?.value || '24';
 
@@ -4050,6 +4065,10 @@ function onInstaScheduleModeChange() {
         fieldsWrap.style.opacity = autoSync ? '1' : '0.45';
         fieldsWrap.style.pointerEvents = autoSync ? 'auto' : 'none';
     }
+    if (whBox) {
+        whBox.style.opacity = autoSync ? '1' : '0.45';
+    }
+    if (rtGroup) rtGroup.style.display = mode === 'realtime' ? '' : 'none';
     if (dailyGroup) dailyGroup.style.display = mode === 'daily_time' ? '' : 'none';
     if (intervalGroup) intervalGroup.style.display = mode === 'interval' ? '' : 'none';
 
@@ -4058,12 +4077,14 @@ function onInstaScheduleModeChange() {
             nextBadge.style.background = 'rgba(245, 158, 11, 0.14)';
             nextBadge.style.color = '#fbbf24';
             nextBadge.style.borderColor = 'rgba(245, 158, 11, 0.3)';
-            nextLabel.textContent = 'Auto-Sync Paused (Manual Only)';
+            nextLabel.textContent = 'Auto-Refresh Paused (Manual Only)';
         } else {
             nextBadge.style.background = 'rgba(16, 185, 129, 0.14)';
             nextBadge.style.color = '#34d399';
             nextBadge.style.borderColor = 'rgba(16, 185, 129, 0.3)';
-            if (mode === 'daily_time') {
+            if (mode === 'realtime') {
+                nextLabel.textContent = `Real-Time Auto-Detect (Every ${rtMinsVal} min + Instant Webhook)`;
+            } else if (mode === 'daily_time') {
                 const [hh, mm] = dailyTimeVal.split(':').map(n => parseInt(n || '0', 10));
                 const suffix = hh >= 12 ? 'PM' : 'AM';
                 const h12 = String(hh % 12 || 12).padStart(2, '0');
@@ -4086,8 +4107,13 @@ function loadInstagramSettingsForm() {
     const accountInput = document.getElementById('instaSettingAccountId');
     const autoSyncInput = document.getElementById('instaSettingAutoSync');
     const scheduleModeInput = document.getElementById('instaSettingScheduleMode');
+    const rtMinsInput = document.getElementById('instaSettingRealtimeMinutes');
     const dailyTimeInput = document.getElementById('instaSettingDailyTime');
     const intervalInput = document.getElementById('instaSettingIntervalHours');
+    const whUrlInput = document.getElementById('instaWebhookCallbackUrl');
+    const whVerifyInput = document.getElementById('instaWebhookVerifyToken');
+    const whSecretInput = document.getElementById('instaWebhookAppSecret');
+    const lastCheckedLabel = document.getElementById('instaLastCheckedLabel');
     const statusPill = document.getElementById('instaConnStatus');
     const lastSyncLabel = document.getElementById('instaLastSyncLabel');
     const lastSyncSourceBadge = document.getElementById('instaLastSyncSourceBadge');
@@ -4097,14 +4123,27 @@ function loadInstagramSettingsForm() {
     if (tokenInput) tokenInput.value = s.metaAccessToken || '';
     if (accountInput) accountInput.value = s.instagramAccountId || '17841439896942804';
     if (autoSyncInput) autoSyncInput.checked = s.autoSync !== false;
-    if (scheduleModeInput) scheduleModeInput.value = s.autoSyncScheduleMode || 'daily_time';
+    if (scheduleModeInput) scheduleModeInput.value = s.autoSyncScheduleMode || 'realtime';
+    if (rtMinsInput) rtMinsInput.value = String(s.realtimeCheckMinutes || 2);
     if (dailyTimeInput) dailyTimeInput.value = s.autoSyncDailyTime || '02:00';
     if (intervalInput) intervalInput.value = String(s.autoSyncIntervalHours || 24);
+    if (whUrlInput) whUrlInput.value = `${window.location.origin}${s.webhookCallbackPath || '/api/webhooks/instagram'}`;
+    if (whVerifyInput) whVerifyInput.value = s.webhookVerifyToken || 'soreva_ig_live_2026';
+    if (whSecretInput && s.hasWebhookSecret && !whSecretInput.value) whSecretInput.value = '••••••••';
+    if (lastCheckedLabel) {
+        if (s.lastWebhookIST) {
+            lastCheckedLabel.textContent = `Last webhook push: ${s.lastWebhookIST}`;
+        } else if (s.lastCheckedIST) {
+            lastCheckedLabel.textContent = `Last live check: ${s.lastCheckedIST}`;
+        } else {
+            lastCheckedLabel.textContent = 'Live watcher active';
+        }
+    }
 
     onInstaScheduleModeChange();
 
     if (nextSyncLabel && s.nextScheduledSyncLabel && s.autoSync !== false) {
-        nextSyncLabel.textContent = `Next Auto-Sync: ${s.nextScheduledSyncLabel}`;
+        nextSyncLabel.textContent = s.nextScheduledSyncLabel;
     }
 
     if (statusPill) {
@@ -4157,9 +4196,12 @@ async function saveInstagramSettings() {
     const metaAccessToken = document.getElementById('instaSettingToken')?.value.trim() || '';
     const instagramAccountId = document.getElementById('instaSettingAccountId')?.value.trim() || '17841439896942804';
     const autoSync = document.getElementById('instaSettingAutoSync')?.checked ?? true;
-    const autoSyncScheduleMode = document.getElementById('instaSettingScheduleMode')?.value || 'daily_time';
+    const autoSyncScheduleMode = document.getElementById('instaSettingScheduleMode')?.value || 'realtime';
+    const realtimeCheckMinutes = parseInt(document.getElementById('instaSettingRealtimeMinutes')?.value || '2', 10) || 2;
     const autoSyncDailyTime = document.getElementById('instaSettingDailyTime')?.value || '02:00';
     const autoSyncIntervalHours = parseInt(document.getElementById('instaSettingIntervalHours')?.value || '24', 10) || 24;
+    const webhookVerifyToken = document.getElementById('instaWebhookVerifyToken')?.value.trim() || 'soreva_ig_live_2026';
+    const webhookAppSecret = document.getElementById('instaWebhookAppSecret')?.value.trim() || '';
 
     if (!storeData.settings) storeData.settings = {};
     storeData.settings.instagram = Object.assign({}, storeData.settings.instagram || {}, {
@@ -4169,9 +4211,11 @@ async function saveInstagramSettings() {
         instagramAccountId,
         autoSync,
         autoSyncScheduleMode,
+        realtimeCheckMinutes,
         autoSyncDailyTime,
         autoSyncTimezone: 'Asia/Kolkata',
-        autoSyncIntervalHours
+        autoSyncIntervalHours,
+        webhookVerifyToken
     });
 
     saveAllStoreData();
@@ -4186,9 +4230,12 @@ async function saveInstagramSettings() {
                 instagramAccountId,
                 autoSync,
                 autoSyncScheduleMode,
+                realtimeCheckMinutes,
                 autoSyncDailyTime,
                 autoSyncTimezone: 'Asia/Kolkata',
-                autoSyncIntervalHours
+                autoSyncIntervalHours,
+                webhookVerifyToken,
+                webhookAppSecret
             })
         });
         const data = await res.json();
