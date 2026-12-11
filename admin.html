@@ -5813,17 +5813,33 @@
                         </select>
                     </div>
                     <div class="form-group">
-                        <label>Avatar Photo URL *</label>
+                        <label>Client Portrait Photo (URL or Upload) *</label>
                         <div style="display: flex; gap: 8px;">
-                            <input type="url" id="reviewAvatar" required class="admin-input" style="flex: 1;" placeholder="https://..." onchange="previewImg(this.value, 'reviewAvatarPreview')" oninput="previewImg(this.value, 'reviewAvatarPreview')">
+                            <input type="text" id="reviewAvatar" required class="admin-input" style="flex: 1;" placeholder="assets/testimonials/... or https://..." onchange="previewImg(this.value, 'reviewAvatarPreview')" oninput="previewImg(this.value, 'reviewAvatarPreview')">
                             <label class="btn-admin-outline" style="cursor: pointer; margin: 0; white-space: nowrap; font-size: 0.8rem; display: inline-flex; align-items: center; gap: 6px;">
                                 <i class="fa-solid fa-cloud-arrow-up"></i> Upload
                                 <input type="file" accept="image/*" style="display: none;" onchange="uploadDirectToInput(this, 'reviewAvatar', 'reviewAvatarPreview')">
                             </label>
                         </div>
-                        <div class="img-preview-box" style="height: 55px; margin-top: 6px;">
-                            <img id="reviewAvatarPreview" src="" alt="Avatar Preview" style="width: 45px; height: 45px; border-radius: 50%; object-fit: cover;">
+                        <div class="img-preview-box" style="height: 110px; margin-top: 8px; justify-content: flex-start; padding: 6px;">
+                            <img id="reviewAvatarPreview" src="" alt="Client Portrait Preview" style="width: 82px; height: 98px; border-radius: 8px; object-fit: cover; object-position: center 20%;">
                         </div>
+                    </div>
+                </div>
+
+                <div class="form-group">
+                    <label>Short Headline / Quote (Optional)</label>
+                    <input type="text" id="reviewTitle" class="admin-input" placeholder="e.g. Everyone at our reception thought it was real diamonds!">
+                </div>
+
+                <div class="form-row-2">
+                    <div class="form-group">
+                        <label>Linked Product Name (Optional)</label>
+                        <input type="text" id="reviewProductName" class="admin-input" placeholder="e.g. Prato Solitaire Couture Bridal Necklace">
+                    </div>
+                    <div class="form-group">
+                        <label>Linked Product ID (Optional)</label>
+                        <input type="text" id="reviewProductId" class="admin-input" placeholder="e.g. czm_53317">
                     </div>
                 </div>
 
@@ -6986,7 +7002,7 @@
     <div class="toast-container" id="adminToastContainer"></div>
 
     <!-- Scripts -->
-    <script src="admin.js?v=v116_insta_realtime"></script>
+    <script src="admin.js?v=v117_testimonials_edit"></script>
 
     </body>
 </html>

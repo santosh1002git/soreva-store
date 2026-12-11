@@ -3914,33 +3914,81 @@ function saveSpotlightSettings() {
 }
 
 // ==========================================
-// 9. CUSTOMER TESTIMONIALS
+// 9. CUSTOMER TESTIMONIALS (Full Create / Edit / Upload / Delete)
 // ==========================================
 function renderTestimonialsGrid() {
     const grid = document.getElementById('testimonialsAdminGrid');
     if (!grid) return;
 
-    grid.innerHTML = (storeData.testimonials || []).map((t, idx) => `
-        <div class="admin-card" style="margin: 0;">
-            <div style="display: flex; align-items: center; gap: 12px; margin-bottom: 12px;">
-                <img src="${t.avatar}" alt="${t.name}" style="width: 46px; height: 46px; border-radius: 50%; object-fit: cover; border: 1px solid var(--gold);">
-                <div>
-                    <h4 style="margin: 0; font-size: 0.95rem; color: var(--admin-text);">${t.name}</h4>
-                    <span style="color: var(--admin-text-muted); font-size: 0.78rem;">${t.city} • ⭐ ${t.rating}/5</span>
+    const list = storeData.testimonials || [];
+    grid.innerHTML = list.map((t) => {
+        const safeName = String(t.name || '').replace(/</g, '&lt;');
+        const safeCity = String(t.city || '').replace(/</g, '&lt;');
+        const safeTitle = String(t.title || '').replace(/</g, '&lt;');
+        const safeText = String(t.text || '').replace(/</g, '&lt;');
+        const safeProd = String(t.productName || '').replace(/</g, '&lt;');
+        return `
+        <div class="admin-card" style="margin: 0; padding: 0; overflow: hidden; display: flex; flex-direction: column;">
+            <div style="width: 100%; height: 210px; overflow: hidden; background: #f8f3ee;">
+                <img src="${t.avatar || ''}" alt="${safeName}" style="width: 100%; height: 100%; object-fit: cover; object-position: center 20%;" onerror="this.style.opacity='0.2'">
+            </div>
+            <div style="padding: 14px; display: flex; flex-direction: column; flex: 1;">
+                <div style="display: flex; align-items: flex-start; justify-content: space-between; gap: 8px; margin-bottom: 8px;">
+                    <div>
+                        <h4 style="margin: 0; font-size: 0.95rem; color: var(--admin-text);">${safeName}</h4>
+                        <span style="color: var(--admin-text-muted); font-size: 0.78rem;">${safeCity} • ⭐ ${t.rating || 5}/5</span>
+                    </div>
+                </div>
+                ${safeTitle ? `<p style="color: var(--admin-text); font-size: 0.84rem; font-weight: 600; margin: 0 0 6px 0; line-height: 1.35;">"${safeTitle}"</p>` : ''}
+                <p style="color: var(--admin-text-muted); font-size: 0.82rem; font-style: italic; line-height: 1.45; margin: 0 0 12px 0; flex: 1;">"${safeText}"</p>
+                ${safeProd ? `<div style="font-size: 0.74rem; color: var(--gold-light); margin-bottom: 10px;"><i class="fa-regular fa-gem"></i> ${safeProd}</div>` : ''}
+                <div style="display: flex; justify-content: flex-end; gap: 8px; padding-top: 8px; border-top: 1px solid var(--admin-border);">
+                    <button type="button" class="btn-icon" onclick="openTestimonialModal(${t.id})" title="Edit Feedback" style="background: rgba(197, 160, 89, 0.14); color: var(--gold-light);">
+                        <i class="fa-regular fa-pen-to-square"></i>
+                    </button>
+                    <button type="button" class="btn-icon btn-delete" onclick="deleteTestimonial(${t.id})" title="Delete Feedback">
+                        <i class="fa-regular fa-trash-can"></i>
+                    </button>
                 </div>
             </div>
-            <p style="color: var(--admin-text-muted); font-size: 0.85rem; font-style: italic; line-height: 1.4; margin-bottom: 14px;">"${t.text}"</p>
-            <div style="display: flex; justify-content: flex-end; gap: 8px;">
-                <button class="btn-icon btn-delete" onclick="deleteTestimonial(${t.id})" title="Delete">
-                    <i class="fa-regular fa-trash-can"></i>
-                </button>
-            </div>
         </div>
-    `).join('');
+        `;
+    }).join('');
 }
 
-function openTestimonialModal() {
-    document.getElementById('testimonialForm').reset();
+function openTestimonialModal(editId = null) {
+    const form = document.getElementById('testimonialForm');
+    if (form) form.reset();
+
+    const idInput = document.getElementById('editTestimonialId');
+    const titleEl = document.getElementById('testimonialModalTitle');
+    const previewEl = document.getElementById('reviewAvatarPreview');
+
+    if (editId !== null && editId !== undefined) {
+        const existing = (storeData.testimonials || []).find(t => String(t.id) === String(editId));
+        if (existing) {
+            if (idInput) idInput.value = String(existing.id);
+            if (titleEl) titleEl.textContent = 'Edit Customer Feedback';
+            document.getElementById('reviewName').value = existing.name || '';
+            document.getElementById('reviewCity').value = existing.city || '';
+            document.getElementById('reviewRating').value = String(existing.rating || 5);
+            document.getElementById('reviewAvatar').value = existing.avatar || '';
+            const rTitle = document.getElementById('reviewTitle');
+            if (rTitle) rTitle.value = existing.title || '';
+            const rProdName = document.getElementById('reviewProductName');
+            if (rProdName) rProdName.value = existing.productName || '';
+            const rProdId = document.getElementById('reviewProductId');
+            if (rProdId) rProdId.value = existing.productId || '';
+            document.getElementById('reviewText').value = existing.text || '';
+            if (previewEl) previewEl.src = existing.avatar || '';
+            document.getElementById('testimonialModalBackdrop').classList.add('active');
+            return;
+        }
+    }
+
+    if (idInput) idInput.value = '';
+    if (titleEl) titleEl.textContent = 'Add Customer Review';
+    if (previewEl) previewEl.src = '';
     document.getElementById('testimonialModalBackdrop').classList.add('active');
 }
 
@@ -3950,19 +3998,51 @@ function closeTestimonialModal() {
 
 function handleSaveTestimonial(e) {
     e.preventDefault();
+    const editId = (document.getElementById('editTestimonialId')?.value || '').trim();
     const name = document.getElementById('reviewName').value.trim();
     const city = document.getElementById('reviewCity').value.trim();
-    const rating = parseInt(document.getElementById('reviewRating').value, 10);
+    const rating = parseInt(document.getElementById('reviewRating').value, 10) || 5;
     const avatar = document.getElementById('reviewAvatar').value.trim();
+    const title = (document.getElementById('reviewTitle')?.value || '').trim();
+    const productName = (document.getElementById('reviewProductName')?.value || '').trim();
+    const productId = (document.getElementById('reviewProductId')?.value || '').trim();
     const text = document.getElementById('reviewText').value.trim();
 
-    const newId = storeData.testimonials.length ? Math.max(...storeData.testimonials.map(t => t.id)) + 1 : 1;
+    if (!Array.isArray(storeData.testimonials)) storeData.testimonials = [];
+
+    if (editId) {
+        const idx = storeData.testimonials.findIndex(t => String(t.id) === editId);
+        if (idx !== -1) {
+            storeData.testimonials[idx] = {
+                ...storeData.testimonials[idx],
+                name,
+                city,
+                rating,
+                avatar,
+                title,
+                productName,
+                productId,
+                text,
+                verified: true
+            };
+            closeTestimonialModal();
+            saveAllStoreData();
+            renderTestimonialsGrid();
+            showToast("Customer feedback updated!");
+            return;
+        }
+    }
+
+    const newId = storeData.testimonials.length ? Math.max(...storeData.testimonials.map(t => Number(t.id) || 0)) + 1 : 1;
     storeData.testimonials.push({
         id: newId,
         name,
         city,
         rating,
         avatar,
+        title,
+        productName,
+        productId,
         text,
         verified: true
     });
@@ -3975,7 +4055,7 @@ function handleSaveTestimonial(e) {
 
 function deleteTestimonial(id) {
     if (confirm("Delete this review?")) {
-        storeData.testimonials = storeData.testimonials.filter(t => t.id !== id);
+        storeData.testimonials = (storeData.testimonials || []).filter(t => String(t.id) !== String(id));
         saveAllStoreData();
         renderTestimonialsGrid();
         showToast("Review deleted");
