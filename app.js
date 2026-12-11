@@ -1670,7 +1670,33 @@ function buildReviewerAvatarHtml(name, avatarUrl) {
     return `<img class="reviewer-avatar" src="${escapeHtml(rawAv)}" alt="${escapeHtml(cleanName)}" loading="lazy" decoding="async" onerror="this.outerHTML='<div class=&quot;reviewer-monogram-avatar&quot; aria-hidden=&quot;true&quot;>${escapeHtml(initials)}</div>';">`;
 }
 
-// Dynamic Testimonials Renderer (v96: zero duplicate quote/body repetition)
+function upgradePortraitImageUrl(url) {
+    const raw = String(url || '').trim();
+    if (!raw) return '';
+    if (raw.includes('images.unsplash.com')) {
+        if (/[?&]w=\d+/.test(raw)) {
+            return raw.replace(/([?&]w=)\d+/, '$1700');
+        }
+        return raw + (raw.includes('?') ? '&' : '?') + 'w=700&q=85';
+    }
+    return raw;
+}
+
+function buildReviewerPortraitHtml(name, avatarUrl) {
+    const cleanName = String(name || 'Sorèva Client').trim();
+    const parts = cleanName.split(/\s+/).filter(Boolean);
+    const initials = parts.length >= 2
+        ? (parts[0][0] + parts[parts.length - 1][0]).toUpperCase()
+        : cleanName.slice(0, 2).toUpperCase();
+    const rawAv = upgradePortraitImageUrl(avatarUrl);
+    const isProductImg = !rawAv || rawAv.includes('/api/img/') || rawAv.includes('indian-jewellery.com') || rawAv.includes('placeholder');
+    if (isProductImg) {
+        return `<div class="reviewer-portrait-wrap"><div class="reviewer-portrait-monogram" aria-hidden="true">${escapeHtml(initials)}</div></div>`;
+    }
+    return `<div class="reviewer-portrait-wrap"><img class="reviewer-portrait-img" src="${escapeHtml(rawAv)}" alt="${escapeHtml(cleanName)}" loading="lazy" decoding="async" onerror="this.outerHTML='<div class=&quot;reviewer-portrait-monogram&quot; aria-hidden=&quot;true&quot;>${escapeHtml(initials)}</div>';"></div>`;
+}
+
+// Dynamic Testimonials Renderer (v129: prominent client portrait layout with standard-size feedback text)
 function renderTestimonials(testimonials) {
     if (!testimonials || !testimonials.length) return;
     const cardsHtml = testimonials.map(t => {
@@ -1693,20 +1719,22 @@ function renderTestimonials(testimonials) {
             }
         }
 
-        const avatarHtml = buildReviewerAvatarHtml(t.name, t.avatar);
+        const portraitHtml = buildReviewerPortraitHtml(t.name, t.avatar);
         return `
-            <div class="review-card">
-                <div class="review-stars">${stars}</div>
-                ${quoteHtml}
-                ${bodyHtml}
-                <div class="reviewer-meta">
-                    ${avatarHtml}
-                    <div class="reviewer-info">
-                        <h5>${escapeHtml(t.name || 'Verified Patron')}</h5>
-                        <span>${t.verified ? '<i class="fa-solid fa-circle-check"></i> Verified Buyer' : ''}${t.city ? ` • ${escapeHtml(t.city)}` : ''}</span>
+            <article class="review-card review-card-portrait">
+                ${portraitHtml}
+                <div class="review-card-content">
+                    <div class="review-card-head">
+                        <div class="reviewer-info">
+                            <h5>${escapeHtml(t.name || 'Verified Patron')}</h5>
+                            <span>${t.verified ? '<i class="fa-solid fa-circle-check"></i> Verified Buyer' : ''}${t.city ? ` • ${escapeHtml(t.city)}` : ''}</span>
+                        </div>
+                        <div class="review-stars" aria-label="${t.rating || 5} out of 5 stars">${stars}</div>
                     </div>
+                    ${quoteHtml}
+                    ${bodyHtml}
                 </div>
-            </div>
+            </article>
         `;
     }).join('');
 
