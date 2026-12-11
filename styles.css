@@ -17614,9 +17614,83 @@ img.has-custom-frame,
 }
 
 /* ==========================================================================
-   KIND WORDS FROM OUR CLIENTS — PROMINENT PORTRAIT LAYOUT (v121)
+   KIND WORDS FROM OUR CLIENTS — 10-CARD PROMINENT PORTRAIT CAROUSEL (v122)
    ========================================================================== */
+.testimonials-header-row {
+    display: flex !important;
+    align-items: flex-end !important;
+    justify-content: space-between !important;
+    gap: 20px !important;
+    text-align: left !important;
+}
+
+.testimonials-header-copy {
+    max-width: 640px;
+}
+
+.testimonials-header-copy .section-desc {
+    margin: 0 !important;
+}
+
+.testimonials-nav-arrows {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    flex-shrink: 0;
+}
+
+.testimonials-nav-btn {
+    width: 42px;
+    height: 42px;
+    border-radius: 50%;
+    border: 1px solid rgba(17, 17, 17, 0.16);
+    background: #ffffff;
+    color: #111111;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    cursor: pointer;
+    transition: all 0.25s ease;
+    font-size: 0.85rem;
+}
+
+.testimonials-nav-btn:hover {
+    background: #111111;
+    color: #ffffff;
+    border-color: #111111;
+    transform: translateY(-1px);
+}
+
+#testimonialsGrid.testimonials-carousel-track {
+    display: flex !important;
+    flex-wrap: nowrap !important;
+    overflow-x: auto !important;
+    scroll-snap-type: x mandatory;
+    -webkit-overflow-scrolling: touch;
+    gap: 22px !important;
+    padding: 4px 2px 14px !important;
+    scrollbar-width: thin;
+    scrollbar-color: rgba(229, 174, 184, 0.65) transparent;
+}
+
+#testimonialsGrid.testimonials-carousel-track::-webkit-scrollbar {
+    height: 5px;
+}
+
+#testimonialsGrid.testimonials-carousel-track::-webkit-scrollbar-track {
+    background: rgba(17, 17, 17, 0.04);
+    border-radius: 999px;
+}
+
+#testimonialsGrid.testimonials-carousel-track::-webkit-scrollbar-thumb {
+    background: rgba(229, 174, 184, 0.75);
+    border-radius: 999px;
+}
+
 #testimonialsGrid .review-card.review-card-portrait {
+    flex: 0 0 calc((100% - 44px) / 3) !important;
+    min-width: 315px !important;
+    scroll-snap-align: start;
     padding: 0 !important;
     overflow: hidden !important;
     display: flex !important;
@@ -17635,7 +17709,7 @@ img.has-custom-frame,
 
 #testimonialsGrid .reviewer-portrait-wrap {
     width: 100%;
-    height: 310px;
+    height: 330px;
     overflow: hidden;
     position: relative;
     background: linear-gradient(135deg, #fdf4f6 0%, #f5e6ea 100%);
@@ -17646,7 +17720,7 @@ img.has-custom-frame,
     width: 100%;
     height: 100%;
     object-fit: cover;
-    object-position: center 20%;
+    object-position: center 18%;
     display: block;
     transition: transform 0.55s ease;
 }
@@ -17670,7 +17744,7 @@ img.has-custom-frame,
 }
 
 #testimonialsGrid .review-card-content {
-    padding: 20px 22px 22px !important;
+    padding: 18px 20px 20px !important;
     display: flex;
     flex-direction: column;
     flex: 1;
@@ -17681,8 +17755,8 @@ img.has-custom-frame,
     align-items: flex-start;
     justify-content: space-between;
     gap: 12px;
-    padding-bottom: 12px;
-    margin-bottom: 12px;
+    padding-bottom: 11px;
+    margin-bottom: 11px;
     border-bottom: 1px solid rgba(17, 17, 17, 0.08);
 }
 
@@ -17711,28 +17785,100 @@ img.has-custom-frame,
 }
 
 #testimonialsGrid .review-card-portrait .review-quote {
-    font-size: 0.98rem !important;
-    line-height: 1.48 !important;
-    margin-bottom: 8px !important;
+    font-size: 0.96rem !important;
+    line-height: 1.46 !important;
+    margin-bottom: 7px !important;
     color: var(--theme-color) !important;
 }
 
 #testimonialsGrid .review-card-portrait .review-body {
-    font-size: 0.86rem !important;
-    line-height: 1.6 !important;
+    font-size: 0.85rem !important;
+    line-height: 1.58 !important;
     color: var(--text-muted) !important;
-    margin-bottom: 0 !important;
+    margin-bottom: 14px !important;
+    flex: 1;
+}
+
+#testimonialsGrid .review-product-tag {
+    display: inline-flex;
+    align-items: center;
+    gap: 7px;
+    max-width: 100%;
+    padding: 7px 11px;
+    border-radius: 999px;
+    background: #fdf4f6;
+    border: 1px solid rgba(229, 174, 184, 0.55);
+    color: #111111;
+    font-size: 0.74rem;
+    font-weight: 600;
+    text-decoration: none;
+    transition: all 0.2s ease;
+    margin-top: auto;
+    align-self: flex-start;
+}
+
+#testimonialsGrid .review-product-tag span {
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+#testimonialsGrid .review-product-tag i {
+    color: #b56576;
+    flex-shrink: 0;
+    font-size: 0.72rem;
+}
+
+#testimonialsGrid .review-product-tag:hover {
+    background: #111111;
+    color: #ffffff;
+    border-color: #111111;
+}
+
+#testimonialsGrid .review-product-tag:hover i {
+    color: #e5aeb8;
+}
+
+@media (max-width: 1024px) {
+    #testimonialsGrid .review-card.review-card-portrait {
+        flex: 0 0 calc((100% - 22px) / 2) !important;
+        min-width: 290px !important;
+    }
 }
 
 @media (max-width: 768px) {
+    .testimonials-header-row {
+        align-items: center !important;
+    }
+
+    .testimonials-nav-arrows {
+        gap: 6px;
+    }
+
+    .testimonials-nav-btn {
+        width: 34px;
+        height: 34px;
+        font-size: 0.76rem;
+    }
+
+    #testimonialsGrid.testimonials-carousel-track {
+        gap: 14px !important;
+        scrollbar-width: none;
+    }
+
+    #testimonialsGrid.testimonials-carousel-track::-webkit-scrollbar {
+        display: none;
+    }
+
     #testimonialsGrid .review-card.review-card-portrait {
         flex: 0 0 84% !important;
-        max-width: 310px !important;
+        min-width: 270px !important;
+        max-width: 315px !important;
         padding: 0 !important;
     }
 
     #testimonialsGrid .reviewer-portrait-wrap {
-        height: 245px !important;
+        height: 265px !important;
     }
 
     #testimonialsGrid .review-card-content {
@@ -17765,5 +17911,11 @@ img.has-custom-frame,
     #testimonialsGrid .review-card-portrait .review-body {
         font-size: 0.82rem !important;
         line-height: 1.5 !important;
+        margin-bottom: 12px !important;
+    }
+
+    #testimonialsGrid .review-product-tag {
+        font-size: 0.7rem;
+        padding: 6px 10px;
     }
 }

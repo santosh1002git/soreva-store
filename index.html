@@ -127,7 +127,7 @@
     <link rel="icon" href="data:image/svg+xml,<svg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 100 100%22><text y=%22.9em%22 font-size=%2290%22>💎</text></svg>">
 
     <!-- Custom Stylesheet with Cache-Buster -->
-    <link rel="stylesheet" href="styles.css?v=luxury_v121">
+    <link rel="stylesheet" href="styles.css?v=luxury_v122">
 
     <!-- Meta Pixel Code -->
     <script>
@@ -1080,16 +1080,26 @@
         <section class="testimonials-section" id="testimonials">
             <span id="reviews" style="display:block; position:relative; top:-100px; visibility:hidden;"></span>
             <div class="container">
-                <div class="section-header">
-                    <span class="section-tag">Loved by Jewellery Lovers</span>
-                    <h2 class="section-title">Kind Words from <em>Our Clients</em></h2>
-                    <p class="section-desc">Read how our sparkling pieces brought joy to weddings, anniversaries, and daily workwear.</p>
+                <div class="section-header testimonials-header-row">
+                    <div class="testimonials-header-copy">
+                        <span class="section-tag">Loved by Jewellery Lovers</span>
+                        <h2 class="section-title">Kind Words from <em>Our Clients</em></h2>
+                        <p class="section-desc">Real moments from weddings, festive evenings, and everyday elegance across India &amp; Dubai.</p>
+                    </div>
+                    <div class="testimonials-nav-arrows" aria-label="Client Feedback Carousel Navigation">
+                        <button type="button" class="testimonials-nav-btn" onclick="scrollTestimonialsCarousel(-1)" aria-label="Previous client feedback">
+                            <i class="fa-solid fa-chevron-left"></i>
+                        </button>
+                        <button type="button" class="testimonials-nav-btn" onclick="scrollTestimonialsCarousel(1)" aria-label="Next client feedback">
+                            <i class="fa-solid fa-chevron-right"></i>
+                        </button>
+                    </div>
                 </div>
 
-                <div class="testimonials-grid" id="testimonialsGrid">
+                <div class="testimonials-grid testimonials-carousel-track" id="testimonialsGrid">
                     <article class="review-card review-card-portrait">
                         <div class="reviewer-portrait-wrap">
-                            <img class="reviewer-portrait-img" src="https://images.unsplash.com/photo-1544005313-94ddf0286df2?auto=format&fit=crop&w=700&q=85" alt="Ananya Sharma" loading="lazy" decoding="async" onerror="this.outerHTML='<div class=&quot;reviewer-portrait-monogram&quot; aria-hidden=&quot;true&quot;>AS</div>';">
+                            <img class="reviewer-portrait-img" src="assets/testimonials/client-01-mumbai.jpg" alt="Ananya Sharma" loading="lazy" decoding="async" onerror="this.outerHTML='<div class=&quot;reviewer-portrait-monogram&quot; aria-hidden=&quot;true&quot;>AS</div>';">
                         </div>
                         <div class="review-card-content">
                             <div class="review-card-head">
@@ -1101,52 +1111,55 @@
                                     <i class="fa-solid fa-star"></i><i class="fa-solid fa-star"></i><i class="fa-solid fa-star"></i><i class="fa-solid fa-star"></i><i class="fa-solid fa-star"></i>
                                 </div>
                             </div>
-                            <p class="review-quote">"The sparkle is genuinely identical to natural diamonds!"</p>
+                            <p class="review-quote">"Everyone at our Marine Drive reception thought it was real diamonds!"</p>
                             <p class="review-body">
-                                "I ordered the Royal CZ Choker for my sister's reception in Delhi. The craftsmanship exceeded every expectation — it catches stage lights with such fire. Absolutely breathtaking packaging too."
+                                "I wore the Prato Solitaire Couture Bridal Necklace with my ivory silk saree and the diamond-clear sparkle under the ballroom chandeliers was unreal. So comfortable through a five-hour celebration."
                             </p>
+                            <a class="review-product-tag" href="product.html?id=czm_53317"><i class="fa-regular fa-gem"></i><span>Prato Solitaire Couture Bridal Necklace</span><i class="fa-solid fa-arrow-right-long"></i></a>
                         </div>
                     </article>
 
                     <article class="review-card review-card-portrait">
                         <div class="reviewer-portrait-wrap">
-                            <img class="reviewer-portrait-img" src="https://images.unsplash.com/photo-1573496359142-b8d87734a5a2?auto=format&fit=crop&w=700&q=85" alt="Pooja Rao" loading="lazy" decoding="async" onerror="this.outerHTML='<div class=&quot;reviewer-portrait-monogram&quot; aria-hidden=&quot;true&quot;>PR</div>';">
-                        </div>
-                        <div class="review-card-content">
-                            <div class="review-card-head">
-                                <div class="reviewer-info">
-                                    <h5>Pooja Rao</h5>
-                                    <span><i class="fa-solid fa-circle-check"></i> Verified Buyer • Bangalore</span>
-                                </div>
-                                <div class="review-stars">
-                                    <i class="fa-solid fa-star"></i><i class="fa-solid fa-star"></i><i class="fa-solid fa-star"></i><i class="fa-solid fa-star"></i><i class="fa-solid fa-star"></i>
-                                </div>
-                            </div>
-                            <p class="review-quote">"Skin-safe and hasn't tarnished after months of wear."</p>
-                            <p class="review-body">
-                                "I have sensitive skin and react to most fashion jewellery. The tennis bracelet from Sorèva has been on my wrist for two months without a hint of irritation or discoloration. Pure quality!"
-                            </p>
-                        </div>
-                    </article>
-
-                    <article class="review-card review-card-portrait">
-                        <div class="reviewer-portrait-wrap">
-                            <img class="reviewer-portrait-img" src="https://images.unsplash.com/photo-1580489944761-15a19d654956?auto=format&fit=crop&w=700&q=85" alt="Meera Patel" loading="lazy" decoding="async" onerror="this.outerHTML='<div class=&quot;reviewer-portrait-monogram&quot; aria-hidden=&quot;true&quot;>MP</div>';">
+                            <img class="reviewer-portrait-img" src="assets/testimonials/client-02-dubai.jpg" alt="Meera Patel" loading="lazy" decoding="async" onerror="this.outerHTML='<div class=&quot;reviewer-portrait-monogram&quot; aria-hidden=&quot;true&quot;>MP</div>';">
                         </div>
                         <div class="review-card-content">
                             <div class="review-card-head">
                                 <div class="reviewer-info">
                                     <h5>Meera Patel</h5>
-                                    <span><i class="fa-solid fa-circle-check"></i> Verified Buyer • Dubai</span>
+                                    <span><i class="fa-solid fa-circle-check"></i> Verified Buyer • Dubai, UAE</span>
                                 </div>
                                 <div class="review-stars">
                                     <i class="fa-solid fa-star"></i><i class="fa-solid fa-star"></i><i class="fa-solid fa-star"></i><i class="fa-solid fa-star"></i><i class="fa-solid fa-star"></i>
                                 </div>
                             </div>
-                            <p class="review-quote">"Express delivery arrived in just 2 days in Dubai."</p>
+                            <p class="review-quote">"Arrived in Dubai in 4 days — looked majestic on my lehenga."</p>
                             <p class="review-body">
-                                "Ordered the Royal Heritage Jhumkas for Diwali gifting. The multi-currency payment was completely seamless and courier arrived in 48 hours. Five stars all the way."
+                                "The Bella Moonbeam Statement Collar in Champagne Gold sat effortlessly on my emerald lehenga for our evening gala in Dubai. The multi-layered finish and velvet keepsake box felt truly bespoke."
                             </p>
+                            <a class="review-product-tag" href="product.html?id=czm_32180"><i class="fa-regular fa-gem"></i><span>Bella Moonbeam Statement Collar</span><i class="fa-solid fa-arrow-right-long"></i></a>
+                        </div>
+                    </article>
+
+                    <article class="review-card review-card-portrait">
+                        <div class="reviewer-portrait-wrap">
+                            <img class="reviewer-portrait-img" src="assets/testimonials/client-03-jaipur.jpg" alt="Rhea Deshmukh" loading="lazy" decoding="async" onerror="this.outerHTML='<div class=&quot;reviewer-portrait-monogram&quot; aria-hidden=&quot;true&quot;>RD</div>';">
+                        </div>
+                        <div class="review-card-content">
+                            <div class="review-card-head">
+                                <div class="reviewer-info">
+                                    <h5>Rhea Deshmukh</h5>
+                                    <span><i class="fa-solid fa-circle-check"></i> Verified Buyer • Jaipur</span>
+                                </div>
+                                <div class="review-stars">
+                                    <i class="fa-solid fa-star"></i><i class="fa-solid fa-star"></i><i class="fa-solid fa-star"></i><i class="fa-solid fa-star"></i><i class="fa-solid fa-star"></i>
+                                </div>
+                            </div>
+                            <p class="review-quote">"The aqua blue stones glowed in the Jaipur golden hour."</p>
+                            <p class="review-body">
+                                "Wore the Amboise Pavé Festive Necklace for my cousin's palace mehendi in Jaipur. The antique finish with aqua blue CZ stones matched my pastel lehenga so seamlessly that half the guests asked for the link."
+                            </p>
+                            <a class="review-product-tag" href="product.html?id=czm_52430"><i class="fa-regular fa-gem"></i><span>Amboise Pavé Festive Necklace</span><i class="fa-solid fa-arrow-right-long"></i></a>
                         </div>
                     </article>
                 </div>
@@ -1866,7 +1879,7 @@
         </div>
     </div>
 
-    <script src="app.js?v=luxury_v129"></script>
+    <script src="app.js?v=luxury_v130"></script>
 
     </body>
 </html>

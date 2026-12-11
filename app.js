@@ -1696,7 +1696,7 @@ function buildReviewerPortraitHtml(name, avatarUrl) {
     return `<div class="reviewer-portrait-wrap"><img class="reviewer-portrait-img" src="${escapeHtml(rawAv)}" alt="${escapeHtml(cleanName)}" loading="lazy" decoding="async" onerror="this.outerHTML='<div class=&quot;reviewer-portrait-monogram&quot; aria-hidden=&quot;true&quot;>${escapeHtml(initials)}</div>';"></div>`;
 }
 
-// Dynamic Testimonials Renderer (v129: prominent client portrait layout with standard-size feedback text)
+// Dynamic Testimonials Renderer (v130: 10-card prominent portrait showcase with matching catalog piece link)
 function renderTestimonials(testimonials) {
     if (!testimonials || !testimonials.length) return;
     const cardsHtml = testimonials.map(t => {
@@ -1720,6 +1720,10 @@ function renderTestimonials(testimonials) {
         }
 
         const portraitHtml = buildReviewerPortraitHtml(t.name, t.avatar);
+        const productTagHtml = (t.productId && t.productName)
+            ? `<a class="review-product-tag" href="product.html?id=${encodeURIComponent(t.productId)}" title="View ${escapeHtml(t.productName)}"><i class="fa-regular fa-gem"></i><span>${escapeHtml(t.productName)}</span><i class="fa-solid fa-arrow-right-long"></i></a>`
+            : '';
+
         return `
             <article class="review-card review-card-portrait">
                 ${portraitHtml}
@@ -1733,6 +1737,7 @@ function renderTestimonials(testimonials) {
                     </div>
                     ${quoteHtml}
                     ${bodyHtml}
+                    ${productTagHtml}
                 </div>
             </article>
         `;
@@ -1742,6 +1747,22 @@ function renderTestimonials(testimonials) {
     if (grid1) grid1.innerHTML = cardsHtml;
     // Note: #productTestimonialsGrid on product.html is now exclusively rendered per-product by renderProductReviewsSection(product)
 }
+
+function scrollTestimonialsCarousel(direction) {
+    const track = document.getElementById('testimonialsGrid');
+    if (!track) return;
+    const card = track.querySelector('.review-card');
+    const step = card ? (card.getBoundingClientRect().width + 22) : 380;
+    const maxScroll = track.scrollWidth - track.clientWidth;
+    if (direction > 0 && track.scrollLeft >= maxScroll - 10) {
+        track.scrollTo({ left: 0, behavior: 'smooth' });
+    } else if (direction < 0 && track.scrollLeft <= 10) {
+        track.scrollTo({ left: maxScroll, behavior: 'smooth' });
+    } else {
+        track.scrollBy({ left: direction * step, behavior: 'smooth' });
+    }
+}
+window.scrollTestimonialsCarousel = scrollTestimonialsCarousel;
 
 // ==========================================
 // GENUINE RATINGS & PRODUCT REVIEWS ENGINE
