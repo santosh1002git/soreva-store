@@ -3357,6 +3357,80 @@ def run_czm_coworker_agent(mode="full_discovery", max_pages=0, remove_missing=Fa
                 sd['products'] = []
             initial_catalog_size = 0
 
+    # ─── STEP 1.9: 3-Layer Pricing Sanity & Anomaly Validation Gate ────
+    # Prevents currency conversion bugs (e.g. 62x/85x spikes or ÷62 drops) from ever corrupting live prices.
+    PRICE_MIN_WHOLESALE_INR = 30.0
+    PRICE_MAX_WHOLESALE_INR = 40000.0
+    PRICE_MIN_RETAIL_INR = 499
+    PRICE_MAX_RETAIL_INR = 75000
+    PRICE_MAX_RATIO_JUMP = 3.0
+    PRICE_MIN_RATIO_DROP = 0.30
+    BATCH_ANOMALY_ABORT_PCT = 0.20
+
+    def _validate_pricing_batch(disc_prods, exist_db):
+        ratios = []
+        ratio_anomalies = 0
+        abs_anomalies = 0
+        total_priced = 0
+        for cid, item in disc_prods.items():
+            nw = float(item.get('wholesaleINR') or 0.0)
+            np_inr = int(item.get('priceINR') or 0)
+            if nw <= 0:
+                continue
+            total_priced += 1
+            if nw > PRICE_MAX_WHOLESALE_INR or nw < PRICE_MIN_WHOLESALE_INR or np_inr > PRICE_MAX_RETAIL_INR:
+                abs_anomalies += 1
+            rpid = str(item.get('pid') or '').strip()
+            old_rec = exist_db.get(cid) or exist_db.get(rpid)
+            if old_rec:
+                ow = float(old_rec.get('usdWholesale') or 0.0)
+                if ow >= PRICE_MIN_WHOLESALE_INR and ow <= PRICE_MAX_WHOLESALE_INR:
+                    ratio = nw / ow
+                    ratios.append(ratio)
+                    if ratio > PRICE_MAX_RATIO_JUMP or ratio < PRICE_MIN_RATIO_DROP:
+                        ratio_anomalies += 1
+        ratios.sort()
+        med_ratio = ratios[len(ratios) // 2] if ratios else 1.0
+        freeze = False
+        reason = ""
+        if len(ratios) >= 10:
+            anom_pct = ratio_anomalies / float(len(ratios))
+            if med_ratio > 2.50 or med_ratio < 0.40 or anom_pct > BATCH_ANOMALY_ABORT_PCT:
+                freeze = True
+                reason = (
+                    f"median ratio={med_ratio:.2f}x, {ratio_anomalies}/{len(ratios)} "
+                    f"({anom_pct*100:.1f}%) matched items outside [{PRICE_MIN_RATIO_DROP}x, {PRICE_MAX_RATIO_JUMP}x]"
+                )
+        if not freeze and total_priced >= 10:
+            abs_pct = abs_anomalies / float(total_priced)
+            if abs_pct > BATCH_ANOMALY_ABORT_PCT:
+                freeze = True
+                reason = (
+                    f"{abs_anomalies}/{total_priced} ({abs_pct*100:.1f}%) items outside "
+                    f"wholesale bounds [₹{PRICE_MIN_WHOLESALE_INR:.0f}, ₹{PRICE_MAX_WHOLESALE_INR:,.0f}]"
+                )
+        return freeze, reason, med_ratio
+
+    batch_price_freeze, batch_freeze_reason, batch_median_ratio = _validate_pricing_batch(
+        discovered_products, existing_db_products
+    )
+    price_anomaly_blocked_count = 0
+    if batch_price_freeze:
+        tracker.log(
+            f"🚨 PRICING CIRCUIT BREAKER TRIGGERED ({batch_freeze_reason})! "
+            f"Freezing ALL price updates for this run — existing verified catalog prices will be preserved."
+        )
+        try:
+            c.execute("""
+                INSERT INTO audit_log (id, employeeName, action, targetType, targetId, details)
+                VALUES (?, 'Stock Co-Worker Agent', 'Pricing Anomaly Blocked', 'Catalog & Inventory', 'czmakers.com', ?)
+            """, (f"log_price_guard_{int(time.time())}", f"Circuit breaker froze price updates during sync: {batch_freeze_reason}"))
+            conn.commit()
+        except Exception:
+            pass
+    else:
+        tracker.log(f"🛡️ Pricing validation passed (batch median ratio: {batch_median_ratio:.2f}x vs existing catalog).")
+
     # ─── STEP 2: Match Existing Stock & Add New Stock ─────────────────
     tracker.log("⚙️ Synchronizing inventory: updating matched stock, adding new arrivals...")
 
@@ -3438,6 +3512,32 @@ def run_czm_coworker_agent(mode="full_discovery", max_pages=0, remove_missing=Fa
             existing_id_to_name[str(p['id'])] = p['name']
             if old_gen_nm and old_gen_nm in str(p.get('description') or '') and old_gen_nm != p['name']:
                 p['description'] = p['description'].replace(old_gen_nm, p['name'])
+
+        # Per-item & new-arrival pricing validation guardrail
+        new_w = float(p.get('wholesaleINR') or 0.0)
+        new_ret = int(p.get('priceINR') or 0)
+        abs_price_invalid = (
+            (new_w > 0 and (new_w < PRICE_MIN_WHOLESALE_INR or new_w > PRICE_MAX_WHOLESALE_INR))
+            or (new_ret > 0 and (new_ret < PRICE_MIN_RETAIL_INR or new_ret > PRICE_MAX_RETAIL_INR))
+        )
+        if matched_id:
+            old_rec = existing_db_products.get(matched_id) or existing_db_products.get(czm_id) or sd_by_id.get(matched_id) or {}
+            old_w = float(old_rec.get('usdWholesale') or 0.0)
+            old_ret = int(old_rec.get('priceINR') or 0)
+            old_orig = int(old_rec.get('originalPriceINR') or 0)
+            ratio_invalid = (
+                old_w >= PRICE_MIN_WHOLESALE_INR and old_w <= PRICE_MAX_WHOLESALE_INR and new_w > 0
+                and ((new_w / old_w) > PRICE_MAX_RATIO_JUMP or (new_w / old_w) < PRICE_MIN_RATIO_DROP)
+            )
+            if (batch_price_freeze or abs_price_invalid or ratio_invalid) and old_ret >= PRICE_MIN_RETAIL_INR and old_ret <= PRICE_MAX_RETAIL_INR:
+                p['wholesaleINR'] = old_w
+                p['priceINR'] = old_ret
+                p['originalPriceINR'] = old_orig or int(round(old_ret * 1.1))
+                price_anomaly_blocked_count += 1
+        else:
+            if batch_price_freeze or abs_price_invalid:
+                price_anomaly_blocked_count += 1
+                continue
 
         if matched_id:
             # Record all alias forms of the matched ID so Step 3 never marks matched products as Out of Stock
@@ -3857,7 +3957,10 @@ def run_czm_coworker_agent(mode="full_discovery", max_pages=0, remove_missing=Fa
     conn.commit()
     tracker.stats["updated"] = updated_price_count
     tracker.stats["added"] = new_added_count
+    tracker.stats["priceAnomaliesBlocked"] = price_anomaly_blocked_count
     tracker.log(f"✓ Stock matched & synced: {updated_price_count} existing pieces refreshed, {new_added_count} new stock arrivals added.")
+    if price_anomaly_blocked_count > 0:
+        tracker.log(f"🛡️ Pricing Guardrail: Blocked {price_anomaly_blocked_count} abnormal price change(s) and preserved verified catalog prices.")
 
     # ─── STEP 3: Handle Unmatched Stock (Mark as Out of Stock) ──────────
     tracker.log("🔍 Identifying stock not matching CZMakers live website data...")
