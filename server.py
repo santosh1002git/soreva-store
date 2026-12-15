@@ -2324,9 +2324,10 @@ DEFAULT_PRICING_EXPENSES = {
     "boxBanglesPendantsINR": 80,
     "boxNecklaceINR": 150,
     "boxDefaultINR": 100,
-    "shippingINR": 200,
+    "shippingINR": 100,
     "razorpayPct": 2.5,
     "gstPct": 3.0,
+    "mrpAnchorMultiplier": 1.25,
     "monthlyMarketingINR": 15000,
     "monthlyHostingINR": 2000,
     "monthlyAiINR": 2000,
@@ -2334,12 +2335,12 @@ DEFAULT_PRICING_EXPENSES = {
 }
 
 DEFAULT_PRICING_TIERS = [
-    {"id": "t1", "label": "Under ₹250 (Studs, Rings)",        "minCost": 0,    "maxCost": 250,    "baseFactor": 1.85, "minPureProfit": 220,  "adsTechShare": 180},
-    {"id": "t2", "label": "₹250 – ₹499 (Small Earrings)",     "minCost": 250,  "maxCost": 500,    "baseFactor": 1.75, "minPureProfit": 300,  "adsTechShare": 250},
-    {"id": "t3", "label": "₹500 – ₹999 (Jhumkas, Bangles)",   "minCost": 500,  "maxCost": 1000,   "baseFactor": 1.68, "minPureProfit": 420,  "adsTechShare": 330},
-    {"id": "t4", "label": "₹1,000 – ₹1,999 (Classic Sets)",   "minCost": 1000, "maxCost": 2000,   "baseFactor": 1.62, "minPureProfit": 700,  "adsTechShare": 420},
-    {"id": "t5", "label": "₹2,000 – ₹3,999 (Collar/Festive)", "minCost": 2000, "maxCost": 4000,   "baseFactor": 1.52, "minPureProfit": 1250, "adsTechShare": 550},
-    {"id": "t6", "label": "₹4,000+ (Bridal Necklaces)",       "minCost": 4000, "maxCost": 999999, "baseFactor": 1.48, "minPureProfit": 2100, "adsTechShare": 700},
+    {"id": "t1", "label": "Under ₹250 (Studs, Rings)",        "minCost": 0,    "maxCost": 250,    "baseFactor": 1.75, "minPureProfit": 170,  "adsTechShare": 90},
+    {"id": "t2", "label": "₹250 – ₹499 (Small Earrings)",     "minCost": 250,  "maxCost": 500,    "baseFactor": 1.65, "minPureProfit": 220,  "adsTechShare": 130},
+    {"id": "t3", "label": "₹500 – ₹999 (Jhumkas, Bangles)",   "minCost": 500,  "maxCost": 1000,   "baseFactor": 1.58, "minPureProfit": 320,  "adsTechShare": 190},
+    {"id": "t4", "label": "₹1,000 – ₹1,999 (Classic Sets)",   "minCost": 1000, "maxCost": 2000,   "baseFactor": 1.52, "minPureProfit": 540,  "adsTechShare": 260},
+    {"id": "t5", "label": "₹2,000 – ₹3,999 (Collar/Festive)", "minCost": 2000, "maxCost": 4000,   "baseFactor": 1.46, "minPureProfit": 950,  "adsTechShare": 360},
+    {"id": "t6", "label": "₹4,000+ (Bridal Necklaces)",       "minCost": 4000, "maxCost": 999999, "baseFactor": 1.42, "minPureProfit": 1750, "adsTechShare": 480},
 ]
 
 PRICE_ROLLBACK_SNAPSHOT_PATH = os.path.join(DATA_DIR, 'price-rollback-snapshot.json')
@@ -2417,7 +2418,8 @@ def compute_product_retail_price(wholesale_inr, category='', settings=None):
         profit_flat = float(st.get('profitFlat', 0))
         retail = max(int(round(w * profit_markup + profit_flat)), 1)
 
-    orig = int(round(retail * 1.1))
+    mrp_mult = float((st.get('pricingExpenses') or {}).get('mrpAnchorMultiplier', 1.25))
+    orig = int(round(retail * mrp_mult))
     return retail, orig
 
 
@@ -3677,8 +3679,8 @@ COUNTRY_SHIPPING_RATES = {
 
 
 def get_domestic_shipping_settings():
-    """Return configured domestic India free-shipping threshold (default ₹500) and flat fee below threshold (default ₹149)."""
-    threshold = 500
+    """Return configured domestic India free-shipping threshold (default ₹1,499) and flat fee below threshold (default ₹149)."""
+    threshold = 1499
     fee = 149
     try:
         meta = get_stored_metadata() or {}

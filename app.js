@@ -1167,7 +1167,7 @@ try {
     const savedCpn = localStorage.getItem('soreva_applied_coupon');
     if (savedCpn) appliedCoupon = JSON.parse(savedCpn);
 } catch (e) {}
-let FREE_SHIPPING_THRESHOLD_INR = 500;
+let FREE_SHIPPING_THRESHOLD_INR = 1499;
 let DOMESTIC_SHIPPING_FEE_INR = 149;
 
 // Dynamic Store Data State
