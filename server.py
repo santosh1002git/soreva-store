@@ -2320,11 +2320,11 @@ def save_stored_data(data, allow_hero_overwrite=False):
 
 # ─── 6-Tier Expense-Backed Pricing Engine & Snapshot Rollback ───────────────
 DEFAULT_PRICING_EXPENSES = {
-    "boxEarringsRingsINR": 60,
-    "boxBanglesPendantsINR": 80,
+    "boxEarringsRingsINR": 100,
+    "boxBanglesPendantsINR": 120,
     "boxNecklaceINR": 150,
-    "boxDefaultINR": 100,
-    "shippingINR": 100,
+    "boxDefaultINR": 120,
+    "shippingINR": 200,
     "razorpayPct": 2.5,
     "gstPct": 3.0,
     "mrpAnchorMultiplier": 1.25,
@@ -2335,12 +2335,12 @@ DEFAULT_PRICING_EXPENSES = {
 }
 
 DEFAULT_PRICING_TIERS = [
-    {"id": "t1", "label": "Under ₹250 (Studs, Rings)",        "minCost": 0,    "maxCost": 250,    "baseFactor": 1.75, "minPureProfit": 170,  "adsTechShare": 90},
-    {"id": "t2", "label": "₹250 – ₹499 (Small Earrings)",     "minCost": 250,  "maxCost": 500,    "baseFactor": 1.65, "minPureProfit": 220,  "adsTechShare": 130},
-    {"id": "t3", "label": "₹500 – ₹999 (Jhumkas, Bangles)",   "minCost": 500,  "maxCost": 1000,   "baseFactor": 1.58, "minPureProfit": 320,  "adsTechShare": 190},
-    {"id": "t4", "label": "₹1,000 – ₹1,999 (Classic Sets)",   "minCost": 1000, "maxCost": 2000,   "baseFactor": 1.52, "minPureProfit": 540,  "adsTechShare": 260},
-    {"id": "t5", "label": "₹2,000 – ₹3,999 (Collar/Festive)", "minCost": 2000, "maxCost": 4000,   "baseFactor": 1.46, "minPureProfit": 950,  "adsTechShare": 360},
-    {"id": "t6", "label": "₹4,000+ (Bridal Necklaces)",       "minCost": 4000, "maxCost": 999999, "baseFactor": 1.42, "minPureProfit": 1750, "adsTechShare": 480},
+    {"id": "t1", "label": "Under ₹250 (Studs, Rings)",        "minCost": 0,    "maxCost": 250,    "baseFactor": 1.25, "minPureProfit": 100, "adsTechShare": 50,  "shippingShare": 50},
+    {"id": "t2", "label": "₹250 – ₹499 (Small Earrings)",     "minCost": 250,  "maxCost": 500,    "baseFactor": 1.25, "minPureProfit": 130, "adsTechShare": 70,  "shippingShare": 50},
+    {"id": "t3", "label": "₹500 – ₹999 (Jhumkas, Bangles)",   "minCost": 500,  "maxCost": 1000,   "baseFactor": 1.25, "minPureProfit": 180, "adsTechShare": 100, "shippingShare": 200},
+    {"id": "t4", "label": "₹1,000 – ₹1,999 (Classic Sets)",   "minCost": 1000, "maxCost": 2000,   "baseFactor": 1.24, "minPureProfit": 280, "adsTechShare": 140, "shippingShare": 200},
+    {"id": "t5", "label": "₹2,000 – ₹3,999 (Collar/Festive)", "minCost": 2000, "maxCost": 4000,   "baseFactor": 1.22, "minPureProfit": 500, "adsTechShare": 200, "shippingShare": 200},
+    {"id": "t6", "label": "₹4,000+ (Bridal Necklaces)",       "minCost": 4000, "maxCost": 999999, "baseFactor": 1.20, "minPureProfit": 850, "adsTechShare": 250, "shippingShare": 200},
 ]
 
 PRICE_ROLLBACK_SNAPSHOT_PATH = os.path.join(DATA_DIR, 'price-rollback-snapshot.json')
@@ -2399,7 +2399,7 @@ def compute_product_retail_price(wholesale_inr, category='', settings=None):
         ads_tech_share = float(matched_tier.get('adsTechShare', 300))
 
         box_inr = get_category_box_cost_inr(category, exp)
-        shipping_inr = float(exp.get('shippingINR', 200))
+        shipping_inr = float(matched_tier.get('shippingShare', exp.get('shippingINR', 200)))
         rzp_pct = float(exp.get('razorpayPct', 2.5))
         gst_pct = float(exp.get('gstPct', 3.0))
         net_keep = max(0.5, 1.0 - (rzp_pct / 100.0) * (1.0 + gst_pct / 100.0))
@@ -2410,7 +2410,7 @@ def compute_product_retail_price(wholesale_inr, category='', settings=None):
             base_100 = int(math.floor(raw_p / 100.0)) * 100
             cands = [base_100 - 1, base_100 + 49, base_100 + 99, base_100 + 149]
             retail = min(cands, key=lambda x: abs(x - raw_p) if x >= raw_p - 15 else 999999999)
-            retail = max(int(retail), 499)
+            retail = max(int(retail), 399)
         else:
             retail = max(int(round(raw_p)), 1)
     else:
