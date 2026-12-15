@@ -1394,6 +1394,24 @@ def parse_filter_json_products(raw_products, cat_slug, cat_default, subcat_defau
     if not raw_products or cat_default.lower() in BYPASS_CATEGORIES or cat_slug.lower() in BYPASS_CATEGORIES:
         return []
 
+    # Batch-level currency detection safeguard:
+    # CZMakers India accounts return INR prices (typical median ₹800–₹4,000) even when
+    # `loginCountry` is omitted/non-'india' in the JSON payload. Real USD prices have a
+    # median of ~$10–$60. Using the batch median prevents a catastrophic 62x double-conversion!
+    sample_prices = []
+    for raw in raw_products:
+        if not isinstance(raw, dict):
+            continue
+        try:
+            rp = float(raw.get('afterPrice') or raw.get('productBasePrice') or raw.get('productPrice') or 0.0)
+            if rp > 0:
+                sample_prices.append(rp)
+        except (ValueError, TypeError):
+            pass
+    sample_prices.sort()
+    batch_median_price = sample_prices[len(sample_prices) // 2] if sample_prices else 0.0
+    batch_looks_inr = batch_median_price >= 250.0
+
     products = []
     for raw in raw_products:
         if not isinstance(raw, dict):
@@ -1413,11 +1431,17 @@ def parse_filter_json_products(raw_products, cat_slug, cat_default, subcat_defau
             raw_price = 0.0
 
         login_country = str(raw.get('loginCountry') or '').strip().lower()
+        curr_hint = str(raw.get('currency') or raw.get('currencyCode') or raw.get('currencySymbol') or '').strip().lower()
         if raw_price > 0:
-            if login_country == 'india':
+            if (
+                login_country in ('india', 'in')
+                or any(tok in curr_hint for tok in ('inr', '₹', 'rs'))
+                or batch_looks_inr
+                or raw_price >= 450.0
+            ):
                 wholesale_inr = round(raw_price, 2)
             else:
-                # Non-India session returns USD prices; convert to exact CZMakers INR wholesale price
+                # Genuine non-India USD session; convert to exact CZMakers INR wholesale price
                 wholesale_inr = convert_czm_usd_to_inr(raw_price)
         else:
             wholesale_inr = 0.0
@@ -1513,7 +1537,7 @@ def parse_category_cards(html, cat_slug, cat_default, subcat_default, profit_mar
             except ValueError:
                 wholesale_inr = 0.0
         elif raw_price > 0:
-            if page_currency == "INR":
+            if page_currency == "INR" or raw_price >= 450.0:
                 wholesale_inr = round(raw_price, 2)
             else:
                 wholesale_inr = convert_czm_usd_to_inr(raw_price)
