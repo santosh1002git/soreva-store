@@ -1,0 +1,70 @@
+name: Deploy Development (dev.soreva.in)
+
+on:
+  push:
+    branches:
+      - development
+  workflow_dispatch:
+
+concurrency:
+  group: deploy-soreva-development
+  cancel-in-progress: true
+
+jobs:
+  deploy-development:
+    name: Verify Syntax & Deploy to dev.soreva.in
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout development branch
+        uses: actions/checkout@v4
+
+      - name: Verify Python syntax before server sync
+        run: |
+          python3 -m py_compile server.py
+
+      - name: Sync clean source ONLY to Development (/var/www/soreva-development)
+        env:
+          DEPLOY_SSH_KEY: ${{ secrets.DEPLOY_SSH_KEY }}
+          DEPLOY_HOST_SECRET: ${{ secrets.DEPLOY_HOST }}
+          DEPLOY_USER_SECRET: ${{ secrets.DEPLOY_USER }}
+        run: |
+          set -e
+          HOST="${DEPLOY_HOST_SECRET:-dev.soreva.in}"
+          USER_NAME="${DEPLOY_USER_SECRET:-ubuntu}"
+
+          if [ -z "$DEPLOY_SSH_KEY" ]; then
+            echo "::error::Missing DEPLOY_SSH_KEY repository secret under Settings -> Secrets and variables -> Actions."
+            exit 1
+          fi
+
+          mkdir -p ~/.ssh
+          chmod 700 ~/.ssh
+          printf '%s\n' "$DEPLOY_SSH_KEY" > ~/.ssh/deploy_key
+          chmod 600 ~/.ssh/deploy_key
+          ssh-keyscan -H "$HOST" >> ~/.ssh/known_hosts 2>/dev/null
+
+          SSH_OPTS="-i ~/.ssh/deploy_key -o IdentitiesOnly=yes -o StrictHostKeyChecking=yes"
+
+          echo "Syncing clean source files ONLY to /var/www/soreva-development (preserving live data, DB, and uploads)..."
+          rsync -az \
+            -e "ssh $SSH_OPTS" \
+            --exclude '.git' \
+            --exclude '.github' \
+            --exclude 'data/' \
+            --exclude 'pb/pb_data/' \
+            --exclude 'assets/uploads/' \
+            --exclude 'assets/reels/' \
+            --exclude 'assets/testimonials/' \
+            --exclude 'assets/ai_models/' \
+            --exclude '.env' \
+            --exclude '.env.*' \
+            --exclude '*.db' \
+            --exclude '*.db-*' \
+            --exclude '*.log' \
+            --exclude '__pycache__/' \
+            ./ "${USER_NAME}@${HOST}:/var/www/soreva-development/"
+
+          echo "Restarting soreva-development service on ${HOST}..."
+          ssh $SSH_OPTS "${USER_NAME}@${HOST}" "sudo systemctl restart soreva-development"
+
+          echo "Deployed successfully to https://dev.soreva.in (Production untouched)."
