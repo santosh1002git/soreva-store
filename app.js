@@ -5487,13 +5487,17 @@ function initCartDrawer() {
         });
     }
 
-    // Server-side live coupon & unique single-use Circle voucher validator (v109)
+    // Server-side live coupon & unique single-use Circle voucher validator (v109 + v136 one-time WELCOME check)
     async function validateCouponWithServer(code, subtotal) {
         try {
+            const emailVal = (document.getElementById('chkCustEmail')?.value || (currentUser && currentUser.email) || '').trim().toLowerCase();
+            const phoneVal = (document.getElementById('chkCustPhone')?.value || (currentUser && currentUser.phone) || '').trim();
+            const headers = { 'Content-Type': 'application/json' };
+            if (authToken) headers['Authorization'] = `Bearer ${authToken}`;
             const resp = await fetch('/api/coupons/validate', {
                 method: 'POST',
-                headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({ code, subtotal: Number(subtotal) || 0 })
+                headers,
+                body: JSON.stringify({ code, subtotal: Number(subtotal) || 0, email: emailVal, phone: phoneVal })
             });
             const data = await resp.json();
             return data || { valid: false };
@@ -5524,7 +5528,7 @@ function initCartDrawer() {
                 { code: 'WELCOME10', discountPercent: 10, minSpendINR: 0, active: true, description: '10% OFF on your first order (The Sorèva Circle)' }
             ];
 
-            let found = couponList.find(c => c.active && c.code.toUpperCase() === code && !c.singleUse);
+            let found = couponList.find(c => c.active && c.code.toUpperCase() === code && !c.singleUse && !code.startsWith('WELCOME'));
             let serverErr = '';
             if (!found) {
                 const origBtnHtml = couponBtn.innerHTML;
@@ -6259,32 +6263,59 @@ function getStackedDiscountBreakdown(subtotalINR) {
 }
 window.getStackedDiscountBreakdown = getStackedDiscountBreakdown;
 
-function autoReserveWelcomeOfferForMember() {
-    if (appliedCoupon && appliedCoupon.code) return;
-    const list = (Array.isArray(COUPONS) && COUPONS.length) ? COUPONS : [
-        { code: 'WELCOME10', discountPercent: 10, minSpendINR: 999, active: true, description: '10% OFF on your first order above ₹999' }
-    ];
-    const welcome = list.find(c => c && c.active !== false && String(c.code || '').trim().toUpperCase() === 'WELCOME10')
-        || { code: 'WELCOME10', discountPercent: 10, minSpendINR: 999, active: true, description: '10% OFF on your first order above ₹999' };
+function isWelcomeCouponEligibleLocally() {
+    try {
+        if (localStorage.getItem('soreva_welcome10_redeemed') === '1') return false;
+    } catch (e) {}
+    if (currentUser && currentUser.circleFirstOrderEligible === false) return false;
+    return true;
+}
+window.isWelcomeCouponEligibleLocally = isWelcomeCouponEligibleLocally;
 
-    const subtotalINR = (Array.isArray(cart) ? cart : []).reduce((sum, item) => {
-        const prod = (typeof findProductById === 'function') ? findProductById(item.productId) : null;
-        const price = prod ? (prod.priceINR || 0) : (Number(item.priceINR) || 0);
-        return sum + (price * (parseInt(item.qty) || 1));
-    }, 0);
+function autoApplyDefaultWelcomeToCart(subtotalINR) {
+    if (appliedCoupon && appliedCoupon.code) {
+        // If user just signed in as returning customer, drop auto-applied WELCOME* coupon
+        const curCode = String(appliedCoupon.code || '').trim().toUpperCase();
+        if (curCode.startsWith('WELCOME') && !isWelcomeCouponEligibleLocally()) {
+            appliedCoupon = null;
+            window.appliedCoupon = null;
+            try { localStorage.removeItem('soreva_applied_coupon'); } catch (e) {}
+            const ci = document.getElementById('couponCodeInput');
+            if (ci && ci.value.trim().toUpperCase() === curCode) ci.value = '';
+        }
+        return;
+    }
+    if (!isWelcomeCouponEligibleLocally()) return;
+    try {
+        if (sessionStorage.getItem('soreva_welcome10_dismissed') === '1') return;
+    } catch (e) {}
+
+    const list = (Array.isArray(COUPONS) && COUPONS.length) ? COUPONS : [
+        { code: 'WELCOME10', discountPercent: 10, minSpendINR: 999, active: true, description: '10% OFF on your first order (₹999+)' }
+    ];
+    const welcome = list.find(c => c && c.active !== false && String(c.code || '').trim().toUpperCase() === 'WELCOME10');
+    if (!welcome) return;
 
     const minSpend = Number(welcome.minSpendINR) || 0;
     if (subtotalINR > 0 && subtotalINR >= minSpend) {
-        appliedCoupon = { ...welcome };
+        appliedCoupon = { ...welcome, singleUse: true };
         window.appliedCoupon = appliedCoupon;
         try { localStorage.setItem('soreva_applied_coupon', JSON.stringify(appliedCoupon)); } catch (e) {}
         const cIn = document.getElementById('couponCodeInput');
         if (cIn) cIn.value = welcome.code;
         const chkIn = document.getElementById('chkCouponCodeInput');
         if (chkIn) chkIn.value = welcome.code;
-    } else {
-        try { localStorage.setItem('soreva_pending_url_coupon', JSON.stringify(welcome)); } catch (e) {}
     }
+}
+window.autoApplyDefaultWelcomeToCart = autoApplyDefaultWelcomeToCart;
+
+function autoReserveWelcomeOfferForMember() {
+    const subtotalINR = (Array.isArray(cart) ? cart : []).reduce((sum, item) => {
+        const prod = (typeof findProductById === 'function') ? findProductById(item.productId) : null;
+        const price = prod ? (prod.priceINR || 0) : (Number(item.priceINR) || 0);
+        return sum + (price * (parseInt(item.qty) || 1));
+    }, 0);
+    autoApplyDefaultWelcomeToCart(subtotalINR);
 }
 window.autoReserveWelcomeOfferForMember = autoReserveWelcomeOfferForMember;
 
@@ -6311,7 +6342,7 @@ function renderCircleMemberPerkBanner(containerEl, idSuffix) {
             banner.innerHTML = `
                 <div class="scp-row">
                     <span class="scp-icon"><i class="fa-solid fa-crown"></i></span>
-                    <span class="scp-text"><strong>Sorèva Circle +5% First-Order Extra</strong> active — stacks with <strong>WELCOME10 (10%)</strong> for <strong>15% total savings</strong>!</span>
+                    <span class="scp-text"><strong>Sorèva Circle Extra 5% OFF</strong> active on your first order!</span>
                 </div>
             `;
         } else {
@@ -6325,8 +6356,8 @@ function renderCircleMemberPerkBanner(containerEl, idSuffix) {
         banner.innerHTML = `
             <div class="scp-row">
                 <span class="scp-icon"><i class="fa-solid fa-sparkles"></i></span>
-                <span class="scp-text">Register under <strong>The Sorèva Circle</strong> for an <strong>extra 5% OFF</strong> on your first order (stacks with 10% Welcome = <strong>15% OFF</strong>).</span>
-                <button type="button" class="scp-btn" onclick="if(typeof closeCart==='function') closeCart(); if(typeof closeCheckoutModal==='function') closeCheckoutModal(); openAuthModal('register');">Unlock +5%</button>
+                <span class="scp-text">Log in to <strong>Sorèva Circle</strong> and get <strong>extra 5% discount</strong> on your first order.</span>
+                <button type="button" class="scp-btn" onclick="if(typeof closeCart==='function') closeCart(); if(typeof closeCheckoutModal==='function') closeCheckoutModal(); openAuthModal('register');">Log In (+5%)</button>
             </div>
         `;
     }
@@ -6392,6 +6423,7 @@ function updateCheckoutTotals() {
         });
     }
 
+    autoApplyDefaultWelcomeToCart(subtotalINR);
     const discCalc = getStackedDiscountBreakdown(subtotalINR);
     const discountINR = discCalc.totalDiscountINR;
     const taxableAmount = Math.max(0, subtotalINR - discountINR);
@@ -6524,7 +6556,7 @@ async function handleCheckoutApplyCoupon() {
         { code: 'WELCOME10', discountPercent: 10, minSpendINR: 0, active: true, description: '10% OFF on your first order (The Sorèva Circle)' }
     ];
 
-    let found = couponList.find(c => c.active && c.code.toUpperCase() === code && !c.singleUse);
+    let found = couponList.find(c => c.active && c.code.toUpperCase() === code && !c.singleUse && !code.startsWith('WELCOME'));
     let serverErr = '';
     if (!found && typeof window.validateCouponWithServer === 'function') {
         const srv = await window.validateCouponWithServer(code, subtotal);
@@ -6587,6 +6619,9 @@ function handleCheckoutRemoveCoupon() {
     try {
         localStorage.removeItem('soreva_applied_coupon');
         localStorage.removeItem('soreva_pending_url_coupon');
+        if (prevCode && prevCode.toUpperCase().startsWith('WELCOME')) {
+            sessionStorage.setItem('soreva_welcome10_dismissed', '1');
+        }
     } catch (e) {}
 
     const inputEl = document.getElementById('chkCouponCodeInput');
@@ -6854,6 +6889,7 @@ window.handlePaymentMethodChange = handlePaymentMethodChange;
 function finalizeSuccessfulOrder(res, name, finalAmount, paymentId = null) {
     cart = [];
     appliedCoupon = null;
+    try { localStorage.setItem('soreva_welcome10_redeemed', '1'); } catch (e) {}
     if (currentUser) {
         currentUser.circleFirstOrderEligible = false;
         try { localStorage.setItem('soreva_user', JSON.stringify(currentUser)); } catch (e) {}
@@ -7642,7 +7678,7 @@ function ensureAuthModalInDOM() {
                     <span>The Sorèva Circle • Extra 5% Member Privilege</span>
                 </div>
                 <h3 class="auth-modal-title" id="authModalTitle">Welcome to The Sorèva Circle</h3>
-                <p class="auth-modal-sub" id="authModalSub">Sign in or register to unlock an <strong>extra 5% OFF</strong> automatically — stacked with your <strong>10% Welcome offer (15% total savings)</strong>.</p>
+                <p class="auth-modal-sub" id="authModalSub">Log in or register under <strong>Sorèva Circle</strong> and get an <strong>extra 5% discount</strong> on your first order.</p>
             </div>
 
             <div class="auth-tab-bar">
@@ -7808,7 +7844,7 @@ function switchAuthTab(tab) {
         if (tabSignIn) tabSignIn.classList.remove('active');
         if (tabReg) tabReg.classList.add('active');
         if (title) title.textContent = 'Join The Sorèva Circle';
-        if (sub) sub.innerHTML = 'Register now to unlock an <strong>extra 5% OFF</strong> automatically — stacked with your <strong>10% Welcome offer (15% total)</strong>.';
+        if (sub) sub.innerHTML = 'Register under <strong>Sorèva Circle</strong> to get an <strong>extra 5% discount</strong> on your first order.';
     } else if (tab === 'reset') {
         if (signInForm) signInForm.style.display = 'none';
         if (regForm) regForm.style.display = 'none';
@@ -7833,7 +7869,7 @@ function switchAuthTab(tab) {
         if (tabSignIn) tabSignIn.classList.add('active');
         if (tabReg) tabReg.classList.remove('active');
         if (title) title.textContent = 'Welcome Back to Sorèva';
-        if (sub) sub.innerHTML = 'Sign in to activate your <strong>extra 5% Sorèva Circle member discount</strong> (stacks with <strong>WELCOME10</strong> for <strong>15% OFF</strong>).';
+        if (sub) sub.innerHTML = 'Log in to <strong>Sorèva Circle</strong> and get an <strong>extra 5% discount</strong> on your first order.';
     }
 }
 
@@ -10152,6 +10188,9 @@ function updateCartUI() {
         const couponInput = document.getElementById('couponCodeInput');
         if (couponInput) couponInput.value = '';
     }
+
+    // Auto-apply default WELCOME10 (10%) to qualifying carts for first-time customers
+    autoApplyDefaultWelcomeToCart(subtotalINR);
 
     // Calculations (with automatic stacked +5% Sorèva Circle Member privilege)
     const cartDiscCalc = getStackedDiscountBreakdown(subtotalINR);
@@ -15830,36 +15869,19 @@ document.addEventListener('keydown', function(e) {
                         <span>The Sorèva Circle • Member Privilege</span>
                     </div>
 
-                    <h3 class="scp-title" id="scpModalTitle">Unlock an Extra <em>5% OFF</em> Instantly</h3>
+                    <h3 class="scp-title" id="scpModalTitle">Log in to Sorèva Circle and get <em>extra 5% discount</em>.</h3>
                     <p class="scp-subtitle">
-                        Register under <strong>The Sorèva Circle</strong> and enjoy an automatic <strong>5% extra member discount</strong> on your first order — stacked right on top of your <strong>10% Welcome offer</strong>.
+                        Create your <strong>Sorèva Circle</strong> account or sign in to automatically unlock an <strong>extra 5% OFF</strong> on your first order.
                     </p>
-
-                    <div class="scp-stack-box">
-                        <div class="scp-stack-pill">
-                            <span class="scp-stack-num">10%</span>
-                            <span class="scp-stack-lbl">Welcome Offer<br><small>Code: WELCOME10</small></span>
-                        </div>
-                        <span class="scp-stack-op">+</span>
-                        <div class="scp-stack-pill is-highlight">
-                            <span class="scp-stack-num">5%</span>
-                            <span class="scp-stack-lbl">Circle Login<br><small>Auto-Applied</small></span>
-                        </div>
-                        <span class="scp-stack-op">=</span>
-                        <div class="scp-stack-pill is-total">
-                            <span class="scp-stack-num">15%</span>
-                            <span class="scp-stack-lbl">Total Savings<br><small>On First Order</small></span>
-                        </div>
-                    </div>
 
                     <button type="button" class="scp-primary-cta" id="scpRegisterCtaBtn">
                         <i class="fa-solid fa-crown"></i>
-                        <span>Join Sorèva Circle &amp; Unlock Extra 5% OFF</span>
+                        <span>Log In / Join Sorèva Circle (+5% OFF)</span>
                     </button>
 
                     <div class="scp-secondary-row">
                         <span>Already registered?</span>
-                        <button type="button" class="scp-link-btn" id="scpSignInLinkBtn">Sign In for Extra 5% OFF</button>
+                        <button type="button" class="scp-link-btn" id="scpSignInLinkBtn">Sign In</button>
                     </div>
 
                     <button type="button" class="scp-dismiss-link" onclick="closeSorevaCirclePrompt(true)">

@@ -7031,11 +7031,21 @@ def validate_circle_voucher(code, subtotal=0.0):
     }
 
 
-def validate_coupon_or_voucher(code, subtotal=0.0):
+def validate_coupon_or_voucher(code, subtotal=0.0, customer_email="", customer_phone=""):
     """Unified server-side coupon + unique Circle voucher validator for Cart & Checkout."""
     code_clean = str(code or "").strip().upper()
     if not code_clean:
         return {"valid": False, "error": "Please enter a coupon or voucher code."}
+
+    # Enforce one-time single-use rule on WELCOME* coupons per customer (email or phone)
+    if code_clean.startswith("WELCOME") and (customer_email or customer_phone):
+        is_ret, _ = is_returning_order_customer(customer_email, customer_phone)
+        if is_ret:
+            return {
+                "valid": False,
+                "reason": "already_used",
+                "error": f"{code_clean} is a one-time welcome offer and can only be used once per customer."
+            }
 
     # 1. Check standard store coupons
     meta = get_stored_metadata() or {}
@@ -9972,11 +9982,11 @@ def is_circle_first_order_eligible(auth_user, fallback_email="", fallback_phone=
     return True
 
 
-def recompute_order_pricing_server_side(items, coupon_code="", country="India", member_extra_pct=0.0):
+def recompute_order_pricing_server_side(items, coupon_code="", country="India", member_extra_pct=0.0, customer_email="", customer_phone=""):
     """
     Authoritative server-side order pricing engine.
-    Looks up catalog prices, validates coupons, stacks verified Sorèva Circle member +5% privilege,
-    and computes GST and shipping so clients cannot tamper with totals.
+    Looks up catalog prices, validates coupons (enforcing one-time WELCOME* rule),
+    stacks verified Sorèva Circle first-order +5% privilege, and computes GST & shipping.
     """
     _, _, _, slim_products, meta = get_slim_store_data_cached()
     prod_by_id = {}
@@ -10022,8 +10032,17 @@ def recompute_order_pricing_server_side(items, coupon_code="", country="India", 
         # Strip any UI display suffix like " + CIRCLE5" if accidentally passed back
         base_code = code_clean.split('+')[0].strip()
         if base_code and base_code != "CIRCLE5":
+            # Enforce one-time welcome coupon limit (email or phone already has a prior completed/active order)
+            welcome_blocked = False
+            if base_code.startswith("WELCOME") and (customer_email or customer_phone):
+                is_ret_w, _ = is_returning_order_customer(customer_email, customer_phone)
+                if is_ret_w:
+                    welcome_blocked = True
+
             coupons = (meta.get("coupons") if isinstance(meta, dict) else None) or []
             for c in coupons:
+                if welcome_blocked:
+                    break
                 if not isinstance(c, dict) or not c.get("active", True):
                     continue
                 if str(c.get("code") or "").strip().upper() == base_code:
@@ -16047,15 +16066,17 @@ class SorevaHandler(SimpleHTTPRequestHandler):
             req_items = payload.get('items')
             if isinstance(req_items, list) and len(req_items) > 0:
                 auth_user, _ = get_auth_user(self)
-                n_email = notes.get('customerEmail', '') if isinstance(notes, dict) else ''
-                n_phone = notes.get('customerPhone', '') if isinstance(notes, dict) else ''
+                n_email = (notes.get('customerEmail', '') if isinstance(notes, dict) else '') or (auth_user.get('email', '') if auth_user else '')
+                n_phone = (notes.get('customerPhone', '') if isinstance(notes, dict) else '') or (auth_user.get('phone', '') if auth_user else '')
                 member_extra = 5.0 if is_circle_first_order_eligible(auth_user, fallback_email=n_email, fallback_phone=n_phone) else 0.0
                 try:
                     srv_calc = recompute_order_pricing_server_side(
                         req_items,
                         coupon_code=payload.get('couponCode', ''),
                         country=payload.get('country') or (notes.get('country') if isinstance(notes, dict) else 'India') or 'India',
-                        member_extra_pct=member_extra
+                        member_extra_pct=member_extra,
+                        customer_email=n_email,
+                        customer_phone=n_phone
                     )
                 except ValueError as ve:
                     self._send_json({"error": str(ve)}, 400)
@@ -16122,7 +16143,9 @@ class SorevaHandler(SimpleHTTPRequestHandler):
             member_extra = 5.0 if is_circle_first_order_eligible(auth_user, fallback_email=customer_email, fallback_phone=customer_phone) else 0.0
             try:
                 srv_pricing = recompute_order_pricing_server_side(
-                    items, coupon_code=coupon_code, country=country, member_extra_pct=member_extra
+                    items, coupon_code=coupon_code, country=country, member_extra_pct=member_extra,
+                    customer_email=customer_email or (auth_user.get('email', '') if auth_user else ''),
+                    customer_phone=customer_phone or (auth_user.get('phone', '') if auth_user else '')
                 )
             except ValueError as ve:
                 self._send_json({"error": str(ve)}, 400)
@@ -16577,7 +16600,7 @@ class SorevaHandler(SimpleHTTPRequestHandler):
             self._send_json({"success": True, "message": "Sorèva Circle newsletter settings saved successfully!", "config": cfg})
             return
 
-        # API: Public Real-Time Coupon & Unique Single-Use Circle Voucher Validation (v109)
+        # API: Public Real-Time Coupon & Unique Single-Use Circle Voucher Validation (v109 + v136)
         if parsed.path == '/api/coupons/validate':
             if not check_rate_limit(self, 'coupon_validate', max_hits=30, window_sec=300):
                 self._send_json({"valid": False, "error": "Too many coupon checks. Please try again in a few minutes."}, 429)
@@ -16587,7 +16610,10 @@ class SorevaHandler(SimpleHTTPRequestHandler):
                 subtotal_in = float(payload.get('subtotal', 0) or 0)
             except Exception:
                 subtotal_in = 0.0
-            res = validate_coupon_or_voucher(code_in, subtotal=subtotal_in)
+            auth_u, _ = get_auth_user(self)
+            chk_email = str(payload.get('email') or (auth_u.get('email') if auth_u else '') or '').strip().lower()
+            chk_phone = str(payload.get('phone') or (auth_u.get('phone') if auth_u else '') or '').strip()
+            res = validate_coupon_or_voucher(code_in, subtotal=subtotal_in, customer_email=chk_email, customer_phone=chk_phone)
             self._send_json(res, 200)
             return
 
@@ -17030,7 +17056,9 @@ class SorevaHandler(SimpleHTTPRequestHandler):
             auth_user, _ = get_auth_user(self)
             member_extra = 5.0 if is_circle_first_order_eligible(auth_user, fallback_email=customer_email, fallback_phone=customer_phone) else 0.0
             srv_pricing = recompute_order_pricing_server_side(
-                items, coupon_code=coupon_code, country=country, member_extra_pct=member_extra
+                items, coupon_code=coupon_code, country=country, member_extra_pct=member_extra,
+                customer_email=customer_email or (auth_user.get('email', '') if auth_user else ''),
+                customer_phone=customer_phone or (auth_user.get('phone', '') if auth_user else '')
             )
             items = srv_pricing['items']
             subtotal_amount = srv_pricing['subtotalAmount']
