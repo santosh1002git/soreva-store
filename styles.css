@@ -17612,3 +17612,628 @@ img.has-custom-frame,
     background: #111111 !important;
     color: #ffffff !important;
 }
+
+/* ==========================================================================
+   KIND WORDS FROM OUR CLIENTS — 10-CARD PROMINENT PORTRAIT CAROUSEL (v122)
+   ========================================================================== */
+.testimonials-header-row {
+    display: flex !important;
+    align-items: flex-end !important;
+    justify-content: space-between !important;
+    gap: 20px !important;
+    text-align: left !important;
+}
+
+.testimonials-header-copy {
+    max-width: 640px;
+}
+
+.testimonials-header-copy .section-desc {
+    margin: 0 !important;
+}
+
+.testimonials-nav-arrows {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    flex-shrink: 0;
+}
+
+.testimonials-nav-btn {
+    width: 42px;
+    height: 42px;
+    border-radius: 50%;
+    border: 1px solid rgba(17, 17, 17, 0.16);
+    background: #ffffff;
+    color: #111111;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    cursor: pointer;
+    transition: all 0.25s ease;
+    font-size: 0.85rem;
+}
+
+.testimonials-nav-btn:hover {
+    background: #111111;
+    color: #ffffff;
+    border-color: #111111;
+    transform: translateY(-1px);
+}
+
+#testimonialsGrid.testimonials-carousel-track {
+    display: flex !important;
+    flex-wrap: nowrap !important;
+    overflow-x: auto !important;
+    scroll-snap-type: x mandatory;
+    -webkit-overflow-scrolling: touch;
+    gap: 18px !important;
+    padding: 4px 2px 14px !important;
+    scrollbar-width: thin;
+    scrollbar-color: rgba(229, 174, 184, 0.65) transparent;
+}
+
+#testimonialsGrid.testimonials-carousel-track::-webkit-scrollbar {
+    height: 5px;
+}
+
+#testimonialsGrid.testimonials-carousel-track::-webkit-scrollbar-track {
+    background: rgba(17, 17, 17, 0.04);
+    border-radius: 999px;
+}
+
+#testimonialsGrid.testimonials-carousel-track::-webkit-scrollbar-thumb {
+    background: rgba(229, 174, 184, 0.75);
+    border-radius: 999px;
+}
+
+#testimonialsGrid .review-card.review-card-portrait {
+    flex: 0 0 calc((100% - 54px) / 4) !important;
+    min-width: 248px !important;
+    max-width: 282px !important;
+    scroll-snap-align: start;
+    padding: 0 !important;
+    overflow: hidden !important;
+    display: flex !important;
+    flex-direction: column !important;
+    background: #ffffff !important;
+    border: 1px solid rgba(229, 174, 184, 0.32) !important;
+    border-radius: 16px !important;
+    box-shadow: 0 10px 28px rgba(17, 17, 17, 0.06) !important;
+    transition: transform 0.3s ease, box-shadow 0.3s ease !important;
+}
+
+#testimonialsGrid .review-card.review-card-portrait:hover {
+    transform: translateY(-5px) !important;
+    box-shadow: 0 18px 38px rgba(17, 17, 17, 0.11) !important;
+}
+
+#testimonialsGrid .reviewer-portrait-wrap {
+    width: 100%;
+    aspect-ratio: 9 / 12.5;
+    height: auto;
+    min-height: 335px;
+    max-height: 380px;
+    overflow: hidden;
+    position: relative;
+    background: linear-gradient(135deg, #fdf4f6 0%, #f5e6ea 100%);
+    flex-shrink: 0;
+}
+
+#testimonialsGrid .reviewer-portrait-img {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+    object-position: center 18%;
+    display: block;
+    transition: transform 0.55s ease;
+}
+
+#testimonialsGrid .review-card.review-card-portrait:hover .reviewer-portrait-img {
+    transform: scale(1.04);
+}
+
+#testimonialsGrid .reviewer-portrait-monogram {
+    width: 100%;
+    height: 100%;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-family: var(--font-heading);
+    font-size: 3.2rem;
+    font-weight: 600;
+    letter-spacing: 0.08em;
+    color: var(--theme-color);
+    background: linear-gradient(145deg, #fdf4f6 0%, #f3dfe4 100%);
+}
+
+#testimonialsGrid .review-card-content {
+    padding: 15px 16px 17px !important;
+    display: flex;
+    flex-direction: column;
+    flex: 1;
+}
+
+#testimonialsGrid .review-card-head {
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 8px;
+    padding-bottom: 9px;
+    margin-bottom: 9px;
+    border-bottom: 1px solid rgba(17, 17, 17, 0.08);
+}
+
+#testimonialsGrid .review-card-portrait .reviewer-info h5 {
+    font-size: 0.9rem !important;
+    font-weight: 700 !important;
+    color: var(--theme-color) !important;
+    margin: 0 0 2px 0 !important;
+    line-height: 1.25 !important;
+}
+
+#testimonialsGrid .review-card-portrait .reviewer-info span {
+    font-size: 0.7rem !important;
+    color: #2e7d32 !important;
+    display: inline-flex !important;
+    align-items: center !important;
+    gap: 4px !important;
+}
+
+#testimonialsGrid .review-card-portrait .review-stars {
+    margin: 2px 0 0 0 !important;
+    font-size: 0.7rem !important;
+    color: #c97f8f !important;
+    white-space: nowrap;
+    flex-shrink: 0;
+}
+
+#testimonialsGrid .review-card-portrait .review-quote {
+    font-size: 0.92rem !important;
+    line-height: 1.42 !important;
+    margin-bottom: 6px !important;
+    color: var(--theme-color) !important;
+}
+
+#testimonialsGrid .review-card-portrait .review-body {
+    font-size: 0.82rem !important;
+    line-height: 1.54 !important;
+    color: var(--text-muted) !important;
+    margin-bottom: 12px !important;
+    flex: 1;
+}
+
+#testimonialsGrid .review-product-tag {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    max-width: 100%;
+    padding: 6px 10px;
+    border-radius: 999px;
+    background: #fdf4f6;
+    border: 1px solid rgba(229, 174, 184, 0.55);
+    color: #111111;
+    font-size: 0.7rem;
+    font-weight: 600;
+    text-decoration: none;
+    transition: all 0.2s ease;
+    margin-top: auto;
+    align-self: flex-start;
+}
+
+#testimonialsGrid .review-product-tag span {
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+#testimonialsGrid .review-product-tag i {
+    color: #b56576;
+    flex-shrink: 0;
+    font-size: 0.68rem;
+}
+
+#testimonialsGrid .review-product-tag:hover {
+    background: #111111;
+    color: #ffffff;
+    border-color: #111111;
+}
+
+#testimonialsGrid .review-product-tag:hover i {
+    color: #e5aeb8;
+}
+
+@media (max-width: 1024px) {
+    #testimonialsGrid .review-card.review-card-portrait {
+        flex: 0 0 calc((100% - 36px) / 3) !important;
+        min-width: 235px !important;
+        max-width: 270px !important;
+    }
+}
+
+@media (max-width: 768px) {
+    .testimonials-header-row {
+        align-items: center !important;
+    }
+
+    .testimonials-nav-arrows {
+        gap: 6px;
+    }
+
+    .testimonials-nav-btn {
+        width: 34px;
+        height: 34px;
+        font-size: 0.76rem;
+    }
+
+    #testimonialsGrid.testimonials-carousel-track {
+        gap: 12px !important;
+        scrollbar-width: none;
+    }
+
+    #testimonialsGrid.testimonials-carousel-track::-webkit-scrollbar {
+        display: none;
+    }
+
+    #testimonialsGrid .review-card.review-card-portrait {
+        flex: 0 0 70% !important;
+        min-width: 232px !important;
+        max-width: 258px !important;
+        padding: 0 !important;
+    }
+
+    #testimonialsGrid .reviewer-portrait-wrap {
+        aspect-ratio: 9 / 12.5 !important;
+        min-height: 295px !important;
+        max-height: 330px !important;
+    }
+
+    #testimonialsGrid .review-card-content {
+        padding: 15px 16px 16px !important;
+    }
+
+    #testimonialsGrid .review-card-head {
+        padding-bottom: 10px;
+        margin-bottom: 10px;
+    }
+
+    #testimonialsGrid .review-card-portrait .reviewer-info h5 {
+        font-size: 0.88rem !important;
+    }
+
+    #testimonialsGrid .review-card-portrait .reviewer-info span {
+        font-size: 0.7rem !important;
+    }
+
+    #testimonialsGrid .review-card-portrait .review-stars {
+        font-size: 0.72rem !important;
+    }
+
+    #testimonialsGrid .review-card-portrait .review-quote {
+        font-size: 0.92rem !important;
+        line-height: 1.42 !important;
+        margin-bottom: 6px !important;
+    }
+
+    #testimonialsGrid .review-card-portrait .review-body {
+        font-size: 0.82rem !important;
+        line-height: 1.5 !important;
+        margin-bottom: 12px !important;
+    }
+
+    #testimonialsGrid .review-product-tag {
+        font-size: 0.7rem;
+        padding: 6px 10px;
+    }
+}
+
+
+/* ============================================================================
+   THE SORÈVA CIRCLE — INSTANT LANDING +5% LOGIN PROMPT & PERK BANNER (v133)
+   ============================================================================ */
+.soreva-circle-prompt-backdrop {
+    position: fixed;
+    inset: 0;
+    z-index: 1000050 !important;
+    display: none;
+    align-items: center;
+    justify-content: center;
+    padding: 18px;
+    background: rgba(10, 9, 10, 0.84);
+    backdrop-filter: blur(10px);
+    -webkit-backdrop-filter: blur(10px);
+    opacity: 0;
+    transition: opacity 0.24s ease;
+}
+
+.soreva-circle-prompt-backdrop.active {
+    opacity: 1;
+}
+
+.soreva-circle-prompt-card {
+    position: relative;
+    width: 100%;
+    max-width: 460px;
+    background: linear-gradient(162deg, #1a1416 0%, #100d0e 100%);
+    border: 1px solid rgba(229, 174, 184, 0.48);
+    border-radius: 20px;
+    padding: 42px 26px 24px;
+    color: #fbf8f5;
+    text-align: center;
+    box-shadow: 0 28px 70px rgba(0, 0, 0, 0.72), 0 0 0 1px rgba(255, 255, 255, 0.05) inset;
+    transform: translateY(14px) scale(0.98);
+    transition: transform 0.26s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.soreva-circle-prompt-backdrop.active .soreva-circle-prompt-card {
+    transform: translateY(0) scale(1);
+}
+
+.scp-close-btn {
+    position: absolute;
+    top: 14px;
+    right: 14px;
+    width: 34px;
+    height: 34px;
+    border-radius: 50%;
+    border: 1px solid rgba(255, 255, 255, 0.16);
+    background: rgba(255, 255, 255, 0.06);
+    color: #f4cdd5;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    cursor: pointer;
+    transition: background 0.2s ease, transform 0.2s ease;
+}
+
+.scp-close-btn:hover {
+    background: rgba(244, 205, 213, 0.18);
+    transform: rotate(90deg);
+}
+
+.scp-eyebrow {
+    display: inline-flex;
+    align-items: center;
+    gap: 7px;
+    padding: 5px 13px;
+    border-radius: 999px;
+    background: rgba(229, 174, 184, 0.14);
+    border: 1px solid rgba(229, 174, 184, 0.38);
+    color: #f4cdd5;
+    font-size: 0.7rem;
+    font-weight: 700;
+    letter-spacing: 0.12em;
+    text-transform: uppercase;
+    margin-bottom: 14px;
+}
+
+.scp-title {
+    font-family: var(--font-heading, 'Playfair Display', Georgia, serif);
+    font-size: 1.72rem;
+    font-weight: 600;
+    line-height: 1.2;
+    color: #ffffff;
+    margin: 0 0 10px;
+}
+
+.scp-title em {
+    font-style: italic;
+    color: #f4cdd5;
+}
+
+.scp-subtitle {
+    font-size: 0.88rem;
+    line-height: 1.55;
+    color: rgba(251, 248, 245, 0.8);
+    margin: 0 0 20px;
+}
+
+.scp-subtitle strong {
+    color: #ffffff;
+}
+
+.scp-stack-box {
+    display: flex;
+    align-items: stretch;
+    justify-content: center;
+    gap: 8px;
+    margin: 0 0 22px;
+}
+
+.scp-stack-pill {
+    flex: 1;
+    min-width: 0;
+    background: #1f191b;
+    border: 1px solid rgba(255, 255, 255, 0.16);
+    border-radius: 12px;
+    padding: 10px 7px;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 3px;
+}
+
+.scp-stack-pill.is-highlight {
+    background: #281e21;
+    border-color: rgba(229, 174, 184, 0.5);
+}
+
+.scp-stack-pill.is-total {
+    background: linear-gradient(145deg, #322428, #271e1a);
+    border-color: #f4cdd5;
+}
+
+.scp-stack-num {
+    font-family: var(--font-heading, 'Playfair Display', Georgia, serif);
+    font-size: 1.38rem;
+    font-weight: 700;
+    color: #ffffff;
+    line-height: 1.1;
+}
+
+.scp-stack-pill.is-total .scp-stack-num {
+    color: #f4cdd5;
+}
+
+.scp-stack-lbl {
+    font-size: 0.72rem;
+    font-weight: 600;
+    color: rgba(255, 255, 255, 0.9);
+    line-height: 1.25;
+}
+
+.scp-stack-lbl small {
+    font-size: 0.64rem;
+    font-weight: 500;
+    color: rgba(244, 205, 213, 0.85);
+}
+
+.scp-stack-op {
+    font-size: 1.05rem;
+    font-weight: 700;
+    color: #f4cdd5;
+    flex-shrink: 0;
+    align-self: center;
+}
+
+.scp-primary-cta {
+    width: 100%;
+    height: 46px;
+    border-radius: 999px;
+    border: none;
+    background: linear-gradient(135deg, #f4cdd5 0%, #e5aeb8 100%);
+    color: #141112;
+    font-size: 0.84rem;
+    font-weight: 700;
+    letter-spacing: 0.03em;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 8px;
+    cursor: pointer;
+    box-shadow: 0 10px 24px rgba(229, 174, 184, 0.28);
+    transition: transform 0.18s ease, box-shadow 0.18s ease;
+}
+
+.scp-primary-cta:hover {
+    transform: translateY(-1px);
+    box-shadow: 0 14px 28px rgba(229, 174, 184, 0.38);
+}
+
+.scp-secondary-row {
+    margin-top: 14px;
+    font-size: 0.8rem;
+    color: rgba(255, 255, 255, 0.72);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
+    flex-wrap: wrap;
+}
+
+.scp-link-btn {
+    background: none;
+    border: none;
+    padding: 0;
+    color: #f4cdd5;
+    font-size: 0.8rem;
+    font-weight: 700;
+    text-decoration: underline;
+    cursor: pointer;
+}
+
+.scp-dismiss-link {
+    margin-top: 12px;
+    background: none;
+    border: none;
+    color: rgba(255, 255, 255, 0.52);
+    font-size: 0.74rem;
+    cursor: pointer;
+    text-decoration: none;
+}
+
+.scp-dismiss-link:hover {
+    color: rgba(255, 255, 255, 0.85);
+}
+
+/* Inline Sorèva Circle +5% Perk Strip inside Cart Drawer & Checkout */
+.soreva-circle-perk-banner {
+    margin: 0 0 10px;
+    padding: 9px 11px;
+    border-radius: 10px;
+    background: linear-gradient(135deg, rgba(20, 17, 18, 0.96), rgba(34, 27, 29, 0.96));
+    border: 1px solid rgba(229, 174, 184, 0.45);
+    color: #fbf8f5;
+    font-size: 0.75rem;
+    line-height: 1.4;
+}
+
+.soreva-circle-perk-banner.is-active {
+    background: linear-gradient(135deg, rgba(22, 46, 31, 0.94), rgba(17, 34, 24, 0.96));
+    border-color: rgba(129, 199, 132, 0.55);
+}
+
+.soreva-circle-perk-banner .scp-row {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+}
+
+.soreva-circle-perk-banner .scp-icon {
+    color: #f4cdd5;
+    font-size: 0.88rem;
+    flex-shrink: 0;
+}
+
+.soreva-circle-perk-banner.is-active .scp-icon {
+    color: #81c784;
+}
+
+.soreva-circle-perk-banner .scp-text {
+    flex: 1;
+    min-width: 0;
+}
+
+.soreva-circle-perk-banner .scp-btn {
+    flex-shrink: 0;
+    background: #f4cdd5;
+    color: #141112;
+    border: none;
+    border-radius: 999px;
+    padding: 5px 11px;
+    font-size: 0.7rem;
+    font-weight: 700;
+    cursor: pointer;
+    white-space: nowrap;
+}
+
+@media (max-width: 480px) {
+    .soreva-circle-prompt-card {
+        padding: 46px 16px 20px;
+        border-radius: 16px;
+    }
+    .scp-eyebrow {
+        font-size: 0.64rem;
+        letter-spacing: 0.08em;
+        padding: 4px 11px;
+    }
+    .scp-title {
+        font-size: 1.42rem;
+    }
+    .scp-stack-box {
+        gap: 5px;
+    }
+    .scp-stack-pill {
+        padding: 9px 4px;
+    }
+    .scp-stack-num {
+        font-size: 1.15rem;
+    }
+    .scp-stack-lbl {
+        font-size: 0.68rem;
+    }
+    .scp-stack-lbl small {
+        font-size: 0.59rem;
+    }
+}

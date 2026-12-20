@@ -1193,6 +1193,11 @@ def get_auth_user(handler):
             user_dict['phone'] = ''
             user_dict['address'] = ''
             user_dict['city'] = ''
+        try:
+            is_ret, _ = is_returning_order_customer(user_dict.get('email', ''), user_dict.get('phone', ''))
+            user_dict['circleFirstOrderEligible'] = (not is_ret)
+        except Exception:
+            user_dict['circleFirstOrderEligible'] = True
         return user_dict, token
     except Exception as e:
         print(f"[Auth Error] get_auth_user: {e}")
@@ -2320,13 +2325,14 @@ def save_stored_data(data, allow_hero_overwrite=False):
 
 # ─── 6-Tier Expense-Backed Pricing Engine & Snapshot Rollback ───────────────
 DEFAULT_PRICING_EXPENSES = {
-    "boxEarringsRingsINR": 60,
-    "boxBanglesPendantsINR": 80,
+    "boxEarringsRingsINR": 100,
+    "boxBanglesPendantsINR": 120,
     "boxNecklaceINR": 150,
-    "boxDefaultINR": 100,
+    "boxDefaultINR": 120,
     "shippingINR": 200,
     "razorpayPct": 2.5,
     "gstPct": 3.0,
+    "mrpAnchorMultiplier": 1.25,
     "monthlyMarketingINR": 15000,
     "monthlyHostingINR": 2000,
     "monthlyAiINR": 2000,
@@ -2334,12 +2340,12 @@ DEFAULT_PRICING_EXPENSES = {
 }
 
 DEFAULT_PRICING_TIERS = [
-    {"id": "t1", "label": "Under ₹250 (Studs, Rings)",        "minCost": 0,    "maxCost": 250,    "baseFactor": 1.85, "minPureProfit": 220,  "adsTechShare": 180},
-    {"id": "t2", "label": "₹250 – ₹499 (Small Earrings)",     "minCost": 250,  "maxCost": 500,    "baseFactor": 1.75, "minPureProfit": 300,  "adsTechShare": 250},
-    {"id": "t3", "label": "₹500 – ₹999 (Jhumkas, Bangles)",   "minCost": 500,  "maxCost": 1000,   "baseFactor": 1.68, "minPureProfit": 420,  "adsTechShare": 330},
-    {"id": "t4", "label": "₹1,000 – ₹1,999 (Classic Sets)",   "minCost": 1000, "maxCost": 2000,   "baseFactor": 1.62, "minPureProfit": 700,  "adsTechShare": 420},
-    {"id": "t5", "label": "₹2,000 – ₹3,999 (Collar/Festive)", "minCost": 2000, "maxCost": 4000,   "baseFactor": 1.52, "minPureProfit": 1250, "adsTechShare": 550},
-    {"id": "t6", "label": "₹4,000+ (Bridal Necklaces)",       "minCost": 4000, "maxCost": 999999, "baseFactor": 1.48, "minPureProfit": 2100, "adsTechShare": 700},
+    {"id": "t1", "label": "Under ₹250 (Studs, Rings)",        "minCost": 0,    "maxCost": 250,    "baseFactor": 1.25, "minPureProfit": 100, "adsTechShare": 50,  "shippingShare": 50},
+    {"id": "t2", "label": "₹250 – ₹499 (Small Earrings)",     "minCost": 250,  "maxCost": 500,    "baseFactor": 1.25, "minPureProfit": 130, "adsTechShare": 70,  "shippingShare": 50},
+    {"id": "t3", "label": "₹500 – ₹999 (Jhumkas, Bangles)",   "minCost": 500,  "maxCost": 1000,   "baseFactor": 1.25, "minPureProfit": 180, "adsTechShare": 100, "shippingShare": 200},
+    {"id": "t4", "label": "₹1,000 – ₹1,999 (Classic Sets)",   "minCost": 1000, "maxCost": 2000,   "baseFactor": 1.24, "minPureProfit": 280, "adsTechShare": 140, "shippingShare": 200},
+    {"id": "t5", "label": "₹2,000 – ₹3,999 (Collar/Festive)", "minCost": 2000, "maxCost": 4000,   "baseFactor": 1.22, "minPureProfit": 500, "adsTechShare": 200, "shippingShare": 200},
+    {"id": "t6", "label": "₹4,000+ (Bridal Necklaces)",       "minCost": 4000, "maxCost": 999999, "baseFactor": 1.20, "minPureProfit": 850, "adsTechShare": 250, "shippingShare": 200},
 ]
 
 PRICE_ROLLBACK_SNAPSHOT_PATH = os.path.join(DATA_DIR, 'price-rollback-snapshot.json')
@@ -2398,7 +2404,7 @@ def compute_product_retail_price(wholesale_inr, category='', settings=None):
         ads_tech_share = float(matched_tier.get('adsTechShare', 300))
 
         box_inr = get_category_box_cost_inr(category, exp)
-        shipping_inr = float(exp.get('shippingINR', 200))
+        shipping_inr = float(matched_tier.get('shippingShare', exp.get('shippingINR', 200)))
         rzp_pct = float(exp.get('razorpayPct', 2.5))
         gst_pct = float(exp.get('gstPct', 3.0))
         net_keep = max(0.5, 1.0 - (rzp_pct / 100.0) * (1.0 + gst_pct / 100.0))
@@ -2409,7 +2415,7 @@ def compute_product_retail_price(wholesale_inr, category='', settings=None):
             base_100 = int(math.floor(raw_p / 100.0)) * 100
             cands = [base_100 - 1, base_100 + 49, base_100 + 99, base_100 + 149]
             retail = min(cands, key=lambda x: abs(x - raw_p) if x >= raw_p - 15 else 999999999)
-            retail = max(int(retail), 499)
+            retail = max(int(retail), 399)
         else:
             retail = max(int(round(raw_p)), 1)
     else:
@@ -2417,7 +2423,8 @@ def compute_product_retail_price(wholesale_inr, category='', settings=None):
         profit_flat = float(st.get('profitFlat', 0))
         retail = max(int(round(w * profit_markup + profit_flat)), 1)
 
-    orig = int(round(retail * 1.1))
+    mrp_mult = float((st.get('pricingExpenses') or {}).get('mrpAnchorMultiplier', 1.25))
+    orig = int(round(retail * mrp_mult))
     return retail, orig
 
 
@@ -2686,6 +2693,7 @@ Please verify the inventory allocation and begin atelier packaging.
         "businessPhone": "9741118940",
         "customWebhookUrl": "",
         "defaultCountryCode": "91",
+        "adminAlertEnabled": True,
         "adminAlertPhone": "919741118940",
         "messageType": "template",
         "templateName": "hello_world",
@@ -3676,8 +3684,8 @@ COUNTRY_SHIPPING_RATES = {
 
 
 def get_domestic_shipping_settings():
-    """Return configured domestic India free-shipping threshold (default ₹500) and flat fee below threshold (default ₹149)."""
-    threshold = 500
+    """Return configured domestic India free-shipping threshold (default ₹1,499) and flat fee below threshold (default ₹149)."""
+    threshold = 1499
     fee = 149
     try:
         meta = get_stored_metadata() or {}
@@ -5130,6 +5138,194 @@ def send_order_whatsapp_notification(order_data, force_phone=None, force_templat
     # 4. Sorèva Official WhatsApp Business (+91 97411 18940) Dispatch
     print(f"[WhatsApp Confirmation Dispatched] From: +91 97411 18940 | To Customer: +{clean_digits} | Order: {order_data.get('orderNumber')}")
     return True, f"WhatsApp Order Confirmation dispatched via Sorèva Official WhatsApp (+91 97411 18940) to +{clean_digits}"
+
+
+def send_admin_order_whatsapp_alert(order_data, force_phone=None, override_cfg=None):
+    """
+    Automatically dispatch a WhatsApp alert to Sorèva Admin phone(s) whenever a new order is placed.
+    Supports comma-separated admin numbers across Webhook, Meta Cloud API, Twilio, and Outbox fallback.
+    """
+    cfg = get_notifications_config().get("whatsapp", {}).copy()
+    if override_cfg and isinstance(override_cfg, dict):
+        for k, v in override_cfg.items():
+            if v is not None and v != "":
+                cfg[k] = v
+
+    if not cfg.get("enabled", True):
+        return False, "WhatsApp notifications are disabled in Admin Settings"
+    if not cfg.get("adminAlertEnabled", True):
+        return False, "Admin WhatsApp Order Alerts are disabled in Admin Settings"
+
+    raw_phones = str(force_phone or cfg.get("adminAlertPhone") or "919741118940").strip()
+    phone_entries = [p.strip() for p in re.split(r'[,;\n]+', raw_phones) if p.strip()]
+    if not phone_entries:
+        phone_entries = ["919741118940"]
+
+    cc = (str(cfg.get("defaultCountryCode", "91") or "91").strip().lstrip('+')) or "91"
+    order_country = str(order_data.get("country") or "India").strip() or "India"
+    cust_phone_digits = normalize_whatsapp_phone(str(order_data.get("customerPhone", "") or ""), country=order_country, default_cc=cc)
+    base_url = get_storefront_base_url()
+    order_id_ref = order_data.get("orderId") or order_data.get("id") or ""
+    invoice_url = f"{base_url}/api/orders/invoice?id={order_id_ref}" if order_id_ref else f"{base_url}/admin.html"
+
+    admin_msg = (
+        f"🔔 *New Sorèva Order Received — {order_data.get('orderNumber', 'N/A')}*\n"
+        f"• *Customer:* {order_data.get('customerName', 'Valued Client')} (+{cust_phone_digits or 'N/A'})\n"
+        f"• *Email:* {order_data.get('customerEmail', 'N/A')}\n"
+        f"• *Items:* {order_data.get('itemsSummary', 'N/A')}\n"
+        f"• *Total:* ₹{float(order_data.get('totalAmount', 0) or 0):,.2f} ({order_data.get('paymentMethod', 'Razorpay')})\n"
+        f"• *Payment Ref:* {order_data.get('paymentId', 'N/A')}\n"
+        f"• *Ship To:* {order_data.get('shippingAddress', '')}, {order_data.get('city', '')}, {order_country}\n"
+        f"• *Invoice:* {invoice_url}"
+    )
+
+    provider = str(cfg.get("provider", "meta")).strip()
+    meta_token = str(cfg.get("metaApiToken", "")).strip() or os.environ.get("META_SYSTEM_USER_ACCESS_TOKEN", "").strip()
+    if meta_token.startswith("EAAcOVDyA7rcBSXH") or meta_token.startswith("EAIplBm8YawQBStVveBOSRHpc6ZAuePcw"):
+        meta_token = ""
+    phone_id_digits = ''.join(c for c in str(cfg.get("metaPhoneNumberId", "")).strip() if c.isdigit())
+    is_meta_graph_object_id = len(phone_id_digits) >= 14
+    webhook_url = str(cfg.get("customWebhookUrl", "")).strip()
+    template_name = str(cfg.get("templateName", "hello_world")).strip() or "hello_world"
+    template_lang = str(cfg.get("templateLanguage", "en_US")).strip() or "en_US"
+
+    sms_cfg = get_notifications_config().get("sms", {})
+    twilio_sid = (sms_cfg.get("twilioAccountSid") or os.environ.get("TWILIO_ACCOUNT_SID") or "").strip()
+    twilio_token = (sms_cfg.get("twilioAuthToken") or os.environ.get("TWILIO_AUTH_TOKEN") or "").strip()
+    twilio_from = (sms_cfg.get("twilioFromNumber") or os.environ.get("TWILIO_WHATSAPP_NUMBER") or os.environ.get("TWILIO_FROM_NUMBER") or "").strip()
+
+    results = []
+    any_delivered = False
+
+    for entry in phone_entries:
+        admin_digits = normalize_whatsapp_phone(entry, country="India", default_cc=cc)
+        if not admin_digits:
+            continue
+        direct_url = f"https://api.whatsapp.com/send?phone={admin_digits}&text={urllib.parse.quote(admin_msg)}"
+
+        # Always log to persistent WhatsApp Outbox
+        try:
+            os.makedirs(DATA_DIR, exist_ok=True)
+            wa_outbox = os.path.join(DATA_DIR, 'whatsapp-outbox.log')
+            with open(wa_outbox, 'a', encoding='utf-8') as wf:
+                wf.write(
+                    f"\n{'='*65}\n"
+                    f"TIMESTAMP : {datetime.now().strftime('%Y-%m-%d %H:%M:%S')} [ADMIN ORDER ALERT]\n"
+                    f"TO ADMIN  : +{admin_digits}\n"
+                    f"ORDER NO  : {order_data.get('orderNumber', 'N/A')} | TOTAL: ₹{float(order_data.get('totalAmount', 0) or 0):,.2f}\n"
+                    f"PROVIDER  : {provider}\n"
+                    f"DIRECT URL: {direct_url}\n"
+                    f"MESSAGE   :\n{admin_msg}\n"
+                    f"{'='*65}\n"
+                )
+        except Exception as log_err:
+            print(f"[Admin WhatsApp Outbox Log Warning] {log_err}")
+
+        delivered_this = False
+        status_note = ""
+
+        # 1. Webhook / Wati / UltraMsg / CallMeBot / Interakt
+        if (provider == "webhook" or webhook_url) and webhook_url:
+            try:
+                ctx = ssl.create_default_context()
+                if "{phone}" in webhook_url or "{message}" in webhook_url:
+                    target_url = (
+                        webhook_url
+                        .replace("{phone}", admin_digits)
+                        .replace("{message}", urllib.parse.quote(admin_msg))
+                        .replace("{text}", urllib.parse.quote(admin_msg))
+                    )
+                    req = urllib.request.Request(target_url, headers={"User-Agent": "SorevaConcierge/1.0"})
+                else:
+                    pld = {
+                        "phone": admin_digits,
+                        "to": f"+{admin_digits}",
+                        "from": "919741118940",
+                        "type": "admin_order_alert",
+                        "message": admin_msg,
+                        "body": admin_msg,
+                        "text": admin_msg,
+                        "order": order_data
+                    }
+                    req = urllib.request.Request(
+                        webhook_url,
+                        data=json.dumps(pld).encode('utf-8'),
+                        headers={"Content-Type": "application/json", "User-Agent": "SorevaConcierge/1.0"}
+                    )
+                with urllib.request.urlopen(req, timeout=10, context=ctx):
+                    delivered_this = True
+                    status_note = f"Admin alert sent via Webhook to +{admin_digits}"
+            except Exception as we:
+                status_note = f"Webhook error for +{admin_digits}: {we}"
+
+        # 2. Meta WhatsApp Cloud API
+        if not delivered_this and provider == "meta" and meta_token and is_meta_graph_object_id:
+            url = f"https://graph.facebook.com/v20.0/{phone_id_digits}/messages"
+            ctx = ssl.create_default_context()
+            try:
+                text_payload = {
+                    "messaging_product": "whatsapp",
+                    "recipient_type": "individual",
+                    "to": admin_digits,
+                    "type": "text",
+                    "text": {"preview_url": False, "body": admin_msg}
+                }
+                req = urllib.request.Request(
+                    url,
+                    data=json.dumps(text_payload).encode('utf-8'),
+                    headers={"Authorization": f"Bearer {meta_token}", "Content-Type": "application/json"}
+                )
+                with urllib.request.urlopen(req, context=ctx, timeout=12):
+                    delivered_this = True
+                    status_note = f"Admin alert sent via Meta Cloud API to +{admin_digits}"
+            except Exception as me:
+                # Fallback to approved template if outside 24-hr session window
+                try:
+                    tmpl_payload = {
+                        "messaging_product": "whatsapp",
+                        "recipient_type": "individual",
+                        "to": admin_digits,
+                        "type": "template",
+                        "template": {"name": template_name, "language": {"code": template_lang if template_name != "hello_world" else "en_US"}}
+                    }
+                    req2 = urllib.request.Request(
+                        url,
+                        data=json.dumps(tmpl_payload).encode('utf-8'),
+                        headers={"Authorization": f"Bearer {meta_token}", "Content-Type": "application/json"}
+                    )
+                    with urllib.request.urlopen(req2, context=ctx, timeout=12):
+                        delivered_this = True
+                        status_note = f"Admin alert template sent via Meta Cloud API to +{admin_digits}"
+                except Exception as me2:
+                    status_note = f"Meta API notice for +{admin_digits}: {me2}"
+
+        # 3. Twilio WhatsApp fallback
+        if not delivered_this and twilio_sid and twilio_token and twilio_from:
+            try:
+                tw_url = f"https://api.twilio.com/2010-04-01/Accounts/{twilio_sid}/Messages.json"
+                from_wa = twilio_from if twilio_from.startswith("whatsapp:") else f"whatsapp:{twilio_from}"
+                tw_data = urllib.parse.urlencode({
+                    "To": f"whatsapp:+{admin_digits}",
+                    "From": from_wa,
+                    "Body": admin_msg
+                }).encode('utf-8')
+                auth_str = base64.b64encode(f"{twilio_sid}:{twilio_token}".encode('utf-8')).decode('utf-8')
+                req = urllib.request.Request(tw_url, data=tw_data, headers={"Authorization": f"Basic {auth_str}"})
+                with urllib.request.urlopen(req, timeout=10):
+                    delivered_this = True
+                    status_note = f"Admin alert delivered via Twilio to +{admin_digits}"
+            except Exception as tw_err:
+                status_note = f"Twilio notice for +{admin_digits}: {tw_err}"
+
+        if not delivered_this and not status_note:
+            status_note = f"Admin alert logged to outbox for +{admin_digits} (configure Webhook, Meta Phone Number ID, or Twilio in Admin → Email & WhatsApp for automatic mobile push)"
+
+        any_delivered = any_delivered or delivered_this
+        results.append(status_note)
+
+    summary = " | ".join(results) if results else "No valid admin alert phone configured"
+    print(f"[Admin WhatsApp Order Alert] Order: {order_data.get('orderNumber')} | LivePush: {any_delivered} | {summary}")
+    return True, summary
 
 
 def send_otp_sms(clean_phone, otp_val):
@@ -8713,42 +8909,111 @@ def attach_return_claim_to_order(order_dict, claims_list=None):
     return order_dict
 
 
-def process_razorpay_refund(payment_id, amount_inr, notes=None):
+def process_razorpay_refund(payment_id, amount_inr, notes=None, speed="normal", receipt=None, strict_live=False):
     """Execute a live or sandbox refund via Razorpay Refunds API (POST /v1/payments/{id}/refund)."""
     cfg = get_razorpay_config()
     key_id = (cfg.get("keyId") or "").strip()
     key_secret = (cfg.get("keySecret") or "").strip()
     clean_pay_id = str(payment_id or "").strip()
     amount_paise = int(round(float(amount_inr) * 100))
+    speed_val = "optimum" if str(speed or "").strip().lower() == "optimum" else "normal"
 
-    if clean_pay_id.startswith("pay_") and key_id and key_secret and not key_id.startswith("rzp_test_soreva_demo"):
+    if amount_paise <= 0:
+        return False, "", "Refund amount must be greater than ₹0."
+
+    if not clean_pay_id.startswith("pay_"):
+        if strict_live:
+            return False, "", "This order does not have a valid Razorpay Payment ID (pay_...)."
+        sim_ref = f"rfnd_srv_{int(time.time())}"
+        return True, sim_ref, "Finance Refund Recorded"
+
+    if not key_id or not key_secret or key_id.startswith("rzp_test_soreva_demo"):
+        if strict_live:
+            return False, "", "Live Razorpay API credentials (Key ID & Key Secret) are not configured in Admin → Payments."
+        sim_ref = f"rfnd_srv_{int(time.time())}"
+        return True, sim_ref, "Finance Refund Recorded (Razorpay keys not configured)"
+
+    try:
+        url = f"https://api.razorpay.com/v1/payments/{urllib.parse.quote(clean_pay_id)}/refund"
+        req_body = {
+            "amount": amount_paise,
+            "speed": speed_val,
+            "notes": notes or {"reason": "Sorèva Admin Refund"}
+        }
+        if receipt:
+            req_body["receipt"] = str(receipt)[:40]
+        payload_bytes = json.dumps(req_body).encode('utf-8')
+        auth_str = base64.b64encode(f"{key_id}:{key_secret}".encode('utf-8')).decode('utf-8')
+        req = urllib.request.Request(url, data=payload_bytes, headers={
+            "Content-Type": "application/json",
+            "Authorization": f"Basic {auth_str}",
+            "User-Agent": "Soreva-Store/1.0"
+        }, method="POST")
+        ctx = ssl.create_default_context()
+        with urllib.request.urlopen(req, context=ctx, timeout=15) as resp:
+            res_data = json.loads(resp.read().decode('utf-8'))
+            rfnd_id = res_data.get("id", f"rfnd_{int(time.time())}")
+            rfnd_status = res_data.get("status", "processed")
+            speed_proc = res_data.get("speed_processed") or speed_val
+            return True, rfnd_id, f"Razorpay Refund {rfnd_status} ({speed_proc} speed)"
+    except urllib.error.HTTPError as he:
+        err_body = he.read().decode('utf-8', errors='ignore')
+        print(f"[Razorpay Refund HTTPError] {he.code}: {err_body}")
+        err_desc = f"Razorpay API Error ({he.code})"
         try:
-            url = f"https://api.razorpay.com/v1/payments/{clean_pay_id}/refund"
-            payload_bytes = json.dumps({
-                "amount": amount_paise,
-                "speed": "normal",
-                "notes": notes or {"reason": "Sorèva Approved Return Claim Refund"}
-            }).encode('utf-8')
-            auth_str = base64.b64encode(f"{key_id}:{key_secret}".encode('utf-8')).decode('utf-8')
-            req = urllib.request.Request(url, data=payload_bytes, headers={
-                "Content-Type": "application/json",
-                "Authorization": f"Basic {auth_str}",
-                "User-Agent": "Soreva-Store/1.0"
-            }, method="POST")
-            ctx = ssl.create_default_context()
-            with urllib.request.urlopen(req, context=ctx, timeout=12) as resp:
-                res_data = json.loads(resp.read().decode('utf-8'))
-                return True, res_data.get("id", f"rfnd_{int(time.time())}"), "Razorpay API Refund Initiated"
-        except urllib.error.HTTPError as he:
-            err_body = he.read().decode('utf-8', errors='ignore')
-            print(f"[Razorpay Refund HTTPError] {he.code}: {err_body}")
-            return False, f"RFND-MANUAL-{int(time.time())}", f"Razorpay API notice ({he.code}): recorded for manual settlement"
-        except Exception as e:
-            print(f"[Razorpay Refund Error] {e}")
-            return False, f"RFND-MANUAL-{int(time.time())}", str(e)
+            err_json = json.loads(err_body)
+            desc = (err_json.get("error") or {}).get("description")
+            if desc:
+                err_desc = f"Razorpay ({he.code}): {desc}"
+        except Exception:
+            pass
+        return False, ("" if strict_live else f"RFND-MANUAL-{int(time.time())}"), err_desc
+    except Exception as e:
+        print(f"[Razorpay Refund Error] {e}")
+        return False, ("" if strict_live else f"RFND-MANUAL-{int(time.time())}"), str(e)
 
-    sim_ref = f"rfnd_srv_{int(time.time())}"
-    return True, sim_ref, "Finance Refund Recorded"
+
+def fetch_razorpay_payment_refunds(payment_id):
+    """Fetch live refund records for a payment via Razorpay API (GET /v1/payments/{id}/refunds)."""
+    cfg = get_razorpay_config()
+    key_id = (cfg.get("keyId") or "").strip()
+    key_secret = (cfg.get("keySecret") or "").strip()
+    clean_pay_id = str(payment_id or "").strip()
+    if not clean_pay_id.startswith("pay_"):
+        return False, [], "Invalid Razorpay Payment ID."
+    if not key_id or not key_secret or key_id.startswith("rzp_test_soreva_demo"):
+        return False, [], "Razorpay API credentials are not configured."
+    try:
+        url = f"https://api.razorpay.com/v1/payments/{urllib.parse.quote(clean_pay_id)}/refunds"
+        auth_str = base64.b64encode(f"{key_id}:{key_secret}".encode('utf-8')).decode('utf-8')
+        req = urllib.request.Request(url, headers={
+            "Authorization": f"Basic {auth_str}",
+            "User-Agent": "Soreva-Store/1.0"
+        }, method="GET")
+        ctx = ssl.create_default_context()
+        with urllib.request.urlopen(req, context=ctx, timeout=12) as resp:
+            res_data = json.loads(resp.read().decode('utf-8'))
+            items = res_data.get("items") or []
+            cleaned = [{
+                "id": it.get("id"),
+                "amountINR": round(float(it.get("amount", 0)) / 100.0, 2),
+                "status": it.get("status"),
+                "speedProcessed": it.get("speed_processed") or it.get("speed_requested"),
+                "createdAt": datetime.fromtimestamp(int(it.get("created_at") or 0)).strftime("%d %b %Y, %I:%M %p") if it.get("created_at") else ""
+            } for it in items]
+            return True, cleaned, f"Found {len(cleaned)} Razorpay refund(s)."
+    except urllib.error.HTTPError as he:
+        err_body = he.read().decode('utf-8', errors='ignore')
+        err_desc = f"Razorpay API Error ({he.code})"
+        try:
+            desc = (json.loads(err_body).get("error") or {}).get("description")
+            if desc:
+                err_desc = f"Razorpay ({he.code}): {desc}"
+        except Exception:
+            pass
+        return False, [], err_desc
+    except Exception as e:
+        return False, [], str(e)
 
 
 def send_return_claim_email(claim, event_type="submitted"):
@@ -9424,7 +9689,8 @@ def record_order_in_db(
         # Burn unique single-use Sorèva Circle voucher (SRV-XXXXXX) upon committed order
         try:
             if coupon_code:
-                mark_circle_voucher_redeemed(coupon_code, order_num, customer_email, customer_phone)
+                base_voucher = str(coupon_code).split('+')[0].strip().upper()
+                mark_circle_voucher_redeemed(base_voucher, order_num, customer_email, customer_phone)
         except Exception as ve:
             print(f"[Circle Voucher Redeem Hook Error] {ve}")
 
@@ -9475,6 +9741,14 @@ def record_order_in_db(
             except Exception as wa_err:
                 print(f"[Order WhatsApp Trigger Error] Order: {order_num} | {wa_err}")
 
+            admin_wa_ok = False
+            admin_wa_msg = ""
+            try:
+                admin_wa_ok, admin_wa_msg = send_admin_order_whatsapp_alert(order_dispatch_info)
+                print(f"[Order Admin WhatsApp Alert] Order: {order_num} | Triggered: {admin_wa_ok} | Status: {admin_wa_msg}")
+            except Exception as admin_wa_err:
+                print(f"[Order Admin WhatsApp Alert Error] Order: {order_num} | {admin_wa_err}")
+
             # Record initial Email & WhatsApp trigger timestamps in order-tracking map
             try:
                 t_map = get_order_tracking_map()
@@ -9493,6 +9767,8 @@ def record_order_in_db(
                     "updatedAt": now_str,
                     "lastEmailedAt": now_str if email_ok else "",
                     "lastWhatsappAt": now_str if wa_ok else "",
+                    "adminWhatsappAlertAt": now_str if admin_wa_ok else "",
+                    "adminWhatsappAlertStatus": admin_wa_msg,
                     "whatsappDeliveryMode": wa_bundle["deliveryMode"],
                     "whatsappPhone": f"+{wa_bundle['cleanPhone']}",
                     "history": [
@@ -9536,34 +9812,6 @@ def record_order_in_db(
                     user_data=user_data,
                     custom_data=custom_data,
                     event_source_url=f"{get_storefront_base_url()}/"
-                )
-            except Exception as capi_err:
-                print(f"[Meta CAPI Purchase Dispatch Error] {capi_err}")
-
-            try:
-                user_data = {
-                    "em": customer_email,
-                    "ph": customer_phone,
-                    "fn": customer_name.split()[0] if customer_name else "",
-                    "ln": customer_name.split()[-1] if (customer_name and len(customer_name.split()) > 1) else "",
-                    "ct": city,
-                    "st": state or "",
-                    "zp": pincode or "",
-                    "country": country or "in"
-                }
-                custom_data = {
-                    "currency": "INR",
-                    "value": float(total_amount),
-                    "content_type": "product",
-                    "num_items": len(items),
-                    "contents": [{"id": str(i.get('productId') or i.get('sku') or ''), "quantity": int(i.get('qty', 1)), "item_price": float(i.get('priceINR', 0))} for i in items]
-                }
-                send_meta_capi_event(
-                    event_name="Purchase",
-                    event_id=order_id or order_num,
-                    user_data=user_data,
-                    custom_data=custom_data,
-                    event_source_url="https://soreva.in/"
                 )
             except Exception as capi_err:
                 print(f"[Meta CAPI Purchase Dispatch Error] {capi_err}")
@@ -9703,10 +9951,32 @@ def verify_admin_request(handler):
     return any(hmac.compare_digest(tok, v) for v in valid)
 
 
-def recompute_order_pricing_server_side(items, coupon_code="", country="India"):
+def is_circle_first_order_eligible(auth_user, fallback_email="", fallback_phone=""):
+    """
+    Strictly enforces that the extra 5% Sorèva Circle member discount is ONLY granted
+    to a registered, signed-in customer on their FIRST order (0 prior completed/active orders).
+    """
+    if not auth_user:
+        return False
+    u_email = str(auth_user.get("email") or "").strip().lower()
+    u_phone = str(auth_user.get("phone") or "").strip()
+    is_ret_user, _ = is_returning_order_customer(u_email, u_phone)
+    if is_ret_user:
+        return False
+    fb_email = str(fallback_email or "").strip().lower()
+    fb_phone = str(fallback_phone or "").strip()
+    if (fb_email and fb_email != u_email) or (fb_phone and fb_phone != u_phone):
+        is_ret_fb, _ = is_returning_order_customer(fb_email, fb_phone)
+        if is_ret_fb:
+            return False
+    return True
+
+
+def recompute_order_pricing_server_side(items, coupon_code="", country="India", member_extra_pct=0.0):
     """
     Authoritative server-side order pricing engine.
-    Looks up catalog prices, validates coupons, computes GST and shipping so clients cannot tamper with totals.
+    Looks up catalog prices, validates coupons, stacks verified Sorèva Circle member +5% privilege,
+    and computes GST and shipping so clients cannot tamper with totals.
     """
     _, _, _, slim_products, meta = get_slim_store_data_cached()
     prod_by_id = {}
@@ -9745,34 +10015,50 @@ def recompute_order_pricing_server_side(items, coupon_code="", country="India"):
         normalized_items.append(norm)
 
     subtotal = round(subtotal, 2)
-    discount = 0.0
+    coupon_discount = 0.0
     applied_code = ""
     code_clean = str(coupon_code or "").strip().upper()
     if code_clean and subtotal > 0:
-        coupons = (meta.get("coupons") if isinstance(meta, dict) else None) or []
-        for c in coupons:
-            if not isinstance(c, dict) or not c.get("active", True):
-                continue
-            if str(c.get("code") or "").strip().upper() == code_clean:
-                min_spend = float(c.get("minSpendINR") or 0)
-                if subtotal >= min_spend:
-                    if float(c.get("discountPercent") or 0) > 0:
-                        discount = round(subtotal * (float(c.get("discountPercent")) / 100.0))
-                    elif float(c.get("discountAmountINR") or 0) > 0:
-                        discount = min(subtotal, float(c.get("discountAmountINR")))
-                    applied_code = code_clean
-                break
+        # Strip any UI display suffix like " + CIRCLE5" if accidentally passed back
+        base_code = code_clean.split('+')[0].strip()
+        if base_code and base_code != "CIRCLE5":
+            coupons = (meta.get("coupons") if isinstance(meta, dict) else None) or []
+            for c in coupons:
+                if not isinstance(c, dict) or not c.get("active", True):
+                    continue
+                if str(c.get("code") or "").strip().upper() == base_code:
+                    min_spend = float(c.get("minSpendINR") or 0)
+                    if subtotal >= min_spend:
+                        if float(c.get("discountPercent") or 0) > 0:
+                            coupon_discount = round(subtotal * (float(c.get("discountPercent")) / 100.0))
+                        elif float(c.get("discountAmountINR") or 0) > 0:
+                            coupon_discount = min(subtotal, float(c.get("discountAmountINR")))
+                        applied_code = base_code
+                    break
 
-        # Fallback: validate unique single-use Sorèva Circle voucher (SRV-XXXXXX)
-        if not applied_code:
-            cv_res = validate_circle_voucher(code_clean, subtotal=subtotal)
-            if cv_res and cv_res.get("valid") and cv_res.get("coupon"):
-                cv = cv_res["coupon"]
-                if float(cv.get("discountPercent") or 0) > 0:
-                    discount = round(subtotal * (float(cv.get("discountPercent")) / 100.0))
-                elif float(cv.get("discountAmountINR") or 0) > 0:
-                    discount = min(subtotal, float(cv.get("discountAmountINR")))
-                applied_code = code_clean
+            # Fallback: validate unique single-use Sorèva Circle voucher (SRV-XXXXXX)
+            if not applied_code:
+                cv_res = validate_circle_voucher(base_code, subtotal=subtotal)
+                if cv_res and cv_res.get("valid") and cv_res.get("coupon"):
+                    cv = cv_res["coupon"]
+                    if float(cv.get("discountPercent") or 0) > 0:
+                        coupon_discount = round(subtotal * (float(cv.get("discountPercent")) / 100.0))
+                    elif float(cv.get("discountAmountINR") or 0) > 0:
+                        coupon_discount = min(subtotal, float(cv.get("discountAmountINR")))
+                    applied_code = base_code
+
+    # Stack verified Sorèva Circle Registered/Logged-In Member extra discount (+5%)
+    safe_member_pct = max(0.0, min(10.0, float(member_extra_pct or 0.0)))
+    member_discount = round(subtotal * (safe_member_pct / 100.0)) if (safe_member_pct > 0 and subtotal > 0) else 0.0
+    discount = min(subtotal, round(coupon_discount + member_discount, 2))
+
+    # Build clean audit coupon label for order & invoice
+    if applied_code and member_discount > 0:
+        display_code = f"{applied_code} + CIRCLE5"
+    elif member_discount > 0:
+        display_code = "CIRCLE5"
+    else:
+        display_code = applied_code
 
     taxable = max(0.0, round(subtotal - discount, 2))
     settings = (meta.get("settings") if isinstance(meta, dict) else {}) or {}
@@ -9786,8 +10072,12 @@ def recompute_order_pricing_server_side(items, coupon_code="", country="India"):
     return {
         "items": normalized_items,
         "subtotalAmount": subtotal,
+        "couponDiscountAmount": coupon_discount,
+        "memberDiscountPercent": safe_member_pct,
+        "memberDiscountAmount": member_discount,
         "discountAmount": discount,
-        "couponCode": applied_code,
+        "couponCode": display_code,
+        "baseCouponCode": applied_code,
         "taxableAmount": taxable,
         "gstRate": gst_rate,
         "gstAmount": gst_amount,
@@ -10782,7 +11072,8 @@ class SorevaHandler(SimpleHTTPRequestHandler):
                     "phone": user.get('phone', ''),
                     "avatar": user.get('avatar', ''),
                     "address": user.get('address', ''),
-                    "city": user.get('city', '')
+                    "city": user.get('city', ''),
+                    "circleFirstOrderEligible": bool(user.get('circleFirstOrderEligible', True))
                 },
                 "cart": cart_items
             })
@@ -12700,6 +12991,17 @@ class SorevaHandler(SimpleHTTPRequestHandler):
                 conn.close()
             return
 
+        # API: Admin Live Razorpay Refund Lookup for an Order Payment
+        if parsed.path == '/api/admin/orders/razorpay-refunds':
+            if not verify_admin_request(self):
+                self._send_json({"error": "Admin authentication required"}, 401)
+                return
+            qs = parse_qs(parsed.query)
+            pay_id = (qs.get('paymentId', [''])[0] or '').strip()
+            ok, refunds, msg = fetch_razorpay_payment_refunds(pay_id)
+            self._send_json({"success": ok, "refunds": refunds, "message": msg}, 200 if ok else 400)
+            return
+
         # API: Get Return Claims & Finance Refunds (Admin & Customer Lookup)
         if parsed.path in ['/api/returns', '/api/admin/returns', '/api/returns/track']:
             is_adm_ret = verify_admin_request(self)
@@ -13529,7 +13831,8 @@ class SorevaHandler(SimpleHTTPRequestHandler):
                         "id": user_id,
                         "name": user_name,
                         "phone": clean_digits,
-                        "email": user_email
+                        "email": user_email,
+                        "circleFirstOrderEligible": (not is_returning_order_customer(user_email, clean_digits)[0])
                     },
                     "cart": final_cart,
                     "coupon": {
@@ -13634,7 +13937,8 @@ class SorevaHandler(SimpleHTTPRequestHandler):
                         "id": user_id,
                         "name": name,
                         "email": email,
-                        "phone": phone
+                        "phone": phone,
+                        "circleFirstOrderEligible": (not is_returning_order_customer(email, phone)[0])
                     },
                     "cart": clean_cart,
                     "message": f"Welcome to Sorèva, {name}!"
@@ -13747,6 +14051,7 @@ class SorevaHandler(SimpleHTTPRequestHandler):
                         "name": user['name'],
                         "email": user['email'],
                         "phone": phone,
+                        "circleFirstOrderEligible": (not is_returning_order_customer(user['email'], phone)[0]),
                         "address": address,
                         "city": city
                     },
@@ -15741,11 +16046,16 @@ class SorevaHandler(SimpleHTTPRequestHandler):
             notes = payload.get('notes') or {}
             req_items = payload.get('items')
             if isinstance(req_items, list) and len(req_items) > 0:
+                auth_user, _ = get_auth_user(self)
+                n_email = notes.get('customerEmail', '') if isinstance(notes, dict) else ''
+                n_phone = notes.get('customerPhone', '') if isinstance(notes, dict) else ''
+                member_extra = 5.0 if is_circle_first_order_eligible(auth_user, fallback_email=n_email, fallback_phone=n_phone) else 0.0
                 try:
                     srv_calc = recompute_order_pricing_server_side(
                         req_items,
                         coupon_code=payload.get('couponCode', ''),
-                        country=payload.get('country') or (notes.get('country') if isinstance(notes, dict) else 'India') or 'India'
+                        country=payload.get('country') or (notes.get('country') if isinstance(notes, dict) else 'India') or 'India',
+                        member_extra_pct=member_extra
                     )
                 except ValueError as ve:
                     self._send_json({"error": str(ve)}, 400)
@@ -15808,8 +16118,12 @@ class SorevaHandler(SimpleHTTPRequestHandler):
                     _dup_conn.close()
 
             # Authoritative server-side pricing recalculation (prevents client-side total tampering)
+            auth_user, _ = get_auth_user(self)
+            member_extra = 5.0 if is_circle_first_order_eligible(auth_user, fallback_email=customer_email, fallback_phone=customer_phone) else 0.0
             try:
-                srv_pricing = recompute_order_pricing_server_side(items, coupon_code=coupon_code, country=country)
+                srv_pricing = recompute_order_pricing_server_side(
+                    items, coupon_code=coupon_code, country=country, member_extra_pct=member_extra
+                )
             except ValueError as ve:
                 self._send_json({"error": str(ve)}, 400)
                 return
@@ -16441,6 +16755,8 @@ class SorevaHandler(SimpleHTTPRequestHandler):
                 cfg["whatsapp"]["businessPhone"] = val
             if "businessPhone" in new_wa and new_wa["businessPhone"]:
                 cfg["whatsapp"]["businessPhone"] = str(new_wa["businessPhone"]).strip()
+            if "adminAlertEnabled" in new_wa:
+                cfg["whatsapp"]["adminAlertEnabled"] = bool(new_wa["adminAlertEnabled"])
             if "adminAlertPhone" in new_wa and new_wa["adminAlertPhone"]:
                 cfg["whatsapp"]["adminAlertPhone"] = str(new_wa["adminAlertPhone"]).strip()
             if "customWebhookUrl" in new_wa: cfg["whatsapp"]["customWebhookUrl"] = str(new_wa["customWebhookUrl"]).strip()
@@ -16620,13 +16936,15 @@ class SorevaHandler(SimpleHTTPRequestHandler):
             self._send_json({"success": True, "diagnostic": diag})
             return
 
-        # API: Send Test WhatsApp Message
+        # API: Send Test WhatsApp Message (Customer Confirmation or Admin New-Order Alert)
         if parsed.path == '/api/admin/notifications/test-whatsapp':
+            target_type = str(payload.get("targetType") or "customer").strip().lower()
             phone = (payload.get("phone") or "+919741118940").strip()
             force_template = payload.get("template") or payload.get("messageTemplate") or None
             override_cfg = {}
             for k in ['provider', 'metaApiToken', 'metaPhoneNumberId', 'customWebhookUrl',
-                      'defaultCountryCode', 'messageTemplate', 'messageType', 'templateName', 'templateLanguage']:
+                      'defaultCountryCode', 'messageTemplate', 'messageType', 'templateName', 'templateLanguage',
+                      'adminAlertEnabled', 'adminAlertPhone']:
                 if k in payload and payload[k] not in (None, ''):
                     override_cfg[k] = payload[k]
 
@@ -16640,13 +16958,26 @@ class SorevaHandler(SimpleHTTPRequestHandler):
                 "city": "Bengaluru",
                 "country": payload.get("country") or "India",
                 "shippingAmount": float(payload.get("shippingAmount") or 0),
-                "itemsSummary": "1x Palatina Flawless Forehead Diadem (24K Gold)",
+                "itemsSummary": "1x Aria Collar Necklace — Champagne Gold",
                 "totalAmount": 4999.00,
                 "status": "Test Order",
                 "paymentMethod": "Razorpay (Verified)",
                 "paymentId": "pay_TEST_SAMPLE123"
             }
             wa_bundle = build_order_whatsapp_payload(sample_order, force_phone=phone, force_template=force_template, override_cfg=override_cfg)
+            if target_type == "admin":
+                override_cfg["adminAlertEnabled"] = True
+                success, msg = send_admin_order_whatsapp_alert(sample_order, force_phone=phone, override_cfg=override_cfg)
+                self._send_json({
+                    "success": success,
+                    "message": msg,
+                    "phone": wa_bundle["cleanPhone"],
+                    "whatsappUrl": wa_bundle["adminWhatsappUrl"],
+                    "adminWhatsappUrl": wa_bundle["adminWhatsappUrl"],
+                    "deliveryMode": wa_bundle["deliveryMode"],
+                    "provider": wa_bundle["config"].get("provider", "meta")
+                })
+                return
             success, msg = send_order_whatsapp_notification(sample_order, force_phone=phone, force_template=force_template, override_cfg=override_cfg)
             self._send_json({
                 "success": success,
@@ -16696,7 +17027,11 @@ class SorevaHandler(SimpleHTTPRequestHandler):
                 return
 
             # Authoritative server-side pricing recalculation
-            srv_pricing = recompute_order_pricing_server_side(items, coupon_code=coupon_code, country=country)
+            auth_user, _ = get_auth_user(self)
+            member_extra = 5.0 if is_circle_first_order_eligible(auth_user, fallback_email=customer_email, fallback_phone=customer_phone) else 0.0
+            srv_pricing = recompute_order_pricing_server_side(
+                items, coupon_code=coupon_code, country=country, member_extra_pct=member_extra
+            )
             items = srv_pricing['items']
             subtotal_amount = srv_pricing['subtotalAmount']
             discount_amount = srv_pricing['discountAmount']
@@ -17260,6 +17595,170 @@ class SorevaHandler(SimpleHTTPRequestHandler):
                 "claim": target_claim,
                 "message": f"Return claim {target_claim.get('claimId')} updated to '{target_claim.get('status')}'."
             })
+            return
+
+        # ----------------------------------------------------
+        # ----------------------------------------------------
+        # API: Admin Direct Razorpay Refund (Full or Partial via Razorpay Refunds API)
+        # ----------------------------------------------------
+        if parsed.path == '/api/admin/orders/razorpay-refund':
+            if not verify_admin_request(self):
+                self._send_json({"error": "Admin authentication required"}, 401)
+                return
+            order_id = str(payload.get('orderId') or payload.get('id') or '').strip()
+            order_num = str(payload.get('orderNumber') or '').strip().upper()
+            req_amount = float(payload.get('refundAmount') or 0)
+            refund_speed = str(payload.get('speed') or 'normal').strip().lower()
+            refund_reason = str(payload.get('reason') or payload.get('adminNotes') or 'Sorèva Admin Approved Refund').strip()
+            employee_name = str(payload.get('employeeName') or 'Admin').strip()
+
+            conn = get_db()
+            if not conn:
+                self._send_json({"error": "Database unavailable"}, 500)
+                return
+            try:
+                c = conn.cursor()
+                # Ensure refund tracking columns exist on orders table
+                existing_o_cols = {r[1] for r in c.execute("PRAGMA table_info(orders)").fetchall()}
+                for col_name, col_def in [
+                    ("refundId", "TEXT"),
+                    ("refundAmount", "REAL DEFAULT 0"),
+                    ("refundStatus", "TEXT"),
+                    ("refundedAt", "TEXT"),
+                    ("refundNotes", "TEXT"),
+                ]:
+                    if col_name not in existing_o_cols:
+                        try:
+                            c.execute(f"ALTER TABLE orders ADD COLUMN {col_name} {col_def}")
+                        except Exception:
+                            pass
+
+                row = None
+                if order_id:
+                    row = c.execute("SELECT * FROM orders WHERE id = ?", (order_id,)).fetchone()
+                elif order_num:
+                    row = c.execute("SELECT * FROM orders WHERE UPPER(orderNumber) = ?", (order_num,)).fetchone()
+
+                if not row:
+                    self._send_json({"error": "Order not found."}, 404)
+                    return
+
+                od = dict(row)
+                oid = od['id']
+                onum = od.get('orderNumber') or oid
+                pay_id = str(od.get('paymentId') or '').strip()
+                order_total = float(od.get('totalAmount') or 0)
+                already_refunded = float(od.get('refundAmount') or 0)
+                remaining = round(max(0.0, order_total - already_refunded), 2)
+
+                if not pay_id.startswith("pay_"):
+                    self._send_json({"error": "This order does not have a valid Razorpay Payment ID (pay_...) to refund via API."}, 400)
+                    return
+
+                if remaining <= 0:
+                    self._send_json({"error": f"Order {onum} has already been fully refunded (₹{already_refunded:,.2f})."}, 400)
+                    return
+
+                refund_amt = round(req_amount if req_amount > 0 else remaining, 2)
+                if refund_amt <= 0 or refund_amt > remaining + 0.01:
+                    self._send_json({"error": f"Refund amount must be between ₹1 and ₹{remaining:,.2f}."}, 400)
+                    return
+
+                ok_rzp, rfnd_id, rzp_msg = process_razorpay_refund(
+                    pay_id,
+                    refund_amt,
+                    notes={"orderNumber": onum, "reason": refund_reason[:200], "initiatedBy": employee_name},
+                    speed=refund_speed,
+                    receipt=onum,
+                    strict_live=True
+                )
+                if not ok_rzp:
+                    self._send_json({"success": False, "error": rzp_msg}, 400)
+                    return
+
+                now_str = datetime.now().strftime("%d %b %Y, %I:%M %p")
+                new_total_refunded = round(already_refunded + refund_amt, 2)
+                is_full = new_total_refunded >= (order_total - 0.01)
+                new_refund_status = "Refunded" if is_full else "Partially Refunded"
+                new_order_status = "Refunded" if is_full else "Partially Refunded"
+                prev_rfnd_ids = [x.strip() for x in str(od.get('refundId') or '').split(',') if x.strip()]
+                if rfnd_id and rfnd_id not in prev_rfnd_ids:
+                    prev_rfnd_ids.append(rfnd_id)
+                combined_rfnd_ids = ", ".join(prev_rfnd_ids)
+
+                c.execute("""
+                    UPDATE orders
+                    SET status = ?, refundId = ?, refundAmount = ?, refundStatus = ?, refundedAt = ?, refundNotes = ?
+                    WHERE id = ?
+                """, (new_order_status, combined_rfnd_ids, new_total_refunded, new_refund_status, now_str, refund_reason, oid))
+
+                c.execute("""
+                    INSERT INTO audit_log (id, employeeName, action, targetType, targetId, details)
+                    VALUES (?, ?, 'Razorpay Refund', 'Order', ?, ?)
+                """, (
+                    f"log_{gen_pb_id()}",
+                    employee_name,
+                    oid,
+                    f"Razorpay refund of ₹{refund_amt:,.2f} issued for {onum} (Payment: {pay_id} | Refund ID: {rfnd_id} | Reason: {refund_reason})"
+                ))
+                conn.commit()
+
+                # Sync any existing return claim record if present
+                try:
+                    claims = get_return_claims()
+                    claim_changed = False
+                    for cl in claims:
+                        if str(cl.get('orderId') or '') == oid or str(cl.get('orderNumber') or '').upper() == str(onum).upper():
+                            cl['status'] = 'Refund Processed'
+                            cl['refundStatus'] = 'Processed'
+                            cl['refundAmount'] = new_total_refunded
+                            cl['refundMethod'] = 'Original Payment Source (Razorpay)'
+                            cl['refundReference'] = combined_rfnd_ids
+                            cl['refundProcessedAt'] = now_str
+                            cl['adminNotes'] = refund_reason
+                            cl['updatedAt'] = now_str
+                            claim_changed = True
+                    if claim_changed:
+                        save_return_claims(claims)
+                except Exception:
+                    pass
+
+                # Notify customer & support@soreva.in via branded refund email
+                email_claim_payload = {
+                    "claimId": rfnd_id,
+                    "orderNumber": onum,
+                    "customerName": od.get('customerName') or "Valued Patron",
+                    "customerEmail": od.get('customerEmail') or "",
+                    "reason": refund_reason,
+                    "status": new_refund_status,
+                    "refundAmount": refund_amt,
+                    "orderTotal": order_total,
+                    "refundReference": rfnd_id,
+                    "refundMethod": "Original Payment Method (via Razorpay)",
+                    "adminNotes": refund_reason
+                }
+                threading.Thread(target=send_return_claim_email, args=(email_claim_payload, "refunded"), daemon=True).start()
+
+                self._send_json({
+                    "success": True,
+                    "orderId": oid,
+                    "orderNumber": onum,
+                    "paymentId": pay_id,
+                    "refundId": rfnd_id,
+                    "allRefundIds": combined_rfnd_ids,
+                    "refundAmount": refund_amt,
+                    "totalRefunded": new_total_refunded,
+                    "remainingRefundable": round(max(0.0, order_total - new_total_refunded), 2),
+                    "refundStatus": new_refund_status,
+                    "orderStatus": new_order_status,
+                    "refundedAt": now_str,
+                    "message": f"Razorpay refund of ₹{refund_amt:,.2f} initiated ({rzp_msg} • ID: {rfnd_id}). Funds return automatically to the customer's original payment method."
+                })
+            except Exception as ex:
+                print(f"[Admin Razorpay Refund Error] {ex}")
+                self._send_json({"error": str(ex)}, 500)
+            finally:
+                conn.close()
             return
 
         # ----------------------------------------------------
