@@ -1193,6 +1193,11 @@ def get_auth_user(handler):
             user_dict['phone'] = ''
             user_dict['address'] = ''
             user_dict['city'] = ''
+        try:
+            is_ret, _ = is_returning_order_customer(user_dict.get('email', ''), user_dict.get('phone', ''))
+            user_dict['circleFirstOrderEligible'] = (not is_ret)
+        except Exception:
+            user_dict['circleFirstOrderEligible'] = True
         return user_dict, token
     except Exception as e:
         print(f"[Auth Error] get_auth_user: {e}")
@@ -9684,7 +9689,8 @@ def record_order_in_db(
         # Burn unique single-use Sorèva Circle voucher (SRV-XXXXXX) upon committed order
         try:
             if coupon_code:
-                mark_circle_voucher_redeemed(coupon_code, order_num, customer_email, customer_phone)
+                base_voucher = str(coupon_code).split('+')[0].strip().upper()
+                mark_circle_voucher_redeemed(base_voucher, order_num, customer_email, customer_phone)
         except Exception as ve:
             print(f"[Circle Voucher Redeem Hook Error] {ve}")
 
@@ -9945,10 +9951,32 @@ def verify_admin_request(handler):
     return any(hmac.compare_digest(tok, v) for v in valid)
 
 
-def recompute_order_pricing_server_side(items, coupon_code="", country="India"):
+def is_circle_first_order_eligible(auth_user, fallback_email="", fallback_phone=""):
+    """
+    Strictly enforces that the extra 5% Sorèva Circle member discount is ONLY granted
+    to a registered, signed-in customer on their FIRST order (0 prior completed/active orders).
+    """
+    if not auth_user:
+        return False
+    u_email = str(auth_user.get("email") or "").strip().lower()
+    u_phone = str(auth_user.get("phone") or "").strip()
+    is_ret_user, _ = is_returning_order_customer(u_email, u_phone)
+    if is_ret_user:
+        return False
+    fb_email = str(fallback_email or "").strip().lower()
+    fb_phone = str(fallback_phone or "").strip()
+    if (fb_email and fb_email != u_email) or (fb_phone and fb_phone != u_phone):
+        is_ret_fb, _ = is_returning_order_customer(fb_email, fb_phone)
+        if is_ret_fb:
+            return False
+    return True
+
+
+def recompute_order_pricing_server_side(items, coupon_code="", country="India", member_extra_pct=0.0):
     """
     Authoritative server-side order pricing engine.
-    Looks up catalog prices, validates coupons, computes GST and shipping so clients cannot tamper with totals.
+    Looks up catalog prices, validates coupons, stacks verified Sorèva Circle member +5% privilege,
+    and computes GST and shipping so clients cannot tamper with totals.
     """
     _, _, _, slim_products, meta = get_slim_store_data_cached()
     prod_by_id = {}
@@ -9987,34 +10015,50 @@ def recompute_order_pricing_server_side(items, coupon_code="", country="India"):
         normalized_items.append(norm)
 
     subtotal = round(subtotal, 2)
-    discount = 0.0
+    coupon_discount = 0.0
     applied_code = ""
     code_clean = str(coupon_code or "").strip().upper()
     if code_clean and subtotal > 0:
-        coupons = (meta.get("coupons") if isinstance(meta, dict) else None) or []
-        for c in coupons:
-            if not isinstance(c, dict) or not c.get("active", True):
-                continue
-            if str(c.get("code") or "").strip().upper() == code_clean:
-                min_spend = float(c.get("minSpendINR") or 0)
-                if subtotal >= min_spend:
-                    if float(c.get("discountPercent") or 0) > 0:
-                        discount = round(subtotal * (float(c.get("discountPercent")) / 100.0))
-                    elif float(c.get("discountAmountINR") or 0) > 0:
-                        discount = min(subtotal, float(c.get("discountAmountINR")))
-                    applied_code = code_clean
-                break
+        # Strip any UI display suffix like " + CIRCLE5" if accidentally passed back
+        base_code = code_clean.split('+')[0].strip()
+        if base_code and base_code != "CIRCLE5":
+            coupons = (meta.get("coupons") if isinstance(meta, dict) else None) or []
+            for c in coupons:
+                if not isinstance(c, dict) or not c.get("active", True):
+                    continue
+                if str(c.get("code") or "").strip().upper() == base_code:
+                    min_spend = float(c.get("minSpendINR") or 0)
+                    if subtotal >= min_spend:
+                        if float(c.get("discountPercent") or 0) > 0:
+                            coupon_discount = round(subtotal * (float(c.get("discountPercent")) / 100.0))
+                        elif float(c.get("discountAmountINR") or 0) > 0:
+                            coupon_discount = min(subtotal, float(c.get("discountAmountINR")))
+                        applied_code = base_code
+                    break
 
-        # Fallback: validate unique single-use Sorèva Circle voucher (SRV-XXXXXX)
-        if not applied_code:
-            cv_res = validate_circle_voucher(code_clean, subtotal=subtotal)
-            if cv_res and cv_res.get("valid") and cv_res.get("coupon"):
-                cv = cv_res["coupon"]
-                if float(cv.get("discountPercent") or 0) > 0:
-                    discount = round(subtotal * (float(cv.get("discountPercent")) / 100.0))
-                elif float(cv.get("discountAmountINR") or 0) > 0:
-                    discount = min(subtotal, float(cv.get("discountAmountINR")))
-                applied_code = code_clean
+            # Fallback: validate unique single-use Sorèva Circle voucher (SRV-XXXXXX)
+            if not applied_code:
+                cv_res = validate_circle_voucher(base_code, subtotal=subtotal)
+                if cv_res and cv_res.get("valid") and cv_res.get("coupon"):
+                    cv = cv_res["coupon"]
+                    if float(cv.get("discountPercent") or 0) > 0:
+                        coupon_discount = round(subtotal * (float(cv.get("discountPercent")) / 100.0))
+                    elif float(cv.get("discountAmountINR") or 0) > 0:
+                        coupon_discount = min(subtotal, float(cv.get("discountAmountINR")))
+                    applied_code = base_code
+
+    # Stack verified Sorèva Circle Registered/Logged-In Member extra discount (+5%)
+    safe_member_pct = max(0.0, min(10.0, float(member_extra_pct or 0.0)))
+    member_discount = round(subtotal * (safe_member_pct / 100.0)) if (safe_member_pct > 0 and subtotal > 0) else 0.0
+    discount = min(subtotal, round(coupon_discount + member_discount, 2))
+
+    # Build clean audit coupon label for order & invoice
+    if applied_code and member_discount > 0:
+        display_code = f"{applied_code} + CIRCLE5"
+    elif member_discount > 0:
+        display_code = "CIRCLE5"
+    else:
+        display_code = applied_code
 
     taxable = max(0.0, round(subtotal - discount, 2))
     settings = (meta.get("settings") if isinstance(meta, dict) else {}) or {}
@@ -10028,8 +10072,12 @@ def recompute_order_pricing_server_side(items, coupon_code="", country="India"):
     return {
         "items": normalized_items,
         "subtotalAmount": subtotal,
+        "couponDiscountAmount": coupon_discount,
+        "memberDiscountPercent": safe_member_pct,
+        "memberDiscountAmount": member_discount,
         "discountAmount": discount,
-        "couponCode": applied_code,
+        "couponCode": display_code,
+        "baseCouponCode": applied_code,
         "taxableAmount": taxable,
         "gstRate": gst_rate,
         "gstAmount": gst_amount,
@@ -11024,7 +11072,8 @@ class SorevaHandler(SimpleHTTPRequestHandler):
                     "phone": user.get('phone', ''),
                     "avatar": user.get('avatar', ''),
                     "address": user.get('address', ''),
-                    "city": user.get('city', '')
+                    "city": user.get('city', ''),
+                    "circleFirstOrderEligible": bool(user.get('circleFirstOrderEligible', True))
                 },
                 "cart": cart_items
             })
@@ -13782,7 +13831,8 @@ class SorevaHandler(SimpleHTTPRequestHandler):
                         "id": user_id,
                         "name": user_name,
                         "phone": clean_digits,
-                        "email": user_email
+                        "email": user_email,
+                        "circleFirstOrderEligible": (not is_returning_order_customer(user_email, clean_digits)[0])
                     },
                     "cart": final_cart,
                     "coupon": {
@@ -13887,7 +13937,8 @@ class SorevaHandler(SimpleHTTPRequestHandler):
                         "id": user_id,
                         "name": name,
                         "email": email,
-                        "phone": phone
+                        "phone": phone,
+                        "circleFirstOrderEligible": (not is_returning_order_customer(email, phone)[0])
                     },
                     "cart": clean_cart,
                     "message": f"Welcome to Sorèva, {name}!"
@@ -14000,6 +14051,7 @@ class SorevaHandler(SimpleHTTPRequestHandler):
                         "name": user['name'],
                         "email": user['email'],
                         "phone": phone,
+                        "circleFirstOrderEligible": (not is_returning_order_customer(user['email'], phone)[0]),
                         "address": address,
                         "city": city
                     },
@@ -15994,11 +16046,16 @@ class SorevaHandler(SimpleHTTPRequestHandler):
             notes = payload.get('notes') or {}
             req_items = payload.get('items')
             if isinstance(req_items, list) and len(req_items) > 0:
+                auth_user, _ = get_auth_user(self)
+                n_email = notes.get('customerEmail', '') if isinstance(notes, dict) else ''
+                n_phone = notes.get('customerPhone', '') if isinstance(notes, dict) else ''
+                member_extra = 5.0 if is_circle_first_order_eligible(auth_user, fallback_email=n_email, fallback_phone=n_phone) else 0.0
                 try:
                     srv_calc = recompute_order_pricing_server_side(
                         req_items,
                         coupon_code=payload.get('couponCode', ''),
-                        country=payload.get('country') or (notes.get('country') if isinstance(notes, dict) else 'India') or 'India'
+                        country=payload.get('country') or (notes.get('country') if isinstance(notes, dict) else 'India') or 'India',
+                        member_extra_pct=member_extra
                     )
                 except ValueError as ve:
                     self._send_json({"error": str(ve)}, 400)
@@ -16061,8 +16118,12 @@ class SorevaHandler(SimpleHTTPRequestHandler):
                     _dup_conn.close()
 
             # Authoritative server-side pricing recalculation (prevents client-side total tampering)
+            auth_user, _ = get_auth_user(self)
+            member_extra = 5.0 if is_circle_first_order_eligible(auth_user, fallback_email=customer_email, fallback_phone=customer_phone) else 0.0
             try:
-                srv_pricing = recompute_order_pricing_server_side(items, coupon_code=coupon_code, country=country)
+                srv_pricing = recompute_order_pricing_server_side(
+                    items, coupon_code=coupon_code, country=country, member_extra_pct=member_extra
+                )
             except ValueError as ve:
                 self._send_json({"error": str(ve)}, 400)
                 return
@@ -16966,7 +17027,11 @@ class SorevaHandler(SimpleHTTPRequestHandler):
                 return
 
             # Authoritative server-side pricing recalculation
-            srv_pricing = recompute_order_pricing_server_side(items, coupon_code=coupon_code, country=country)
+            auth_user, _ = get_auth_user(self)
+            member_extra = 5.0 if is_circle_first_order_eligible(auth_user, fallback_email=customer_email, fallback_phone=customer_phone) else 0.0
+            srv_pricing = recompute_order_pricing_server_side(
+                items, coupon_code=coupon_code, country=country, member_extra_pct=member_extra
+            )
             items = srv_pricing['items']
             subtotal_amount = srv_pricing['subtotalAmount']
             discount_amount = srv_pricing['discountAmount']

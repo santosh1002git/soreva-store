@@ -709,6 +709,7 @@ function handleCrossTabMessage(data) {
         case 'ORDER_COMPLETED':
             cart = [];
             appliedCoupon = null;
+            try { localStorage.removeItem('soreva_pending_url_coupon'); } catch (e) {}
             updateCartUI();
             closeCheckoutModal();
             break;
@@ -6200,6 +6201,138 @@ window.handleCheckoutCountryChange = handleCheckoutCountryChange;
 
 
 // ==========================================
+// Sorèva Circle Member +5% Stackable Privilege Helper (v133)
+// Logged-in / Registered Sorèva Circle members automatically earn an extra 5% OFF
+// stacked on top of WELCOME10 / SRV-XXXXXX (10% + 5% = 15% total) or standalone 5%.
+// Authoritatively verified server-side via Authorization: Bearer <token>.
+// ==========================================
+const SOREVA_CIRCLE_EXTRA_DISCOUNT_PCT = 5;
+
+function isSorevaCircleMemberLoggedIn() {
+    return Boolean(currentUser && authToken);
+}
+window.isSorevaCircleMemberLoggedIn = isSorevaCircleMemberLoggedIn;
+
+function isSorevaCircleFirstOrderEligible() {
+    if (!isSorevaCircleMemberLoggedIn()) return false;
+    return currentUser.circleFirstOrderEligible !== false;
+}
+window.isSorevaCircleFirstOrderEligible = isSorevaCircleFirstOrderEligible;
+
+function getCircleMemberExtraPercent() {
+    return isSorevaCircleFirstOrderEligible() ? SOREVA_CIRCLE_EXTRA_DISCOUNT_PCT : 0;
+}
+window.getCircleMemberExtraPercent = getCircleMemberExtraPercent;
+
+function getStackedDiscountBreakdown(subtotalINR) {
+    const sub = Math.max(0, Number(subtotalINR) || 0);
+    let couponDiscountINR = 0;
+    if (appliedCoupon && sub > 0) {
+        if (appliedCoupon.discountPercent) {
+            couponDiscountINR = Math.round(sub * (Number(appliedCoupon.discountPercent) / 100));
+        } else if (appliedCoupon.discountAmountINR) {
+            couponDiscountINR = Math.min(sub, Number(appliedCoupon.discountAmountINR) || 0);
+        }
+    }
+    const memberDiscountPercent = getCircleMemberExtraPercent();
+    const memberDiscountINR = (memberDiscountPercent > 0 && sub > 0)
+        ? Math.round(sub * (memberDiscountPercent / 100))
+        : 0;
+    const totalDiscountINR = Math.min(sub, couponDiscountINR + memberDiscountINR);
+
+    let label = '';
+    if (appliedCoupon && appliedCoupon.code && memberDiscountINR > 0) {
+        label = `${appliedCoupon.code} + Circle 5%`;
+    } else if (appliedCoupon && appliedCoupon.code) {
+        label = appliedCoupon.code;
+    } else if (memberDiscountINR > 0) {
+        label = 'Circle Member 5%';
+    }
+
+    return {
+        couponDiscountINR,
+        memberDiscountPercent,
+        memberDiscountINR,
+        totalDiscountINR,
+        label
+    };
+}
+window.getStackedDiscountBreakdown = getStackedDiscountBreakdown;
+
+function autoReserveWelcomeOfferForMember() {
+    if (appliedCoupon && appliedCoupon.code) return;
+    const list = (Array.isArray(COUPONS) && COUPONS.length) ? COUPONS : [
+        { code: 'WELCOME10', discountPercent: 10, minSpendINR: 999, active: true, description: '10% OFF on your first order above ₹999' }
+    ];
+    const welcome = list.find(c => c && c.active !== false && String(c.code || '').trim().toUpperCase() === 'WELCOME10')
+        || { code: 'WELCOME10', discountPercent: 10, minSpendINR: 999, active: true, description: '10% OFF on your first order above ₹999' };
+
+    const subtotalINR = (Array.isArray(cart) ? cart : []).reduce((sum, item) => {
+        const prod = (typeof findProductById === 'function') ? findProductById(item.productId) : null;
+        const price = prod ? (prod.priceINR || 0) : (Number(item.priceINR) || 0);
+        return sum + (price * (parseInt(item.qty) || 1));
+    }, 0);
+
+    const minSpend = Number(welcome.minSpendINR) || 0;
+    if (subtotalINR > 0 && subtotalINR >= minSpend) {
+        appliedCoupon = { ...welcome };
+        window.appliedCoupon = appliedCoupon;
+        try { localStorage.setItem('soreva_applied_coupon', JSON.stringify(appliedCoupon)); } catch (e) {}
+        const cIn = document.getElementById('couponCodeInput');
+        if (cIn) cIn.value = welcome.code;
+        const chkIn = document.getElementById('chkCouponCodeInput');
+        if (chkIn) chkIn.value = welcome.code;
+    } else {
+        try { localStorage.setItem('soreva_pending_url_coupon', JSON.stringify(welcome)); } catch (e) {}
+    }
+}
+window.autoReserveWelcomeOfferForMember = autoReserveWelcomeOfferForMember;
+
+function getCheckoutAuthHeaders() {
+    const h = { 'Content-Type': 'application/json' };
+    if (authToken) h['Authorization'] = `Bearer ${authToken}`;
+    return h;
+}
+
+function renderCircleMemberPerkBanner(containerEl, idSuffix) {
+    if (!containerEl) return;
+    const bannerId = `sorevaCirclePerkBanner_${idSuffix}`;
+    let banner = document.getElementById(bannerId);
+    if (!banner) {
+        banner = document.createElement('div');
+        banner.id = bannerId;
+        banner.className = 'soreva-circle-perk-banner';
+        containerEl.insertAdjacentElement('beforebegin', banner);
+    }
+    if (isSorevaCircleMemberLoggedIn()) {
+        if (isSorevaCircleFirstOrderEligible()) {
+            banner.style.display = 'block';
+            banner.classList.add('is-active');
+            banner.innerHTML = `
+                <div class="scp-row">
+                    <span class="scp-icon"><i class="fa-solid fa-crown"></i></span>
+                    <span class="scp-text"><strong>Sorèva Circle +5% First-Order Extra</strong> active — stacks with <strong>WELCOME10 (10%)</strong> for <strong>15% total savings</strong>!</span>
+                </div>
+            `;
+        } else {
+            banner.style.display = 'none';
+            banner.classList.remove('is-active');
+            banner.innerHTML = '';
+        }
+    } else {
+        banner.style.display = 'block';
+        banner.classList.remove('is-active');
+        banner.innerHTML = `
+            <div class="scp-row">
+                <span class="scp-icon"><i class="fa-solid fa-sparkles"></i></span>
+                <span class="scp-text">Register under <strong>The Sorèva Circle</strong> for an <strong>extra 5% OFF</strong> on your first order (stacks with 10% Welcome = <strong>15% OFF</strong>).</span>
+                <button type="button" class="scp-btn" onclick="if(typeof closeCart==='function') closeCart(); if(typeof closeCheckoutModal==='function') closeCheckoutModal(); openAuthModal('register');">Unlock +5%</button>
+            </div>
+        `;
+    }
+}
+
+// ==========================================
 // Checkout Coupon & Order Totals Engine
 // ==========================================
 function updateCheckoutCouponUI() {
@@ -6259,14 +6392,8 @@ function updateCheckoutTotals() {
         });
     }
 
-    let discountINR = 0;
-    if (appliedCoupon) {
-        if (appliedCoupon.discountPercent) {
-            discountINR = Math.round(subtotalINR * (appliedCoupon.discountPercent / 100));
-        } else if (appliedCoupon.discountAmountINR) {
-            discountINR = Math.min(subtotalINR, Number(appliedCoupon.discountAmountINR) || 0);
-        }
-    }
+    const discCalc = getStackedDiscountBreakdown(subtotalINR);
+    const discountINR = discCalc.totalDiscountINR;
     const taxableAmount = Math.max(0, subtotalINR - discountINR);
 
     const gstConfig = (typeof getGstSettings === 'function') ? getGstSettings() : { rate: 3, enabled: true };
@@ -6283,10 +6410,14 @@ function updateCheckoutTotals() {
     if (subtotalEl) subtotalEl.textContent = formatPrice(subtotalINR);
     if (discountEl) {
         if (discountINR > 0) {
-            discountEl.textContent = `- ${formatPrice(discountINR)}${appliedCoupon ? ` (${appliedCoupon.code})` : ''}`;
+            discountEl.textContent = `- ${formatPrice(discountINR)}${discCalc.label ? ` (${discCalc.label})` : ''}`;
         } else {
             discountEl.textContent = '₹0';
         }
+    }
+    const chkCouponBox = document.getElementById('chkCouponInputWrap') || (discountEl ? discountEl.closest('.chk-summary-row') : null);
+    if (chkCouponBox && chkCouponBox.parentElement) {
+        renderCircleMemberPerkBanner(chkCouponBox, 'checkout');
     }
 
     if (gstRow) {
@@ -6453,7 +6584,10 @@ window.handleCheckoutApplyCoupon = handleCheckoutApplyCoupon;
 function handleCheckoutRemoveCoupon() {
     const prevCode = appliedCoupon ? appliedCoupon.code : '';
     appliedCoupon = null;
-    try { localStorage.removeItem('soreva_applied_coupon'); } catch (e) {}
+    try {
+        localStorage.removeItem('soreva_applied_coupon');
+        localStorage.removeItem('soreva_pending_url_coupon');
+    } catch (e) {}
 
     const inputEl = document.getElementById('chkCouponCodeInput');
     if (inputEl) inputEl.value = '';
@@ -6720,6 +6854,10 @@ window.handlePaymentMethodChange = handlePaymentMethodChange;
 function finalizeSuccessfulOrder(res, name, finalAmount, paymentId = null) {
     cart = [];
     appliedCoupon = null;
+    if (currentUser) {
+        currentUser.circleFirstOrderEligible = false;
+        try { localStorage.setItem('soreva_user', JSON.stringify(currentUser)); } catch (e) {}
+    }
     try { localStorage.setItem('sorevaCart', JSON.stringify([])); } catch (e) {}
     syncCartWithServer();
     updateCartUI();
@@ -7005,14 +7143,8 @@ async function handlePlaceOrder(e) {
         };
     });
 
-    let discountINR = 0;
-    if (appliedCoupon) {
-        if (appliedCoupon.discountPercent) {
-            discountINR = Math.round(subtotalINR * (appliedCoupon.discountPercent / 100));
-        } else if (appliedCoupon.discountAmountINR) {
-            discountINR = Math.min(subtotalINR, Number(appliedCoupon.discountAmountINR) || 0);
-        }
-    }
+    const submitDiscCalc = getStackedDiscountBreakdown(subtotalINR);
+    const discountINR = submitDiscCalc.totalDiscountINR;
     const taxableAmount = Math.max(0, subtotalINR - discountINR);
 
     const gstConfig = getGstSettings();
@@ -7033,10 +7165,10 @@ async function handlePlaceOrder(e) {
         btn.innerHTML = `<i class="fa-solid fa-spinner fa-spin"></i> <span>Connecting to Razorpay...</span>`;
 
         try {
-            // 1. Create Order on Backend
+            // 1. Create Order on Backend (with Authorization Bearer token for verified +5% Circle Member privilege)
             const orderResp = await fetch('/api/razorpay/create-order', {
                 method: 'POST',
-                headers: { 'Content-Type': 'application/json' },
+                headers: getCheckoutAuthHeaders(),
                 body: JSON.stringify({
                     amount: finalAmount,
                     items: orderItems,
@@ -7076,7 +7208,7 @@ async function handlePlaceOrder(e) {
                         try {
                             const verifyResp = await fetch('/api/razorpay/verify-payment', {
                                 method: 'POST',
-                                headers: { 'Content-Type': 'application/json' },
+                                headers: getCheckoutAuthHeaders(),
                                 body: JSON.stringify({
                                     razorpay_order_id: response.razorpay_order_id || orderData.orderId,
                                     razorpay_payment_id: response.razorpay_payment_id,
@@ -7157,7 +7289,7 @@ async function handlePlaceOrder(e) {
                 
                 const verifyResp = await fetch('/api/razorpay/verify-payment', {
                     method: 'POST',
-                    headers: { 'Content-Type': 'application/json' },
+                    headers: getCheckoutAuthHeaders(),
                     body: JSON.stringify({
                         razorpay_order_id: orderData.orderId,
                         razorpay_payment_id: simPaymentId,
@@ -7214,7 +7346,7 @@ async function handlePlaceOrder(e) {
     try {
         const resp = await fetch('/api/orders', {
             method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
+            headers: getCheckoutAuthHeaders(),
             body: JSON.stringify({
                 customerName: name,
                 customerEmail: email,
@@ -7507,10 +7639,10 @@ function ensureAuthModalInDOM() {
                 </button>
                 <div class="auth-brand-badge">
                     <i class="fa-solid fa-gem"></i>
-                    <span>Sorèva Client Privileges</span>
+                    <span>The Sorèva Circle • Extra 5% Member Privilege</span>
                 </div>
-                <h3 class="auth-modal-title" id="authModalTitle">Welcome to Sorèva</h3>
-                <p class="auth-modal-sub" id="authModalSub">Sign in to synchronize your bespoke jewellery cart and order privileges.</p>
+                <h3 class="auth-modal-title" id="authModalTitle">Welcome to The Sorèva Circle</h3>
+                <p class="auth-modal-sub" id="authModalSub">Sign in or register to unlock an <strong>extra 5% OFF</strong> automatically — stacked with your <strong>10% Welcome offer (15% total savings)</strong>.</p>
             </div>
 
             <div class="auth-tab-bar">
@@ -7675,8 +7807,8 @@ function switchAuthTab(tab) {
         if (resetForm) resetForm.style.display = 'none';
         if (tabSignIn) tabSignIn.classList.remove('active');
         if (tabReg) tabReg.classList.add('active');
-        if (title) title.textContent = 'Create Maison Account';
-        if (sub) sub.textContent = 'Register to retain your bespoke jewellery cart and exclusive privileges.';
+        if (title) title.textContent = 'Join The Sorèva Circle';
+        if (sub) sub.innerHTML = 'Register now to unlock an <strong>extra 5% OFF</strong> automatically — stacked with your <strong>10% Welcome offer (15% total)</strong>.';
     } else if (tab === 'reset') {
         if (signInForm) signInForm.style.display = 'none';
         if (regForm) regForm.style.display = 'none';
@@ -7700,8 +7832,8 @@ function switchAuthTab(tab) {
         if (resetForm) resetForm.style.display = 'none';
         if (tabSignIn) tabSignIn.classList.add('active');
         if (tabReg) tabReg.classList.remove('active');
-        if (title) title.textContent = 'Welcome Back';
-        if (sub) sub.textContent = 'Sign in to access your bespoke cart and saved orders.';
+        if (title) title.textContent = 'Welcome Back to Sorèva';
+        if (sub) sub.innerHTML = 'Sign in to activate your <strong>extra 5% Sorèva Circle member discount</strong> (stacks with <strong>WELCOME10</strong> for <strong>15% OFF</strong>).';
     }
 }
 
@@ -7898,10 +8030,19 @@ async function handleSignInSubmit(e) {
                 localStorage.setItem('sorevaCart', JSON.stringify(cart));
             }
             closeAuthModal();
+            if (typeof closeSorevaCirclePrompt === 'function') closeSorevaCirclePrompt(true);
+            if (isSorevaCircleFirstOrderEligible()) {
+                autoReserveWelcomeOfferForMember();
+            }
             updateUserUI();
             updateCartUI();
+            if (typeof updateCheckoutTotals === 'function') updateCheckoutTotals();
             broadcastCrossTab('USER_LOGGED_IN', { user: currentUser, token: authToken, cart: cart });
-            showToast(data.message || `Welcome back, ${currentUser.name}!`);
+            showToast(
+                isSorevaCircleFirstOrderEligible()
+                    ? `✨ Welcome back, ${currentUser.name}! Your extra 5% first-order Sorèva Circle discount is active (stacks with WELCOME10 for 15% OFF).`
+                    : `Welcome back to Sorèva, ${currentUser.name}!`
+            );
         } else {
             showAuthAlert(data.error || 'Authentication failed. Please verify credentials.', 'error');
         }
@@ -7947,13 +8088,16 @@ async function handleRegisterSubmit(e) {
                 localStorage.setItem('sorevaCart', JSON.stringify(cart));
             }
             closeAuthModal();
+            if (typeof closeSorevaCirclePrompt === 'function') closeSorevaCirclePrompt(true);
+            autoReserveWelcomeOfferForMember();
             updateUserUI();
             updateCartUI();
+            if (typeof updateCheckoutTotals === 'function') updateCheckoutTotals();
             broadcastCrossTab('USER_LOGGED_IN', { user: currentUser, token: authToken, cart: cart });
             if (typeof trackMetaCompleteRegistration === 'function') {
                 trackMetaCompleteRegistration({ name, email, phone });
             }
-            showToast(data.message || `Welcome to Sorèva, ${currentUser.name}!`);
+            showToast(`✨ Welcome to The Sorèva Circle, ${currentUser.name}! Your extra 5% member discount is unlocked (stacks with WELCOME10 for 15% OFF).`);
         } else {
             showAuthAlert(data.error || 'Registration failed. Please check information.', 'error');
         }
@@ -9980,25 +10124,38 @@ function updateCartUI() {
         `;
     }).join('');
 
+    // Auto-activate any URL-reserved welcome coupon (e.g. ?apply_coupon=WELCOME10) once cart meets minSpendINR
+    if (!appliedCoupon) {
+        try {
+            const pendingRaw = localStorage.getItem('soreva_pending_url_coupon');
+            if (pendingRaw) {
+                const pendingCpn = JSON.parse(pendingRaw);
+                if (pendingCpn && pendingCpn.code && subtotalINR >= (Number(pendingCpn.minSpendINR) || 0)) {
+                    appliedCoupon = pendingCpn;
+                    window.appliedCoupon = pendingCpn;
+                    localStorage.setItem('soreva_applied_coupon', JSON.stringify(pendingCpn));
+                    const cIn = document.getElementById('couponCodeInput');
+                    if (cIn) cIn.value = pendingCpn.code;
+                }
+            }
+        } catch (e) {}
+    }
+
     // Re-check coupon minimum spend
     if (appliedCoupon && appliedCoupon.minSpendINR && subtotalINR < appliedCoupon.minSpendINR) {
+        try { localStorage.setItem('soreva_pending_url_coupon', JSON.stringify(appliedCoupon)); } catch (e) {}
         if (typeof showToast === 'function') {
-            showToast(`Coupon ${appliedCoupon.code} removed: min spend of ${formatPrice(appliedCoupon.minSpendINR)} required.`);
+            showToast(`Coupon ${appliedCoupon.code} reserved — add ${formatPrice(appliedCoupon.minSpendINR)} to unlock discount.`);
         }
         appliedCoupon = null;
+        window.appliedCoupon = null;
         const couponInput = document.getElementById('couponCodeInput');
         if (couponInput) couponInput.value = '';
     }
 
-    // Calculations
-    let discountINR = 0;
-    if (appliedCoupon) {
-        if (appliedCoupon.discountPercent) {
-            discountINR = Math.round((subtotalINR * appliedCoupon.discountPercent) / 100);
-        } else if (appliedCoupon.discountAmountINR) {
-            discountINR = Math.min(subtotalINR, Number(appliedCoupon.discountAmountINR) || 0);
-        }
-    }
+    // Calculations (with automatic stacked +5% Sorèva Circle Member privilege)
+    const cartDiscCalc = getStackedDiscountBreakdown(subtotalINR);
+    const discountINR = cartDiscCalc.totalDiscountINR;
     const finalTotalINR = Math.max(0, subtotalINR - discountINR);
     const domesticShipCalc = calculateShippingForCountry('India', finalTotalINR);
     const cartShippingINR = domesticShipCalc.shippingAmountINR || 0;
@@ -10017,7 +10174,15 @@ function updateCartUI() {
     }
 
     if (subtotalEl) subtotalEl.textContent = formatPrice(subtotalINR);
-    if (discountEl) discountEl.textContent = appliedCoupon ? `-${formatPrice(discountINR)} (${appliedCoupon.code})` : formatPrice(0);
+    if (discountEl) {
+        discountEl.textContent = discountINR > 0
+            ? `-${formatPrice(discountINR)}${cartDiscCalc.label ? ` (${cartDiscCalc.label})` : ''}`
+            : formatPrice(0);
+    }
+    if (drawerFooter) {
+        const couponGroup = drawerFooter.querySelector('.coupon-box') || drawerFooter.querySelector('.cart-coupon-group') || drawerFooter.firstElementChild;
+        if (couponGroup) renderCircleMemberPerkBanner(couponGroup, 'cart');
+    }
     if (cartShipEl) {
         if (cartShippingINR > 0) {
             cartShipEl.textContent = `+ ${formatPrice(cartShippingINR)}`;
@@ -13612,7 +13777,7 @@ function initAbandonedCartCapture() {
         }
     });
 
-    // 2. Auto-apply recovery coupon & open cart drawer when shopper clicks ?apply_coupon=CODE&open_cart=1
+    // 2. Auto-apply or pre-reserve URL coupon & optionally open cart drawer (?apply_coupon=CODE&open_cart=1)
     try {
         const params = new URLSearchParams(window.location.search || '');
         const codeParam = (params.get('apply_coupon') || '').trim().toUpperCase();
@@ -13624,13 +13789,47 @@ function initAbandonedCartCapture() {
                 const couponInput = document.getElementById('couponCodeInput');
                 const couponBtn = document.getElementById('applyCouponBtn');
                 const hasCoupons = (typeof COUPONS !== 'undefined' && Array.isArray(COUPONS) && COUPONS.length > 0);
-                if (couponInput && couponBtn && (hasCoupons || tries >= 8)) {
-                    couponInput.value = codeParam;
-                    couponBtn.click();
-                    if (shouldOpenCart && typeof openCartDrawer === 'function') {
-                        openCartDrawer();
+                if (hasCoupons || tries >= 8) {
+                    const couponList = hasCoupons ? COUPONS : [
+                        { code: 'WELCOME10', discountPercent: 10, minSpendINR: 999, active: true, description: '10% OFF your first order above ₹999 (The Sorèva Circle)' }
+                    ];
+                    const found = couponList.find(c => c && c.active && String(c.code || '').toUpperCase() === codeParam && !c.singleUse);
+                    const curSubtotal = (Array.isArray(cart) ? cart : []).reduce((sum, item) => {
+                        const prod = (typeof findProductById === 'function') ? findProductById(item.productId) : null;
+                        const price = prod ? (prod.priceINR || 0) : (Number(item.priceINR) || 0);
+                        return sum + (price * (parseInt(item.qty) || 1));
+                    }, 0);
+
+                    if (found && (!Array.isArray(cart) || cart.length === 0 || (found.minSpendINR && curSubtotal < found.minSpendINR))) {
+                        appliedCoupon = found;
+                        window.appliedCoupon = found;
+                        try {
+                            localStorage.setItem('soreva_applied_coupon', JSON.stringify(found));
+                            localStorage.setItem('soreva_pending_url_coupon', JSON.stringify(found));
+                        } catch (e) {}
+                        if (couponInput) couponInput.value = found.code;
+                        try {
+                            if (sessionStorage.getItem('soreva_url_cpn_toasted') !== found.code && typeof showToast === 'function') {
+                                sessionStorage.setItem('soreva_url_cpn_toasted', found.code);
+                                const discLabel = found.discountAmountINR ? `₹${found.discountAmountINR} OFF` : `${found.discountPercent}% OFF`;
+                                const minNote = found.minSpendINR ? ` on orders ${formatPrice(found.minSpendINR)}+` : '';
+                                showToast(`✨ Welcome Offer Unlocked! ${discLabel} (${found.code}) auto-applies in your bag${minNote}.`);
+                            }
+                        } catch (e) {}
+                        if (shouldOpenCart && typeof openCartDrawer === 'function') {
+                            openCartDrawer();
+                        }
+                        return;
                     }
-                    return;
+
+                    if (couponInput && couponBtn) {
+                        couponInput.value = codeParam;
+                        couponBtn.click();
+                        if (shouldOpenCart && typeof openCartDrawer === 'function') {
+                            openCartDrawer();
+                        }
+                        return;
+                    }
                 }
                 if (tries < 12) setTimeout(tryApply, 450);
             };
@@ -15569,5 +15768,141 @@ document.addEventListener('keydown', function(e) {
         document.addEventListener('DOMContentLoaded', setup);
     } else {
         setup();
+    }
+})();
+
+
+// ============================================================================
+// THE SORÈVA CIRCLE — INSTANT LANDING +5% EXTRA MEMBER DISCOUNT PROMPT (v133)
+// Greets non-logged-in visitors smoothly after landing, inviting them to sign in
+// or register under The Sorèva Circle to unlock an extra 5% OFF stacked on top
+// of their 10% Welcome offer (WELCOME10 = 15% total savings).
+// ============================================================================
+(function initSorevaCircleLandingPromptModule() {
+    const SESSION_DISMISS_KEY = 'soreva_circle_prompt_dismissed';
+
+    function closeSorevaCirclePrompt(persistSession = true) {
+        const backdrop = document.getElementById('sorevaCirclePromptBackdrop');
+        if (backdrop) {
+            backdrop.classList.remove('active');
+            setTimeout(() => {
+                if (backdrop && !backdrop.classList.contains('active')) {
+                    backdrop.style.display = 'none';
+                }
+            }, 240);
+        }
+        if (persistSession) {
+            try { sessionStorage.setItem(SESSION_DISMISS_KEY, '1'); } catch (e) {}
+        }
+    }
+    window.closeSorevaCirclePrompt = closeSorevaCirclePrompt;
+
+    function openSorevaCirclePrompt(force = false) {
+        if (!force) {
+            if (typeof isSorevaCircleMemberLoggedIn === 'function' && isSorevaCircleMemberLoggedIn()) return;
+            try {
+                if (sessionStorage.getItem(SESSION_DISMISS_KEY) === '1') return;
+            } catch (e) {}
+            // Don't interrupt if another primary modal is already active
+            const authOpen = document.getElementById('authModalBackdrop')?.classList.contains('active');
+            const chkBackdrop = document.getElementById('checkoutModalBackdrop');
+            const chkOpen = chkBackdrop && (chkBackdrop.classList.contains('active') || chkBackdrop.style.display === 'flex');
+            const welcomeOpen = document.getElementById('welcomeOfferBackdrop')?.classList.contains('active');
+            if (authOpen || chkOpen || welcomeOpen) return;
+        }
+
+        let backdrop = document.getElementById('sorevaCirclePromptBackdrop');
+        if (!backdrop) {
+            backdrop = document.createElement('div');
+            backdrop.id = 'sorevaCirclePromptBackdrop';
+            backdrop.className = 'soreva-circle-prompt-backdrop';
+            backdrop.setAttribute('role', 'dialog');
+            backdrop.setAttribute('aria-modal', 'true');
+            backdrop.setAttribute('aria-labelledby', 'scpModalTitle');
+            backdrop.innerHTML = `
+                <div class="soreva-circle-prompt-card">
+                    <button type="button" class="scp-close-btn" aria-label="Close Offer Prompt" onclick="closeSorevaCirclePrompt(true)">
+                        <i class="fa-solid fa-xmark"></i>
+                    </button>
+
+                    <div class="scp-eyebrow">
+                        <i class="fa-solid fa-gem"></i>
+                        <span>The Sorèva Circle • Member Privilege</span>
+                    </div>
+
+                    <h3 class="scp-title" id="scpModalTitle">Unlock an Extra <em>5% OFF</em> Instantly</h3>
+                    <p class="scp-subtitle">
+                        Register under <strong>The Sorèva Circle</strong> and enjoy an automatic <strong>5% extra member discount</strong> on your first order — stacked right on top of your <strong>10% Welcome offer</strong>.
+                    </p>
+
+                    <div class="scp-stack-box">
+                        <div class="scp-stack-pill">
+                            <span class="scp-stack-num">10%</span>
+                            <span class="scp-stack-lbl">Welcome Offer<br><small>Code: WELCOME10</small></span>
+                        </div>
+                        <span class="scp-stack-op">+</span>
+                        <div class="scp-stack-pill is-highlight">
+                            <span class="scp-stack-num">5%</span>
+                            <span class="scp-stack-lbl">Circle Login<br><small>Auto-Applied</small></span>
+                        </div>
+                        <span class="scp-stack-op">=</span>
+                        <div class="scp-stack-pill is-total">
+                            <span class="scp-stack-num">15%</span>
+                            <span class="scp-stack-lbl">Total Savings<br><small>On First Order</small></span>
+                        </div>
+                    </div>
+
+                    <button type="button" class="scp-primary-cta" id="scpRegisterCtaBtn">
+                        <i class="fa-solid fa-crown"></i>
+                        <span>Join Sorèva Circle &amp; Unlock Extra 5% OFF</span>
+                    </button>
+
+                    <div class="scp-secondary-row">
+                        <span>Already registered?</span>
+                        <button type="button" class="scp-link-btn" id="scpSignInLinkBtn">Sign In for Extra 5% OFF</button>
+                    </div>
+
+                    <button type="button" class="scp-dismiss-link" onclick="closeSorevaCirclePrompt(true)">
+                        Continue browsing as guest
+                    </button>
+                </div>
+            `;
+            backdrop.addEventListener('click', (e) => {
+                if (e.target === backdrop) closeSorevaCirclePrompt(true);
+            });
+            document.body.appendChild(backdrop);
+
+            const regBtn = document.getElementById('scpRegisterCtaBtn');
+            if (regBtn) {
+                regBtn.addEventListener('click', () => {
+                    closeSorevaCirclePrompt(true);
+                    if (typeof openAuthModal === 'function') openAuthModal('register');
+                });
+            }
+            const signInBtn = document.getElementById('scpSignInLinkBtn');
+            if (signInBtn) {
+                signInBtn.addEventListener('click', () => {
+                    closeSorevaCirclePrompt(true);
+                    if (typeof openAuthModal === 'function') openAuthModal('signin');
+                });
+            }
+        }
+
+        backdrop.style.display = 'flex';
+        requestAnimationFrame(() => backdrop.classList.add('active'));
+    }
+    window.openSorevaCirclePrompt = openSorevaCirclePrompt;
+
+    function scheduleCirclePrompt() {
+        // Trigger cleanly 1.8s after page load for non-logged-in visitors
+        setTimeout(() => {
+            openSorevaCirclePrompt(false);
+        }, 1800);
+    }
+
+    if (document.readyState === 'loading') {
+        document.addEventListener('DOMContentLoaded', scheduleCirclePrompt);
+    } else {
+        scheduleCirclePrompt();
     }
 })();
