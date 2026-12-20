@@ -2496,6 +2496,7 @@ function startLiveHomepageInstagramAutoRefresh() {
         } catch (_) {}
     };
 
+    setTimeout(checkLatestReels, 1500);
     setInterval(checkLatestReels, 120000);
     document.addEventListener('visibilitychange', () => {
         if (document.visibilityState === 'visible') {
@@ -2510,11 +2511,18 @@ function renderSocialFeed(instagram, handle = 'soreva_jewels') {
     startLiveHomepageInstagramAutoRefresh();
 
     const validSynced = Array.isArray(instagram)
-        ? instagram.filter(r => r && r.videoUrl && !r.videoUrl.includes('fbcdn.net') && !r.videoUrl.includes('cdninstagram.com'))
+        ? instagram.filter(r => {
+            if (!r) return false;
+            const v = String(r.videoUrl || '');
+            const t = String(r.thumbnail || '');
+            const hasValidVid = v && !v.includes('fbcdn.net') && !v.includes('cdninstagram.com');
+            const hasValidThumb = t && !t.includes('fbcdn.net') && !t.includes('cdninstagram.com');
+            return hasValidVid || hasValidThumb;
+        })
         : [];
     currentInstagramReels = (validSynced.length > 0 ? validSynced : SOREVA_LOCAL_REELS).slice(0, 6);
 
-    const sig = currentInstagramReels.map(r => `${r.id || ''}:${r.videoUrl || ''}`).join('|') + `@${handle}:v101`;
+    const sig = currentInstagramReels.map(r => `${r.id || ''}:${r.videoUrl || r.thumbnail || ''}`).join('|') + `@${handle}:v137`;
     if (container.dataset.renderedSig === sig && container.children.length > 0) {
         return;
     }
@@ -2522,6 +2530,7 @@ function renderSocialFeed(instagram, handle = 'soreva_jewels') {
 
     container.innerHTML = currentInstagramReels.map((item, idx) => {
         const videoSrc = item.videoUrl || '';
+        const hasVideo = Boolean(videoSrc);
         let posterSrc = item.thumbnail || '';
         if (posterSrc && posterSrc.startsWith('/assets/reels/') && posterSrc.endsWith('.jpg')) {
             posterSrc = posterSrc.replace(/\.jpg$/i, '.webp');
@@ -2530,40 +2539,48 @@ function renderSocialFeed(instagram, handle = 'soreva_jewels') {
         const rawCaption = (item.caption || item.title || 'Sorèva Atelier Edit').replace(/\s+/g, ' ').trim();
         const safeCaption = rawCaption.replace(/</g, '&lt;').replace(/>/g, '&gt;');
         const indexNum = String(idx + 1).padStart(2, '0');
-
-        return `
-        <div class="reel-card is-paused" 
-             data-reel-id="${item.id || idx}" 
-             onmouseenter="handleReelCardEnter(this)" 
-             onmouseleave="handleReelCardLeave(this)" 
-             onclick="handleReelCardClick(event, this, '${item.id || idx}')">
-            
-            <video class="reel-video" 
+        const mediaHtml = hasVideo
+            ? `<video class="reel-video"
                    id="reel_vid_${idx}"
-                   data-src="${videoSrc}" 
-                   poster="${posterSrc}" 
-                   loop 
-                   muted 
-                   playsinline 
+                   data-src="${videoSrc}"
+                   poster="${posterSrc}"
+                   loop
+                   muted
+                   playsinline
                    webkit-playsinline
                    preload="none">
-            </video>
-            
+            </video>`
+            : `<img class="reel-video reel-photo-img"
+                   src="${posterSrc}"
+                   alt="${safeCaption.slice(0, 80)}"
+                   loading="lazy"
+                   onerror="if(this.src.endsWith('.webp')){this.src=this.src.replace('.webp','.jpg');}"
+                   style="width: 100%; height: 100%; object-fit: cover; display: block;">`;
+
+        return `
+        <div class="reel-card ${hasVideo ? 'is-paused' : 'is-photo-post'}"
+             data-reel-id="${item.id || idx}"
+             onmouseenter="handleReelCardEnter(this)"
+             onmouseleave="handleReelCardLeave(this)"
+             onclick="handleReelCardClick(event, this, '${item.id || idx}')">
+
+            ${mediaHtml}
+
             <div class="reel-top-bar">
-                <span class="reel-badge"><span class="reel-live-dot"></span> ${indexNum}</span>
+                <span class="reel-badge"><span class="reel-live-dot"></span> ${indexNum}${!hasVideo ? ' • POST' : ''}</span>
                 <div class="reel-top-actions">
-                    <button type="button" class="reel-audio-btn" onclick="toggleReelAudio(event, this, 'reel_vid_${idx}')" title="Toggle Sound" aria-label="Toggle Sound">
+                    ${hasVideo ? `<button type="button" class="reel-audio-btn" onclick="toggleReelAudio(event, this, 'reel_vid_${idx}')" title="Toggle Sound" aria-label="Toggle Sound">
                         <i class="fa-solid fa-volume-xmark"></i>
-                    </button>
-                    <button type="button" class="reel-expand-btn" onclick="openReelModalFromCard(event, '${item.id || idx}')" title="View Full Reel" aria-label="View Full Reel">
+                    </button>` : ''}
+                    <button type="button" class="reel-expand-btn" onclick="openReelModalFromCard(event, '${item.id || idx}')" title="View Full Post" aria-label="View Full Post">
                         <i class="fa-solid fa-expand"></i>
                     </button>
                 </div>
             </div>
 
-            <div class="reel-center-play" aria-hidden="true">
+            ${hasVideo ? `<div class="reel-center-play" aria-hidden="true">
                 <i class="fa-solid fa-play"></i>
-            </div>
+            </div>` : ''}
 
             <div class="reel-bottom-info">
                 <p class="reel-caption-text">${safeCaption}</p>
@@ -2617,7 +2634,10 @@ function handleReelCardClick(e, cardEl, reelId) {
     if (e.target.closest('button') || e.target.closest('a')) return;
 
     const vid = cardEl ? cardEl.querySelector('video') : null;
-    if (!vid) return;
+    if (!vid) {
+        openReelModal(reelId);
+        return;
+    }
 
     const isMobile = window.innerWidth <= 768;
 
@@ -2771,29 +2791,42 @@ function openReelModal(reelId) {
         document.body.appendChild(modal);
     }
 
-    const videoSrc = item.videoUrl || item.image || '';
+    const videoSrc = item.videoUrl || '';
+    const hasVideo = Boolean(videoSrc);
+    let posterSrc = item.thumbnail || item.image || '';
+    if (posterSrc && posterSrc.startsWith('/assets/reels/') && posterSrc.endsWith('.jpg')) {
+        posterSrc = posterSrc.replace(/\.jpg$/i, '.webp');
+    }
     const permalink = item.permalink || 'https://www.instagram.com/soreva_jewels';
-    const caption = item.caption || item.title || 'Sorèva Jewels Reel';
+    const caption = item.caption || item.title || 'Sorèva Jewels Edit';
     const likes = item.likes || '1,420';
+
+    const modalMediaHtml = hasVideo
+        ? `<video class="reel-modal-video"
+               id="modalReelVideo"
+               src="${videoSrc}"
+               poster="${posterSrc}"
+               autoplay
+               loop
+               muted
+               playsinline
+               webkit-playsinline
+               controls>
+           </video>
+           <button type="button" class="reel-modal-sound-btn" id="modalSoundBtn" onclick="toggleModalSound(event)">
+               <i class="fa-solid fa-volume-xmark"></i> Tap for Sound
+           </button>`
+        : `<img class="reel-modal-video"
+               src="${posterSrc}"
+               alt="${(item.title || 'Sorèva Instagram Post').replace(/"/g, '&quot;')}"
+               onerror="if(this.src.endsWith('.webp')){this.src=this.src.replace('.webp','.jpg');}"
+               style="width: 100%; height: 100%; object-fit: cover;">`;
 
     modal.innerHTML = `
         <div class="reel-modal-card">
             <button class="reel-modal-close" onclick="closeReelModal()" aria-label="Close Modal"><i class="fa-solid fa-xmark"></i></button>
             <div class="reel-modal-video-wrap">
-                <video class="reel-modal-video" 
-                       id="modalReelVideo" 
-                       src="${videoSrc}" 
-                       poster="${item.thumbnail || ''}" 
-                       autoplay 
-                       loop 
-                       muted 
-                       playsinline 
-                       webkit-playsinline
-                       controls>
-                </video>
-                <button type="button" class="reel-modal-sound-btn" id="modalSoundBtn" onclick="toggleModalSound(event)">
-                    <i class="fa-solid fa-volume-xmark"></i> Tap for Sound
-                </button>
+                ${modalMediaHtml}
             </div>
             <div class="reel-modal-side">
                 <div>

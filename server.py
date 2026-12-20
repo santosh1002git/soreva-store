@@ -21780,52 +21780,84 @@ def sync_instagram_reels_data(override_token='', override_account_id='', overrid
                         code = sm_prof.get('shortcode', '')
                         if not code:
                             continue
-                        ts = sm_prof.get('taken_at_timestamp')
+                        typename = str(sm_prof.get('__typename') or '')
+                        is_video_post = bool(sm_prof.get('is_video')) or typename == 'GraphVideo'
+                        ts = sm_prof.get('taken_at_timestamp') or 0
                         dt_str = datetime.utcfromtimestamp(ts).strftime('%Y-%m-%d') if ts else datetime.utcnow().strftime('%Y-%m-%d')
                         edges = sm_prof.get('edge_media_to_caption', {}).get('edges', [])
                         cap = edges[0].get('node', {}).get('text', '') if edges else ''
-                        first_line = cap.splitlines()[0].strip()[:60] if cap else 'Sorèva Instagram Reel'
+                        first_line = cap.splitlines()[0].strip()[:60] if cap else 'Sorèva Instagram Edit'
                         likes_cnt = sm_prof.get('edge_liked_by', {}).get('count', 0) or 120
                         vid_disk = os.path.join(reels_dir, f"reel_{code}.mp4")
                         img_disk = os.path.join(reels_dir, f"reel_{code}_poster.jpg")
                         if not os.path.exists(vid_disk) or not os.path.exists(img_disk):
+                            v_u = ''
+                            i_u = sm_prof.get('display_url', '') or ''
+                            embed_paths = (
+                                [f"/reel/{code}/embed/captioned/", f"/p/{code}/embed/captioned/"]
+                                if is_video_post
+                                else [f"/p/{code}/embed/captioned/", f"/reel/{code}/embed/captioned/"]
+                            )
+                            for ep in embed_paths:
+                                try:
+                                    r_req = urllib.request.Request(f"https://www.instagram.com{ep}", headers=ig_headers)
+                                    with ig_opener.open(r_req, timeout=6) as rresp:
+                                        rhtml = rresp.read().decode('utf-8', errors='ignore')
+                                    m_rctx = re.search(r'contextJSON"?:\s*("(?:\\.|[^"\\])*")', rhtml)
+                                    if m_rctx:
+                                        sm_reel = json.loads(json.loads(m_rctx.group(1))).get('gql_data', {}).get('shortcode_media', {})
+                                        v_u = sm_reel.get('video_url', '') or ''
+                                        # If carousel (GraphSidecar), check child slides for a video_url
+                                        if not v_u and sm_reel.get('edge_sidecar_to_children'):
+                                            for ch in sm_reel.get('edge_sidecar_to_children', {}).get('edges', []):
+                                                ch_node = (ch or {}).get('node') or {}
+                                                if ch_node.get('video_url'):
+                                                    v_u = ch_node.get('video_url')
+                                                    break
+                                        i_u = sm_reel.get('display_url', '') or i_u
+                                        if not cap:
+                                            r_edges = sm_reel.get('edge_media_to_caption', {}).get('edges', [])
+                                            if r_edges:
+                                                cap = r_edges[0].get('node', {}).get('text', '')
+                                                first_line = cap.splitlines()[0].strip()[:60] if cap else first_line
+                                        break
+                                except Exception:
+                                    continue
                             try:
-                                r_req = urllib.request.Request(f"https://www.instagram.com/reel/{code}/embed/captioned/", headers=ig_headers)
-                                with ig_opener.open(r_req, timeout=6) as rresp:
-                                    rhtml = rresp.read().decode('utf-8', errors='ignore')
-                                m_rctx = re.search(r'contextJSON"?:\s*("(?:\\.|[^"\\])*")', rhtml)
-                                if m_rctx:
-                                    sm_reel = json.loads(json.loads(m_rctx.group(1))).get('gql_data', {}).get('shortcode_media', {})
-                                    v_u = sm_reel.get('video_url', '')
-                                    i_u = sm_reel.get('display_url', '') or sm_prof.get('display_url', '')
-                                    if v_u and not os.path.exists(vid_disk):
-                                        with urllib.request.urlopen(urllib.request.Request(v_u, headers={'User-Agent': 'Mozilla/5.0'}), timeout=12, context=ssl_ctx) as vr:
-                                            with open(vid_disk, 'wb') as vf:
-                                                vf.write(vr.read())
-                                    if i_u and not os.path.exists(img_disk):
-                                        with urllib.request.urlopen(urllib.request.Request(i_u, headers={'User-Agent': 'Mozilla/5.0'}), timeout=10, context=ssl_ctx) as ir:
-                                            with open(img_disk, 'wb') as imf:
-                                                imf.write(ir.read())
-                                    if os.path.exists(img_disk):
-                                        _ensure_reel_poster_webp(img_disk)
+                                if v_u and not os.path.exists(vid_disk):
+                                    with urllib.request.urlopen(urllib.request.Request(v_u, headers={'User-Agent': 'Mozilla/5.0'}), timeout=12, context=ssl_ctx) as vr:
+                                        with open(vid_disk, 'wb') as vf:
+                                            vf.write(vr.read())
+                                if i_u and not os.path.exists(img_disk):
+                                    with urllib.request.urlopen(urllib.request.Request(i_u, headers={'User-Agent': 'Mozilla/5.0'}), timeout=10, context=ssl_ctx) as ir:
+                                        with open(img_disk, 'wb') as imf:
+                                            imf.write(ir.read())
+                                if os.path.exists(img_disk):
+                                    _ensure_reel_poster_webp(img_disk)
                             except Exception:
                                 pass
                         elif os.path.exists(img_disk):
                             _ensure_reel_poster_webp(img_disk)
-                        if os.path.exists(vid_disk):
+
+                        has_vid = os.path.exists(vid_disk)
+                        has_img = os.path.exists(img_disk)
+                        if has_vid or has_img:
+                            media_type = "video" if has_vid else ("carousel" if typename == "GraphSidecar" else ("reel_preview" if is_video_post else "image"))
+                            link_seg = "reel" if is_video_post else "p"
                             reels.append({
                                 "id": str(sm_prof.get('id') or f"ig_{code}"),
                                 "shortcode": code,
-                                "type": "video",
+                                "type": media_type,
                                 "title": first_line,
                                 "caption": cap or first_line,
-                                "videoUrl": f"/assets/reels/reel_{code}.mp4",
-                                "rawVideoUrl": f"/assets/reels/reel_{code}.mp4",
-                                "thumbnail": f"/assets/reels/reel_{code}_poster.jpg" if os.path.exists(img_disk) else "/assets/reels/reel_1_poster.jpg",
-                                "permalink": f"https://www.instagram.com/reel/{code}/",
+                                "videoUrl": f"/assets/reels/reel_{code}.mp4" if has_vid else "",
+                                "rawVideoUrl": f"/assets/reels/reel_{code}.mp4" if has_vid else "",
+                                "thumbnail": f"/assets/reels/reel_{code}_poster.jpg" if has_img else "/assets/reels/reel_1_poster.jpg",
+                                "permalink": f"https://www.instagram.com/{link_seg}/{code}/",
                                 "views": f"{likes_cnt * 18 + 240:,}",
                                 "likes": f"{likes_cnt:,}",
-                                "date": dt_str
+                                "date": dt_str,
+                                "timestamp": int(ts) if ts else 0
                             })
             except Exception as pub_err:
                 print(f"[Instagram Public Embed Notice] {pub_err}")
@@ -22003,22 +22035,30 @@ def sync_instagram_reels_data(override_token='', override_account_id='', overrid
         ]
 
         seen_permalinks = {r.get('permalink', '').rstrip('/') for r in reels if r.get('permalink')}
+        seen_codes = {str(r.get('shortcode') or '').strip() for r in reels if r.get('shortcode')}
         for existing_r in sd.get('instagram', []):
-            v_url = existing_r.get('videoUrl', '')
-            if 'fbcdn.net' in v_url or 'cdninstagram.com' in v_url:
+            v_url = existing_r.get('videoUrl', '') or ''
+            t_url = existing_r.get('thumbnail', '') or ''
+            if 'fbcdn.net' in v_url or 'cdninstagram.com' in v_url or 'fbcdn.net' in t_url or 'cdninstagram.com' in t_url:
                 continue
             p_link = existing_r.get('permalink', '').rstrip('/')
-            if v_url and p_link not in seen_permalinks:
+            e_code = str(existing_r.get('shortcode') or '').strip()
+            if (v_url or t_url) and p_link not in seen_permalinks and (not e_code or e_code not in seen_codes):
                 reels.append(existing_r)
                 seen_permalinks.add(p_link)
+                if e_code:
+                    seen_codes.add(e_code)
 
         for c_reel in canonical_local_reels:
             p_link = c_reel.get('permalink', '').rstrip('/')
-            if p_link not in seen_permalinks:
+            c_code = str(c_reel.get('shortcode') or '').strip()
+            if p_link not in seen_permalinks and (not c_code or c_code not in seen_codes):
                 reels.append(c_reel)
                 seen_permalinks.add(p_link)
+                if c_code:
+                    seen_codes.add(c_code)
 
-        reels.sort(key=lambda r: r.get('date', ''), reverse=True)
+        reels.sort(key=lambda r: (r.get('date', ''), int(r.get('timestamp') or 0)), reverse=True)
 
         now_utc = datetime.utcnow()
         now_ist = datetime.now(_IST_TZ)
@@ -22091,27 +22131,23 @@ def sync_instagram_reels_data(override_token='', override_account_id='', overrid
 def _instagram_daily_auto_sync_worker():
     print("[Instagram Real-Time Watcher] Background live new-video detector & webhook worker started.")
     _backfill_all_reel_posters_webp()
+    first_pass = True
     while True:
         try:
-            time.sleep(20)
+            time.sleep(6 if first_pass else 20)
+            first_pass = False
             sd = get_stored_metadata() or {}
             insta_settings = sd.get('settings', {}).get('instagram', {})
             if not insta_settings.get('autoSync', True):
                 continue
 
-            # Seed known shortcodes from stored reels + local assets/reels files once on startup
+            # Seed known shortcodes ONLY from posts actually stored in sd['instagram'] (never orphaned disk files!)
             if not _INSTAGRAM_RUNTIME_WATCH_STATE.get('initialized'):
                 with _INSTAGRAM_WATCH_LOCK:
                     for it in (sd.get('instagram') or []):
                         sc = str((it or {}).get('shortcode') or '').strip()
                         if sc:
                             _INSTAGRAM_RUNTIME_WATCH_STATE['seenShortcodes'].add(sc)
-                    reels_dir = os.path.join(BASE_DIR, 'assets', 'reels')
-                    if os.path.isdir(reels_dir):
-                        for fn in os.listdir(reels_dir):
-                            m_fn = re.match(r'^reel_([A-Za-z0-9_-]{8,16})(?:_poster)?\.(?:mp4|jpg|webp)$', fn)
-                            if m_fn:
-                                _INSTAGRAM_RUNTIME_WATCH_STATE['seenShortcodes'].add(m_fn.group(1))
                     _INSTAGRAM_RUNTIME_WATCH_STATE['initialized'] = True
 
             mode = str(insta_settings.get('autoSyncScheduleMode', 'realtime')).strip() or 'realtime'
@@ -22138,11 +22174,14 @@ def _instagram_daily_auto_sync_worker():
                     if latest_codes:
                         with _INSTAGRAM_WATCH_LOCK:
                             unseen = [c for c in latest_codes if c not in _INSTAGRAM_RUNTIME_WATCH_STATE['seenShortcodes']]
-                            for c in latest_codes:
-                                _INSTAGRAM_RUNTIME_WATCH_STATE['seenShortcodes'].add(c)
                         if unseen:
                             print(f"[Instagram Real-Time Watcher] Detected new Instagram post(s) on @{handle}: {unseen} — syncing immediately!")
-                            sync_instagram_reels_data(trigger_source=f"Auto-Detected New Post ({unseen[0]})")
+                            sync_res = sync_instagram_reels_data(trigger_source=f"Auto-Detected New Post ({unseen[0]})")
+                            synced_codes = {str((it or {}).get('shortcode') or '').strip() for it in (sync_res.get('items') or []) if it}
+                            with _INSTAGRAM_WATCH_LOCK:
+                                for c in synced_codes:
+                                    if c:
+                                        _INSTAGRAM_RUNTIME_WATCH_STATE['seenShortcodes'].add(c)
 
                 # Also run daily full safety reconciliation once per day at autoSyncDailyTime (default 02:00 AM IST)
                 daily_time = str(insta_settings.get('autoSyncDailyTime', '02:00')).strip() or '02:00'
