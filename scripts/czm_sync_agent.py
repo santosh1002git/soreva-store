@@ -245,13 +245,14 @@ def check_stop_requested():
 
 # ─── Profit & Pricing Configuration ──────────────────────────────────
 DEFAULT_PRICING_EXPENSES = {
-    "boxEarringsRingsINR": 60,
-    "boxBanglesPendantsINR": 80,
+    "boxEarringsRingsINR": 100,
+    "boxBanglesPendantsINR": 120,
     "boxNecklaceINR": 150,
-    "boxDefaultINR": 100,
+    "boxDefaultINR": 120,
     "shippingINR": 200,
     "razorpayPct": 2.5,
     "gstPct": 3.0,
+    "mrpAnchorMultiplier": 1.25,
     "monthlyMarketingINR": 15000,
     "monthlyHostingINR": 2000,
     "monthlyAiINR": 2000,
@@ -259,12 +260,12 @@ DEFAULT_PRICING_EXPENSES = {
 }
 
 DEFAULT_PRICING_TIERS = [
-    {"id": "t1", "label": "Under ₹250 (Studs, Rings)",        "minCost": 0,    "maxCost": 250,    "baseFactor": 1.85, "minPureProfit": 220,  "adsTechShare": 180},
-    {"id": "t2", "label": "₹250 – ₹499 (Small Earrings)",     "minCost": 250,  "maxCost": 500,    "baseFactor": 1.75, "minPureProfit": 300,  "adsTechShare": 250},
-    {"id": "t3", "label": "₹500 – ₹999 (Jhumkas, Bangles)",   "minCost": 500,  "maxCost": 1000,   "baseFactor": 1.68, "minPureProfit": 420,  "adsTechShare": 330},
-    {"id": "t4", "label": "₹1,000 – ₹1,999 (Classic Sets)",   "minCost": 1000, "maxCost": 2000,   "baseFactor": 1.62, "minPureProfit": 700,  "adsTechShare": 420},
-    {"id": "t5", "label": "₹2,000 – ₹3,999 (Collar/Festive)", "minCost": 2000, "maxCost": 4000,   "baseFactor": 1.52, "minPureProfit": 1250, "adsTechShare": 550},
-    {"id": "t6", "label": "₹4,000+ (Bridal Necklaces)",       "minCost": 4000, "maxCost": 999999, "baseFactor": 1.48, "minPureProfit": 2100, "adsTechShare": 700},
+    {"id": "t1", "label": "Under ₹250 (Studs, Rings)",        "minCost": 0,    "maxCost": 250,    "baseFactor": 1.25, "minPureProfit": 100, "adsTechShare": 50,  "shippingShare": 50},
+    {"id": "t2", "label": "₹250 – ₹499 (Small Earrings)",     "minCost": 250,  "maxCost": 500,    "baseFactor": 1.25, "minPureProfit": 130, "adsTechShare": 70,  "shippingShare": 50},
+    {"id": "t3", "label": "₹500 – ₹999 (Jhumkas, Bangles)",   "minCost": 500,  "maxCost": 1000,   "baseFactor": 1.25, "minPureProfit": 180, "adsTechShare": 100, "shippingShare": 200},
+    {"id": "t4", "label": "₹1,000 – ₹1,999 (Classic Sets)",   "minCost": 1000, "maxCost": 2000,   "baseFactor": 1.24, "minPureProfit": 280, "adsTechShare": 140, "shippingShare": 200},
+    {"id": "t5", "label": "₹2,000 – ₹3,999 (Collar/Festive)", "minCost": 2000, "maxCost": 4000,   "baseFactor": 1.22, "minPureProfit": 500, "adsTechShare": 200, "shippingShare": 200},
+    {"id": "t6", "label": "₹4,000+ (Bridal Necklaces)",       "minCost": 4000, "maxCost": 999999, "baseFactor": 1.20, "minPureProfit": 850, "adsTechShare": 250, "shippingShare": 200},
 ]
 
 _PRICING_SETTINGS_CACHE = {"mtime": 0, "settings": None}
@@ -388,7 +389,7 @@ def calculate_retail_pricing(wholesale_inr, profit_markup=2.2, profit_flat=0, ca
         ads_tech_share = float(matched_tier.get('adsTechShare', 300))
 
         box_inr = get_category_box_cost_inr(category, exp)
-        shipping_inr = float(exp.get('shippingINR', 200))
+        shipping_inr = float(matched_tier.get('shippingShare', exp.get('shippingINR', 200)))
         rzp_pct = float(exp.get('razorpayPct', 2.5))
         gst_pct = float(exp.get('gstPct', 3.0))
         net_keep = max(0.5, 1.0 - (rzp_pct / 100.0) * (1.0 + gst_pct / 100.0))
@@ -399,13 +400,14 @@ def calculate_retail_pricing(wholesale_inr, profit_markup=2.2, profit_flat=0, ca
             base_100 = int(math.floor(raw_p / 100.0)) * 100
             cands = [base_100 - 1, base_100 + 49, base_100 + 99, base_100 + 149]
             retail = min(cands, key=lambda x: abs(x - raw_p) if x >= raw_p - 15 else 999999999)
-            retail = max(int(retail), 499)
+            retail = max(int(retail), 399)
         else:
             retail = max(int(round(raw_p)), 1)
     else:
         retail = int(round(wholesale * float(profit_markup) + float(profit_flat)))
 
-    orig = int(round(retail * 1.1))
+    mrp_mult = float(((settings or {}).get('pricingExpenses') or {}).get('mrpAnchorMultiplier', 1.25))
+    orig = int(round(retail * mrp_mult))
     return retail, orig
 
 
@@ -1394,6 +1396,24 @@ def parse_filter_json_products(raw_products, cat_slug, cat_default, subcat_defau
     if not raw_products or cat_default.lower() in BYPASS_CATEGORIES or cat_slug.lower() in BYPASS_CATEGORIES:
         return []
 
+    # Batch-level currency detection safeguard:
+    # CZMakers India accounts return INR prices (typical median ₹800–₹4,000) even when
+    # `loginCountry` is omitted/non-'india' in the JSON payload. Real USD prices have a
+    # median of ~$10–$60. Using the batch median prevents a catastrophic 62x double-conversion!
+    sample_prices = []
+    for raw in raw_products:
+        if not isinstance(raw, dict):
+            continue
+        try:
+            rp = float(raw.get('afterPrice') or raw.get('productBasePrice') or raw.get('productPrice') or 0.0)
+            if rp > 0:
+                sample_prices.append(rp)
+        except (ValueError, TypeError):
+            pass
+    sample_prices.sort()
+    batch_median_price = sample_prices[len(sample_prices) // 2] if sample_prices else 0.0
+    batch_looks_inr = batch_median_price >= 250.0
+
     products = []
     for raw in raw_products:
         if not isinstance(raw, dict):
@@ -1413,11 +1433,17 @@ def parse_filter_json_products(raw_products, cat_slug, cat_default, subcat_defau
             raw_price = 0.0
 
         login_country = str(raw.get('loginCountry') or '').strip().lower()
+        curr_hint = str(raw.get('currency') or raw.get('currencyCode') or raw.get('currencySymbol') or '').strip().lower()
         if raw_price > 0:
-            if login_country == 'india':
+            if (
+                login_country in ('india', 'in')
+                or any(tok in curr_hint for tok in ('inr', '₹', 'rs'))
+                or batch_looks_inr
+                or raw_price >= 450.0
+            ):
                 wholesale_inr = round(raw_price, 2)
             else:
-                # Non-India session returns USD prices; convert to exact CZMakers INR wholesale price
+                # Genuine non-India USD session; convert to exact CZMakers INR wholesale price
                 wholesale_inr = convert_czm_usd_to_inr(raw_price)
         else:
             wholesale_inr = 0.0
@@ -1513,7 +1539,7 @@ def parse_category_cards(html, cat_slug, cat_default, subcat_default, profit_mar
             except ValueError:
                 wholesale_inr = 0.0
         elif raw_price > 0:
-            if page_currency == "INR":
+            if page_currency == "INR" or raw_price >= 450.0:
                 wholesale_inr = round(raw_price, 2)
             else:
                 wholesale_inr = convert_czm_usd_to_inr(raw_price)
@@ -3133,6 +3159,11 @@ def run_czm_coworker_agent(mode="full_discovery", max_pages=0, remove_missing=Fa
     crawl_lock = threading.Lock()
     fully_exhausted_categories = set()
     fully_exhausted_subcategories = set()
+    failed_subcategories = set()
+    subcategory_scan_counts = {}
+    family_subcategories_map = {}
+    for _c_slug, _c_def, _c_name in category_list:
+        family_subcategories_map.setdefault(_c_def.lower(), set()).add(_c_name.lower())
 
     def crawl_category_worker(cat_info, cat_idx):
         nonlocal categories_done, total_scanned_count
@@ -3146,6 +3177,7 @@ def run_czm_coworker_agent(mode="full_discovery", max_pages=0, remove_missing=Fa
 
         cat_seen_pids = set()
         cat_exhausted = False
+        cat_had_error = False
         cat_items = []
         filter_ids = CZM_SLUG_FILTER_IDS.get(cat_slug)
 
@@ -3169,6 +3201,8 @@ def run_czm_coworker_agent(mode="full_discovery", max_pages=0, remove_missing=Fa
                     if step_idx == 1:
                         # Fallback to HTML if /filter JSON unavailable on first request
                         used_json_api = False
+                    else:
+                        cat_had_error = True
                     break
 
                 used_json_api = True
@@ -3222,15 +3256,17 @@ def run_czm_coworker_agent(mode="full_discovery", max_pages=0, remove_missing=Fa
                 html = fetch_category_page(url, ssl_ctx, tracker=tracker)
 
                 if not html:
+                    # Network timeout / error — NEVER treat as exhausted!
+                    cat_had_error = True
                     empty_page_count += 1
                     if empty_page_count >= 2:
-                        cat_exhausted = True
                         break
                     continue
 
                 items = parse_category_cards(html, cat_slug, cat_default, cat_name, profit_markup, profit_flat)
                 if not items:
-                    cat_exhausted = True
+                    if not cat_had_error:
+                        cat_exhausted = True
                     break
 
                 new_in_page = 0
@@ -3242,7 +3278,8 @@ def run_czm_coworker_agent(mode="full_discovery", max_pages=0, remove_missing=Fa
                         cat_items.append(item)
 
                 if new_in_page == 0:
-                    cat_exhausted = True
+                    if not cat_had_error:
+                        cat_exhausted = True
                     break
 
                 time.sleep(PAGE_DELAY)
@@ -3254,10 +3291,15 @@ def run_czm_coworker_agent(mode="full_discovery", max_pages=0, remove_missing=Fa
                 discovered_products[item['id']] = item
             total_scanned_count = len(discovered_products)
             tracker.stats["scanned"] = total_scanned_count
-            if cat_exhausted or (max_pages == 0):
-                fully_exhausted_categories.add(cat_default.lower())
-                fully_exhausted_subcategories.add(cat_name.lower())
-            tracker.log(f"  ✓ {cat_name}: Found {len(cat_seen_pids)} pieces with verified wholesale pricing & category mapping. ({categories_done}/{len(category_list)} subcategories done)")
+            sub_key = cat_name.lower()
+            subcategory_scan_counts[sub_key] = len(cat_seen_pids)
+            if cat_had_error or len(cat_seen_pids) == 0:
+                failed_subcategories.add(sub_key)
+                tracker.log(f"  🛡️ {cat_name}: Scan incomplete/timeout ({len(cat_seen_pids)} pieces, error={cat_had_error}) — existing catalog items in this subcategory will be PRESERVED! ({categories_done}/{len(category_list)} done)")
+            else:
+                if cat_exhausted:
+                    fully_exhausted_subcategories.add(sub_key)
+                tracker.log(f"  ✓ {cat_name}: Found {len(cat_seen_pids)} pieces with verified wholesale pricing & category mapping. ({categories_done}/{len(category_list)} subcategories done)")
 
     with ThreadPoolExecutor(max_workers=2) as executor:
         futures = [executor.submit(crawl_category_worker, cat, idx) for idx, cat in enumerate(category_list, 1)]
@@ -3272,6 +3314,14 @@ def run_czm_coworker_agent(mode="full_discovery", max_pages=0, remove_missing=Fa
             except Exception as e:
                 tracker.log(f"⚠ Category worker error: {e}")
 
+    # Only mark a parent category as fully exhausted if EVERY subcategory in that family succeeded with 0 errors!
+    for fam_key, fam_subs in family_subcategories_map.items():
+        if fam_subs and fam_subs.issubset(fully_exhausted_subcategories) and not (fam_subs & failed_subcategories):
+            fully_exhausted_categories.add(fam_key)
+        else:
+            missing_subs = sorted((fam_subs - fully_exhausted_subcategories) | (fam_subs & failed_subcategories))
+            tracker.log(f"🛡️ Category Family Guard: '{fam_key}' had incomplete subcategories {missing_subs} — excluding parent family from OOS sweep.")
+
     tracker.log(f"\n✨ Total live CZMakers pieces discovered across all categories: {len(discovered_products)}")
 
     # ─── CRITICAL ZERO-DATA-LOSS SAFETY CHECK ──────────────────────────
@@ -3282,6 +3332,16 @@ def run_czm_coworker_agent(mode="full_discovery", max_pages=0, remove_missing=Fa
         )
         conn.close()
         return
+
+    # Guard complete_refresh / wipe_products against partial/timed-out discovery runs
+    if (mode == "complete_refresh" or wipe_products) and failed_subcategories:
+        tracker.log(
+            f"🚨 WIPE GUARD: {len(failed_subcategories)} subcategory scan(s) timed out or returned 0 ({sorted(failed_subcategories)}). "
+            f"Downgrading from wipe to safe incremental merge so NO live products are wiped!"
+        )
+        wipe_products = False
+        if mode == "complete_refresh":
+            mode = "full_discovery"
 
     # Snapshot prior catalog names BEFORE any wipe/category-replace so refreshed stock never reuses prior titles
     prior_wipe_names = set()
@@ -3332,6 +3392,80 @@ def run_czm_coworker_agent(mode="full_discovery", max_pages=0, remove_missing=Fa
             if 'products' in sd:
                 sd['products'] = []
             initial_catalog_size = 0
+
+    # ─── STEP 1.9: 3-Layer Pricing Sanity & Anomaly Validation Gate ────
+    # Prevents currency conversion bugs (e.g. 62x/85x spikes or ÷62 drops) from ever corrupting live prices.
+    PRICE_MIN_WHOLESALE_INR = 30.0
+    PRICE_MAX_WHOLESALE_INR = 40000.0
+    PRICE_MIN_RETAIL_INR = 399
+    PRICE_MAX_RETAIL_INR = 75000
+    PRICE_MAX_RATIO_JUMP = 3.0
+    PRICE_MIN_RATIO_DROP = 0.30
+    BATCH_ANOMALY_ABORT_PCT = 0.20
+
+    def _validate_pricing_batch(disc_prods, exist_db):
+        ratios = []
+        ratio_anomalies = 0
+        abs_anomalies = 0
+        total_priced = 0
+        for cid, item in disc_prods.items():
+            nw = float(item.get('wholesaleINR') or 0.0)
+            np_inr = int(item.get('priceINR') or 0)
+            if nw <= 0:
+                continue
+            total_priced += 1
+            if nw > PRICE_MAX_WHOLESALE_INR or nw < PRICE_MIN_WHOLESALE_INR or np_inr > PRICE_MAX_RETAIL_INR:
+                abs_anomalies += 1
+            rpid = str(item.get('pid') or '').strip()
+            old_rec = exist_db.get(cid) or exist_db.get(rpid)
+            if old_rec:
+                ow = float(old_rec.get('usdWholesale') or 0.0)
+                if ow >= PRICE_MIN_WHOLESALE_INR and ow <= PRICE_MAX_WHOLESALE_INR:
+                    ratio = nw / ow
+                    ratios.append(ratio)
+                    if ratio > PRICE_MAX_RATIO_JUMP or ratio < PRICE_MIN_RATIO_DROP:
+                        ratio_anomalies += 1
+        ratios.sort()
+        med_ratio = ratios[len(ratios) // 2] if ratios else 1.0
+        freeze = False
+        reason = ""
+        if len(ratios) >= 10:
+            anom_pct = ratio_anomalies / float(len(ratios))
+            if med_ratio > 2.50 or med_ratio < 0.40 or anom_pct > BATCH_ANOMALY_ABORT_PCT:
+                freeze = True
+                reason = (
+                    f"median ratio={med_ratio:.2f}x, {ratio_anomalies}/{len(ratios)} "
+                    f"({anom_pct*100:.1f}%) matched items outside [{PRICE_MIN_RATIO_DROP}x, {PRICE_MAX_RATIO_JUMP}x]"
+                )
+        if not freeze and total_priced >= 10:
+            abs_pct = abs_anomalies / float(total_priced)
+            if abs_pct > BATCH_ANOMALY_ABORT_PCT:
+                freeze = True
+                reason = (
+                    f"{abs_anomalies}/{total_priced} ({abs_pct*100:.1f}%) items outside "
+                    f"wholesale bounds [₹{PRICE_MIN_WHOLESALE_INR:.0f}, ₹{PRICE_MAX_WHOLESALE_INR:,.0f}]"
+                )
+        return freeze, reason, med_ratio
+
+    batch_price_freeze, batch_freeze_reason, batch_median_ratio = _validate_pricing_batch(
+        discovered_products, existing_db_products
+    )
+    price_anomaly_blocked_count = 0
+    if batch_price_freeze:
+        tracker.log(
+            f"🚨 PRICING CIRCUIT BREAKER TRIGGERED ({batch_freeze_reason})! "
+            f"Freezing ALL price updates for this run — existing verified catalog prices will be preserved."
+        )
+        try:
+            c.execute("""
+                INSERT INTO audit_log (id, employeeName, action, targetType, targetId, details)
+                VALUES (?, 'Stock Co-Worker Agent', 'Pricing Anomaly Blocked', 'Catalog & Inventory', 'czmakers.com', ?)
+            """, (f"log_price_guard_{int(time.time())}", f"Circuit breaker froze price updates during sync: {batch_freeze_reason}"))
+            conn.commit()
+        except Exception:
+            pass
+    else:
+        tracker.log(f"🛡️ Pricing validation passed (batch median ratio: {batch_median_ratio:.2f}x vs existing catalog).")
 
     # ─── STEP 2: Match Existing Stock & Add New Stock ─────────────────
     tracker.log("⚙️ Synchronizing inventory: updating matched stock, adding new arrivals...")
@@ -3414,6 +3548,32 @@ def run_czm_coworker_agent(mode="full_discovery", max_pages=0, remove_missing=Fa
             existing_id_to_name[str(p['id'])] = p['name']
             if old_gen_nm and old_gen_nm in str(p.get('description') or '') and old_gen_nm != p['name']:
                 p['description'] = p['description'].replace(old_gen_nm, p['name'])
+
+        # Per-item & new-arrival pricing validation guardrail
+        new_w = float(p.get('wholesaleINR') or 0.0)
+        new_ret = int(p.get('priceINR') or 0)
+        abs_price_invalid = (
+            (new_w > 0 and (new_w < PRICE_MIN_WHOLESALE_INR or new_w > PRICE_MAX_WHOLESALE_INR))
+            or (new_ret > 0 and (new_ret < PRICE_MIN_RETAIL_INR or new_ret > PRICE_MAX_RETAIL_INR))
+        )
+        if matched_id:
+            old_rec = existing_db_products.get(matched_id) or existing_db_products.get(czm_id) or sd_by_id.get(matched_id) or {}
+            old_w = float(old_rec.get('usdWholesale') or 0.0)
+            old_ret = int(old_rec.get('priceINR') or 0)
+            old_orig = int(old_rec.get('originalPriceINR') or 0)
+            ratio_invalid = (
+                old_w >= PRICE_MIN_WHOLESALE_INR and old_w <= PRICE_MAX_WHOLESALE_INR and new_w > 0
+                and ((new_w / old_w) > PRICE_MAX_RATIO_JUMP or (new_w / old_w) < PRICE_MIN_RATIO_DROP)
+            )
+            if (batch_price_freeze or abs_price_invalid or ratio_invalid) and old_ret >= PRICE_MIN_RETAIL_INR and old_ret <= PRICE_MAX_RETAIL_INR:
+                p['wholesaleINR'] = old_w
+                p['priceINR'] = old_ret
+                p['originalPriceINR'] = old_orig or int(round(old_ret * 1.1))
+                price_anomaly_blocked_count += 1
+        else:
+            if batch_price_freeze or abs_price_invalid:
+                price_anomaly_blocked_count += 1
+                continue
 
         if matched_id:
             # Record all alias forms of the matched ID so Step 3 never marks matched products as Out of Stock
@@ -3833,7 +3993,10 @@ def run_czm_coworker_agent(mode="full_discovery", max_pages=0, remove_missing=Fa
     conn.commit()
     tracker.stats["updated"] = updated_price_count
     tracker.stats["added"] = new_added_count
+    tracker.stats["priceAnomaliesBlocked"] = price_anomaly_blocked_count
     tracker.log(f"✓ Stock matched & synced: {updated_price_count} existing pieces refreshed, {new_added_count} new stock arrivals added.")
+    if price_anomaly_blocked_count > 0:
+        tracker.log(f"🛡️ Pricing Guardrail: Blocked {price_anomaly_blocked_count} abnormal price change(s) and preserved verified catalog prices.")
 
     # ─── STEP 3: Handle Unmatched Stock (Mark as Out of Stock) ──────────
     tracker.log("🔍 Identifying stock not matching CZMakers live website data...")
@@ -3916,20 +4079,109 @@ def run_czm_coworker_agent(mode="full_discovery", max_pages=0, remove_missing=Fa
                     except Exception:
                         pass
         else:
-            # SAFETY GUARD: If this was a partial/page-limited scan, DO NOT mark unscanned products as Out of Stock!
-            if mode == "complete_refresh" and (max_pages == 0) and (not target_cat or target_cat == 'all'):
+            # ─── TRIPLE-LAYER CATEGORY COLLAPSE & OOS CIRCUIT BREAKER ─────────
+            # 1. Per-Subcategory 50% Collapse Floor: if a subcategory returned <50% of its currently
+            #    active items, refuse to mark missing pieces OOS (partial timeout / upstream hiccup).
+            active_by_sub = {}
+            active_by_cat = {}
+            total_active_catalog = 0
+            for _p in (sd_products or []):
+                if not isinstance(_p, dict):
+                    continue
+                if _p.get('disabled') or _p.get('active') in (0, False) or str(_p.get('stockStatus') or '').lower() in ('out of stock', 'out_of_stock', 'disabled'):
+                    continue
+                total_active_catalog += 1
+                _ck = str(_p.get('category') or '').strip().lower()
+                _sk = str(_p.get('subCategory') or '').strip().lower()
+                if _ck:
+                    active_by_cat[_ck] = active_by_cat.get(_ck, 0) + 1
+                if _sk:
+                    active_by_sub[_sk] = active_by_sub.get(_sk, 0) + 1
+
+            safe_exhausted_subs = set(fully_exhausted_subcategories)
+            safe_exhausted_cats = set(fully_exhausted_categories)
+            for _sub_k, _exist_cnt in active_by_sub.items():
+                if _exist_cnt >= 10:
+                    _scan_cnt = subcategory_scan_counts.get(_sub_k, 0)
+                    if _sub_k in safe_exhausted_subs and _scan_cnt < (_exist_cnt * 0.50):
+                        safe_exhausted_subs.discard(_sub_k)
+                        failed_subcategories.add(_sub_k)
+                        tracker.log(
+                            f"  🛡️ SUBCATEGORY COLLAPSE GUARD: '{_sub_k}' returned only {_scan_cnt}/{_exist_cnt} (<50%) — preserving all existing stock!"
+                        )
+            for _fam_k, _fam_subs in family_subcategories_map.items():
+                if _fam_k in safe_exhausted_cats and (_fam_subs & failed_subcategories):
+                    safe_exhausted_cats.discard(_fam_k)
+
+            # 2. Only consider products whose exact subcategory OR fully-intact parent category was cleanly exhausted
+            if mode == "complete_refresh" and (max_pages == 0) and (not target_cat or target_cat == 'all') and not failed_subcategories:
                 missing_to_mark = unmatched_db_ids
             else:
                 missing_to_mark = [
                     db_id for db_id in unmatched_db_ids
                     if (
-                        str(existing_db_products.get(db_id, {}).get('category', '')).lower() in fully_exhausted_categories
-                        or str(inventory_by_id.get(db_id, {}).get('category', '')).lower() in fully_exhausted_categories
-                        or str(sd_by_id.get(db_id, {}).get('category', '')).lower() in fully_exhausted_categories
-                        or str(existing_db_products.get(db_id, {}).get('subCategory', '')).lower() in fully_exhausted_subcategories
+                        str(existing_db_products.get(db_id, {}).get('subCategory', '')).strip().lower() in safe_exhausted_subs
+                        or str(sd_by_id.get(db_id, {}).get('subCategory', '')).strip().lower() in safe_exhausted_subs
+                        or (
+                            not str(existing_db_products.get(db_id, {}).get('subCategory', '') or sd_by_id.get(db_id, {}).get('subCategory', '')).strip()
+                            and (
+                                str(existing_db_products.get(db_id, {}).get('category', '')).strip().lower() in safe_exhausted_cats
+                                or str(sd_by_id.get(db_id, {}).get('category', '')).strip().lower() in safe_exhausted_cats
+                            )
+                        )
                     )
                 ]
-                tracker.log(f"  Safeguard active: Preserving stock status for {len(unmatched_db_ids) - len(missing_to_mark)} unscanned products in catalog.")
+
+            # 3. Global & Per-Category OOS Circuit Breaker: never allow >25% of live catalog
+            #    or >50% of any core category to be disabled in a single automated refresh!
+            if missing_to_mark and total_active_catalog >= 200:
+                cat_drops = {}
+                active_missing_cnt = 0
+                for _mid in missing_to_mark:
+                    _ref = sd_by_id.get(_mid) or existing_db_products.get(_mid) or {}
+                    if _ref.get('disabled') or _ref.get('active') in (0, False) or str(_ref.get('stockStatus') or '').lower() in ('out of stock', 'out_of_stock', 'disabled'):
+                        continue
+                    active_missing_cnt += 1
+                    _ck = str(_ref.get('category') or '').strip().lower()
+                    if _ck:
+                        cat_drops[_ck] = cat_drops.get(_ck, 0) + 1
+
+                # Block any individual category dropping >50%
+                blocked_cats = set()
+                for _ck, _drop_cnt in cat_drops.items():
+                    _base_cnt = active_by_cat.get(_ck, 0)
+                    if _base_cnt >= 20 and _drop_cnt > (_base_cnt * 0.50):
+                        blocked_cats.add(_ck)
+                        tracker.log(
+                            f"  🚨 CATEGORY OOS CIRCUIT BREAKER: Blocked disabling {_drop_cnt}/{_base_cnt} active '{_ck}' pieces (>50% drop)!"
+                        )
+                if blocked_cats:
+                    missing_to_mark = [
+                        _mid for _mid in missing_to_mark
+                        if str((sd_by_id.get(_mid) or existing_db_products.get(_mid) or {}).get('category') or '').strip().lower() not in blocked_cats
+                    ]
+                    active_missing_cnt = sum(
+                        1 for _mid in missing_to_mark
+                        if not ((sd_by_id.get(_mid) or existing_db_products.get(_mid) or {}).get('disabled'))
+                        and str((sd_by_id.get(_mid) or existing_db_products.get(_mid) or {}).get('stockStatus') or '').lower() not in ('out of stock', 'out_of_stock', 'disabled')
+                    )
+
+                if active_missing_cnt > (total_active_catalog * 0.25):
+                    tracker.log(
+                        f"  🚨 GLOBAL OOS CIRCUIT BREAKER TRIGGERED: Attempted to mark {active_missing_cnt}/{total_active_catalog} (>25%) active products Out of Stock in one run! "
+                        f"FREEZING OOS sweep — preserving 100% of live inventory."
+                    )
+                    try:
+                        c.execute("""
+                            INSERT INTO audit_log (id, employeeName, action, targetType, targetId, details)
+                            VALUES (?, 'Stock Co-Worker Agent', 'OOS Circuit Breaker Triggered', 'Catalog & Inventory', 'czmakers.com', ?)
+                        """, (f"log_oos_guard_{int(time.time())}", f"Froze OOS sweep of {active_missing_cnt}/{total_active_catalog} active products due to upstream timeout/collapse."))
+                        conn.commit()
+                    except Exception:
+                        pass
+                    missing_to_mark = []
+
+            tracker.log(f"  Safeguard active: Preserving stock status for {len(unmatched_db_ids) - len(missing_to_mark)} unscanned/protected products in catalog.")
 
     if missing_to_mark:
         tracker.log(f"🔴 Marking {len(missing_to_mark)} non-matching pieces as Out of Stock (inventory preserved, never deleted)...")
