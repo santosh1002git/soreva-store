@@ -3159,6 +3159,11 @@ def run_czm_coworker_agent(mode="full_discovery", max_pages=0, remove_missing=Fa
     crawl_lock = threading.Lock()
     fully_exhausted_categories = set()
     fully_exhausted_subcategories = set()
+    failed_subcategories = set()
+    subcategory_scan_counts = {}
+    family_subcategories_map = {}
+    for _c_slug, _c_def, _c_name in category_list:
+        family_subcategories_map.setdefault(_c_def.lower(), set()).add(_c_name.lower())
 
     def crawl_category_worker(cat_info, cat_idx):
         nonlocal categories_done, total_scanned_count
@@ -3172,6 +3177,7 @@ def run_czm_coworker_agent(mode="full_discovery", max_pages=0, remove_missing=Fa
 
         cat_seen_pids = set()
         cat_exhausted = False
+        cat_had_error = False
         cat_items = []
         filter_ids = CZM_SLUG_FILTER_IDS.get(cat_slug)
 
@@ -3195,6 +3201,8 @@ def run_czm_coworker_agent(mode="full_discovery", max_pages=0, remove_missing=Fa
                     if step_idx == 1:
                         # Fallback to HTML if /filter JSON unavailable on first request
                         used_json_api = False
+                    else:
+                        cat_had_error = True
                     break
 
                 used_json_api = True
@@ -3248,15 +3256,17 @@ def run_czm_coworker_agent(mode="full_discovery", max_pages=0, remove_missing=Fa
                 html = fetch_category_page(url, ssl_ctx, tracker=tracker)
 
                 if not html:
+                    # Network timeout / error — NEVER treat as exhausted!
+                    cat_had_error = True
                     empty_page_count += 1
                     if empty_page_count >= 2:
-                        cat_exhausted = True
                         break
                     continue
 
                 items = parse_category_cards(html, cat_slug, cat_default, cat_name, profit_markup, profit_flat)
                 if not items:
-                    cat_exhausted = True
+                    if not cat_had_error:
+                        cat_exhausted = True
                     break
 
                 new_in_page = 0
@@ -3268,7 +3278,8 @@ def run_czm_coworker_agent(mode="full_discovery", max_pages=0, remove_missing=Fa
                         cat_items.append(item)
 
                 if new_in_page == 0:
-                    cat_exhausted = True
+                    if not cat_had_error:
+                        cat_exhausted = True
                     break
 
                 time.sleep(PAGE_DELAY)
@@ -3280,10 +3291,15 @@ def run_czm_coworker_agent(mode="full_discovery", max_pages=0, remove_missing=Fa
                 discovered_products[item['id']] = item
             total_scanned_count = len(discovered_products)
             tracker.stats["scanned"] = total_scanned_count
-            if cat_exhausted or (max_pages == 0):
-                fully_exhausted_categories.add(cat_default.lower())
-                fully_exhausted_subcategories.add(cat_name.lower())
-            tracker.log(f"  ✓ {cat_name}: Found {len(cat_seen_pids)} pieces with verified wholesale pricing & category mapping. ({categories_done}/{len(category_list)} subcategories done)")
+            sub_key = cat_name.lower()
+            subcategory_scan_counts[sub_key] = len(cat_seen_pids)
+            if cat_had_error or len(cat_seen_pids) == 0:
+                failed_subcategories.add(sub_key)
+                tracker.log(f"  🛡️ {cat_name}: Scan incomplete/timeout ({len(cat_seen_pids)} pieces, error={cat_had_error}) — existing catalog items in this subcategory will be PRESERVED! ({categories_done}/{len(category_list)} done)")
+            else:
+                if cat_exhausted:
+                    fully_exhausted_subcategories.add(sub_key)
+                tracker.log(f"  ✓ {cat_name}: Found {len(cat_seen_pids)} pieces with verified wholesale pricing & category mapping. ({categories_done}/{len(category_list)} subcategories done)")
 
     with ThreadPoolExecutor(max_workers=2) as executor:
         futures = [executor.submit(crawl_category_worker, cat, idx) for idx, cat in enumerate(category_list, 1)]
@@ -3298,6 +3314,14 @@ def run_czm_coworker_agent(mode="full_discovery", max_pages=0, remove_missing=Fa
             except Exception as e:
                 tracker.log(f"⚠ Category worker error: {e}")
 
+    # Only mark a parent category as fully exhausted if EVERY subcategory in that family succeeded with 0 errors!
+    for fam_key, fam_subs in family_subcategories_map.items():
+        if fam_subs and fam_subs.issubset(fully_exhausted_subcategories) and not (fam_subs & failed_subcategories):
+            fully_exhausted_categories.add(fam_key)
+        else:
+            missing_subs = sorted((fam_subs - fully_exhausted_subcategories) | (fam_subs & failed_subcategories))
+            tracker.log(f"🛡️ Category Family Guard: '{fam_key}' had incomplete subcategories {missing_subs} — excluding parent family from OOS sweep.")
+
     tracker.log(f"\n✨ Total live CZMakers pieces discovered across all categories: {len(discovered_products)}")
 
     # ─── CRITICAL ZERO-DATA-LOSS SAFETY CHECK ──────────────────────────
@@ -3308,6 +3332,16 @@ def run_czm_coworker_agent(mode="full_discovery", max_pages=0, remove_missing=Fa
         )
         conn.close()
         return
+
+    # Guard complete_refresh / wipe_products against partial/timed-out discovery runs
+    if (mode == "complete_refresh" or wipe_products) and failed_subcategories:
+        tracker.log(
+            f"🚨 WIPE GUARD: {len(failed_subcategories)} subcategory scan(s) timed out or returned 0 ({sorted(failed_subcategories)}). "
+            f"Downgrading from wipe to safe incremental merge so NO live products are wiped!"
+        )
+        wipe_products = False
+        if mode == "complete_refresh":
+            mode = "full_discovery"
 
     # Snapshot prior catalog names BEFORE any wipe/category-replace so refreshed stock never reuses prior titles
     prior_wipe_names = set()
@@ -4045,20 +4079,109 @@ def run_czm_coworker_agent(mode="full_discovery", max_pages=0, remove_missing=Fa
                     except Exception:
                         pass
         else:
-            # SAFETY GUARD: If this was a partial/page-limited scan, DO NOT mark unscanned products as Out of Stock!
-            if mode == "complete_refresh" and (max_pages == 0) and (not target_cat or target_cat == 'all'):
+            # ─── TRIPLE-LAYER CATEGORY COLLAPSE & OOS CIRCUIT BREAKER ─────────
+            # 1. Per-Subcategory 50% Collapse Floor: if a subcategory returned <50% of its currently
+            #    active items, refuse to mark missing pieces OOS (partial timeout / upstream hiccup).
+            active_by_sub = {}
+            active_by_cat = {}
+            total_active_catalog = 0
+            for _p in (sd_products or []):
+                if not isinstance(_p, dict):
+                    continue
+                if _p.get('disabled') or _p.get('active') in (0, False) or str(_p.get('stockStatus') or '').lower() in ('out of stock', 'out_of_stock', 'disabled'):
+                    continue
+                total_active_catalog += 1
+                _ck = str(_p.get('category') or '').strip().lower()
+                _sk = str(_p.get('subCategory') or '').strip().lower()
+                if _ck:
+                    active_by_cat[_ck] = active_by_cat.get(_ck, 0) + 1
+                if _sk:
+                    active_by_sub[_sk] = active_by_sub.get(_sk, 0) + 1
+
+            safe_exhausted_subs = set(fully_exhausted_subcategories)
+            safe_exhausted_cats = set(fully_exhausted_categories)
+            for _sub_k, _exist_cnt in active_by_sub.items():
+                if _exist_cnt >= 10:
+                    _scan_cnt = subcategory_scan_counts.get(_sub_k, 0)
+                    if _sub_k in safe_exhausted_subs and _scan_cnt < (_exist_cnt * 0.50):
+                        safe_exhausted_subs.discard(_sub_k)
+                        failed_subcategories.add(_sub_k)
+                        tracker.log(
+                            f"  🛡️ SUBCATEGORY COLLAPSE GUARD: '{_sub_k}' returned only {_scan_cnt}/{_exist_cnt} (<50%) — preserving all existing stock!"
+                        )
+            for _fam_k, _fam_subs in family_subcategories_map.items():
+                if _fam_k in safe_exhausted_cats and (_fam_subs & failed_subcategories):
+                    safe_exhausted_cats.discard(_fam_k)
+
+            # 2. Only consider products whose exact subcategory OR fully-intact parent category was cleanly exhausted
+            if mode == "complete_refresh" and (max_pages == 0) and (not target_cat or target_cat == 'all') and not failed_subcategories:
                 missing_to_mark = unmatched_db_ids
             else:
                 missing_to_mark = [
                     db_id for db_id in unmatched_db_ids
                     if (
-                        str(existing_db_products.get(db_id, {}).get('category', '')).lower() in fully_exhausted_categories
-                        or str(inventory_by_id.get(db_id, {}).get('category', '')).lower() in fully_exhausted_categories
-                        or str(sd_by_id.get(db_id, {}).get('category', '')).lower() in fully_exhausted_categories
-                        or str(existing_db_products.get(db_id, {}).get('subCategory', '')).lower() in fully_exhausted_subcategories
+                        str(existing_db_products.get(db_id, {}).get('subCategory', '')).strip().lower() in safe_exhausted_subs
+                        or str(sd_by_id.get(db_id, {}).get('subCategory', '')).strip().lower() in safe_exhausted_subs
+                        or (
+                            not str(existing_db_products.get(db_id, {}).get('subCategory', '') or sd_by_id.get(db_id, {}).get('subCategory', '')).strip()
+                            and (
+                                str(existing_db_products.get(db_id, {}).get('category', '')).strip().lower() in safe_exhausted_cats
+                                or str(sd_by_id.get(db_id, {}).get('category', '')).strip().lower() in safe_exhausted_cats
+                            )
+                        )
                     )
                 ]
-                tracker.log(f"  Safeguard active: Preserving stock status for {len(unmatched_db_ids) - len(missing_to_mark)} unscanned products in catalog.")
+
+            # 3. Global & Per-Category OOS Circuit Breaker: never allow >25% of live catalog
+            #    or >50% of any core category to be disabled in a single automated refresh!
+            if missing_to_mark and total_active_catalog >= 200:
+                cat_drops = {}
+                active_missing_cnt = 0
+                for _mid in missing_to_mark:
+                    _ref = sd_by_id.get(_mid) or existing_db_products.get(_mid) or {}
+                    if _ref.get('disabled') or _ref.get('active') in (0, False) or str(_ref.get('stockStatus') or '').lower() in ('out of stock', 'out_of_stock', 'disabled'):
+                        continue
+                    active_missing_cnt += 1
+                    _ck = str(_ref.get('category') or '').strip().lower()
+                    if _ck:
+                        cat_drops[_ck] = cat_drops.get(_ck, 0) + 1
+
+                # Block any individual category dropping >50%
+                blocked_cats = set()
+                for _ck, _drop_cnt in cat_drops.items():
+                    _base_cnt = active_by_cat.get(_ck, 0)
+                    if _base_cnt >= 20 and _drop_cnt > (_base_cnt * 0.50):
+                        blocked_cats.add(_ck)
+                        tracker.log(
+                            f"  🚨 CATEGORY OOS CIRCUIT BREAKER: Blocked disabling {_drop_cnt}/{_base_cnt} active '{_ck}' pieces (>50% drop)!"
+                        )
+                if blocked_cats:
+                    missing_to_mark = [
+                        _mid for _mid in missing_to_mark
+                        if str((sd_by_id.get(_mid) or existing_db_products.get(_mid) or {}).get('category') or '').strip().lower() not in blocked_cats
+                    ]
+                    active_missing_cnt = sum(
+                        1 for _mid in missing_to_mark
+                        if not ((sd_by_id.get(_mid) or existing_db_products.get(_mid) or {}).get('disabled'))
+                        and str((sd_by_id.get(_mid) or existing_db_products.get(_mid) or {}).get('stockStatus') or '').lower() not in ('out of stock', 'out_of_stock', 'disabled')
+                    )
+
+                if active_missing_cnt > (total_active_catalog * 0.25):
+                    tracker.log(
+                        f"  🚨 GLOBAL OOS CIRCUIT BREAKER TRIGGERED: Attempted to mark {active_missing_cnt}/{total_active_catalog} (>25%) active products Out of Stock in one run! "
+                        f"FREEZING OOS sweep — preserving 100% of live inventory."
+                    )
+                    try:
+                        c.execute("""
+                            INSERT INTO audit_log (id, employeeName, action, targetType, targetId, details)
+                            VALUES (?, 'Stock Co-Worker Agent', 'OOS Circuit Breaker Triggered', 'Catalog & Inventory', 'czmakers.com', ?)
+                        """, (f"log_oos_guard_{int(time.time())}", f"Froze OOS sweep of {active_missing_cnt}/{total_active_catalog} active products due to upstream timeout/collapse."))
+                        conn.commit()
+                    except Exception:
+                        pass
+                    missing_to_mark = []
+
+            tracker.log(f"  Safeguard active: Preserving stock status for {len(unmatched_db_ids) - len(missing_to_mark)} unscanned/protected products in catalog.")
 
     if missing_to_mark:
         tracker.log(f"🔴 Marking {len(missing_to_mark)} non-matching pieces as Out of Stock (inventory preserved, never deleted)...")
