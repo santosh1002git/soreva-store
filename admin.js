@@ -808,7 +808,7 @@ function switchTab(tabName) {
     if (tabName === 'customers') fetchCustomers();
     if (tabName === 'abandoned-carts' && typeof loadAbandonedCarts === 'function') loadAbandonedCarts();
     if (tabName === 'database') fetchDatabaseInfo();
-    if (tabName === 'instagram') { renderInstagramGrid(); loadInstagramSettingsForm(); }
+    if (tabName === 'instagram') { renderInstagramGrid(); loadInstagramSettingsForm(); if (typeof loadInstagramPublishQueue === 'function') loadInstagramPublishQueue(); }
     if (tabName === 'settings' || tabName === 'payments') loadRazorpaySettings();
     if (tabName === 'meta-pixel' && typeof loadMetaPixelSettings === 'function') loadMetaPixelSettings();
     if (tabName === 'google-seo' && typeof loadGoogleSeoWorkspace === 'function') loadGoogleSeoWorkspace();
@@ -15700,3 +15700,142 @@ async function handleSaveOccasionCard(e) {
     }
 }
 window.handleSaveOccasionCard = handleSaveOccasionCard;
+
+
+// ====================================================
+// INSTAGRAM PUBLISHER & SCHEDULER AGENT UI
+// ====================================================
+async function loadInstagramPublishQueue() {
+    const listEl = document.getElementById('igPublishQueueList');
+    const badgeEl = document.getElementById('igPubTokenBadge');
+    try {
+        const res = await fetch('/api/instagram/publish-queue');
+        const data = await res.json();
+        if (badgeEl) {
+            if (data.hasToken) {
+                badgeEl.innerHTML = `<i class="fa-solid fa-circle-check"></i> Token Ready (@${data.handle || 'soreva_jewels'})`;
+                badgeEl.className = 'insta-status-pill ready';
+            } else {
+                badgeEl.innerHTML = `<i class="fa-solid fa-triangle-exclamation"></i> Meta Token Needed`;
+                badgeEl.className = 'insta-status-pill';
+            }
+        }
+        if (!listEl) return;
+        const queue = Array.isArray(data.queue) ? data.queue : [];
+        if (queue.length === 0) {
+            listEl.innerHTML = '<div style="font-size: 0.8rem; color: var(--admin-text-muted);">No scheduled or published posts yet. Use the form above to publish now or schedule a post.</div>';
+            return;
+        }
+        listEl.innerHTML = queue.map(item => {
+            const st = (item.status || 'scheduled').toLowerCase();
+            const color = st === 'published' ? '#34d399' : (st === 'failed' ? '#f87171' : '#f4c6cf');
+            const linkHtml = item.permalink ? `<a href="${item.permalink}" target="_blank" style="color: #f4c6cf; font-size: 0.76rem; margin-left: 8px;">View Post ↗</a>` : '';
+            const errHtml = item.error ? `<div style="font-size: 0.74rem; color: #f87171; margin-top: 3px;">${String(item.error).replace(/</g, '&lt;')}</div>` : '';
+            const title = (item.productName || item.skuId || item.mediaType || 'Instagram Post').replace(/</g, '&lt;');
+            const capPreview = (item.caption || '').slice(0, 110).replace(/</g, '&lt;');
+            return `
+                <div style="display:flex; justify-content:space-between; align-items:flex-start; gap:10px; padding:10px 12px; border-radius:8px; background:rgba(255,255,255,0.03); border:1px solid rgba(255,255,255,0.08);">
+                    <div style="flex:1; min-width:0;">
+                        <div style="display:flex; align-items:center; gap:8px; flex-wrap:wrap;">
+                            <span style="font-size:0.72rem; font-weight:700; text-transform:uppercase; color:${color};">${st}</span>
+                            <span style="font-size:0.74rem; color:var(--admin-text-muted);">${item.mediaType || 'IMAGE'}</span>
+                            <strong style="font-size:0.84rem; color:var(--admin-text);">${title}</strong>
+                            <span style="font-size:0.74rem; color:var(--admin-text-muted);">${item.publishedAtIST || item.scheduledAtIST || ''}</span>
+                            ${linkHtml}
+                        </div>
+                        <div style="font-size:0.76rem; color:var(--admin-text-muted); margin-top:4px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;">${capPreview}</div>
+                        ${errHtml}
+                    </div>
+                    <button type="button" class="btn-admin-outline" onclick="deleteIgScheduleItem('${item.id}')" style="padding:4px 8px; font-size:0.72rem;">Remove</button>
+                </div>`;
+        }).join('');
+    } catch (e) {
+        if (listEl) listEl.innerHTML = '<div style="font-size:0.8rem; color:#f87171;">Could not load Instagram publish queue.</div>';
+    }
+}
+
+async function generateIgAgentCaption() {
+    const skuId = document.getElementById('igPubSkuId')?.value.trim() || '';
+    const mediaType = document.getElementById('igPubMediaType')?.value || 'IMAGE';
+    const mediaInput = document.getElementById('igPubMediaUrl');
+    const capInput = document.getElementById('igPubCaption');
+    try {
+        const res = await fetch('/api/instagram/generate-caption', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ skuId })
+        });
+        const data = await res.json();
+        if (data.success) {
+            if (capInput) capInput.value = data.caption || '';
+            if (mediaInput && !mediaInput.value.trim()) {
+                mediaInput.value = (mediaType === 'REELS' && data.videoUrl) ? data.videoUrl : (data.imageUrl || data.videoUrl || '');
+            }
+            if (typeof showToast === 'function') showToast(`Caption generated for ${data.productName || 'Sorèva'}!`);
+        }
+    } catch (e) {
+        if (typeof showToast === 'function') showToast('Failed to generate caption');
+    }
+}
+
+async function publishToInstagramNow() {
+    const btn = document.getElementById('btnIgPublishNow');
+    const mediaType = document.getElementById('igPubMediaType')?.value || 'IMAGE';
+    const mediaUrl = document.getElementById('igPubMediaUrl')?.value.trim() || '';
+    const caption = document.getElementById('igPubCaption')?.value.trim() || '';
+    const skuId = document.getElementById('igPubSkuId')?.value.trim() || '';
+    if (!mediaUrl) {
+        if (typeof showToast === 'function') showToast('Enter a public HTTPS image or MP4 URL first');
+        return;
+    }
+    if (btn) { btn.disabled = true; btn.innerHTML = '<i class="fa-solid fa-spinner fa-spin"></i> Publishing...'; }
+    try {
+        const res = await fetch('/api/instagram/publish-now', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ mediaType, mediaUrl, caption, skuId })
+        });
+        const data = await res.json();
+        if (typeof showToast === 'function') showToast(data.success ? (data.message || 'Published to Instagram!') : (data.error || 'Publish failed'));
+        loadInstagramPublishQueue();
+    } catch (e) {
+        if (typeof showToast === 'function') showToast('Network error publishing to Instagram');
+    } finally {
+        if (btn) { btn.disabled = false; btn.innerHTML = '<i class="fa-solid fa-rocket"></i> Publish Now to Instagram'; }
+    }
+}
+
+async function scheduleInstagramPost() {
+    const mediaType = document.getElementById('igPubMediaType')?.value || 'IMAGE';
+    const mediaUrl = document.getElementById('igPubMediaUrl')?.value.trim() || '';
+    const caption = document.getElementById('igPubCaption')?.value.trim() || '';
+    const skuId = document.getElementById('igPubSkuId')?.value.trim() || '';
+    const scheduledAt = document.getElementById('igPubScheduleTime')?.value || '';
+    if (!mediaUrl || !scheduledAt) {
+        if (typeof showToast === 'function') showToast('Enter both Media URL and Schedule Date/Time (IST)');
+        return;
+    }
+    try {
+        const res = await fetch('/api/instagram/schedule', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ mediaType, mediaUrl, caption, skuId, scheduledAt })
+        });
+        const data = await res.json();
+        if (typeof showToast === 'function') showToast(data.success ? data.message : (data.error || 'Failed to schedule'));
+        loadInstagramPublishQueue();
+    } catch (e) {
+        if (typeof showToast === 'function') showToast('Failed to schedule post');
+    }
+}
+
+async function deleteIgScheduleItem(id) {
+    try {
+        await fetch('/api/instagram/schedule/delete', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ id })
+        });
+        loadInstagramPublishQueue();
+    } catch (e) {}
+}

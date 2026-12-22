@@ -11022,7 +11022,8 @@ class SorevaHandler(SimpleHTTPRequestHandler):
         _admin_get_exact = {
             '/api/orders', '/api/customers', '/api/invoices', '/api/audit-log',
             '/api/employees', '/api/database/info', '/api/server-info',
-            '/api/inventory', '/api/db/products', '/api/promo-studio/queue'
+            '/api/inventory', '/api/db/products', '/api/promo-studio/queue',
+            '/api/instagram/publish-queue'
         }
         if parsed.path.startswith('/api/admin/') or parsed.path in _admin_get_exact:
             if not verify_admin_request(self):
@@ -11229,6 +11230,21 @@ class SorevaHandler(SimpleHTTPRequestHandler):
                     "nextScheduledSync": schedule_info.get('nextScheduledSync', ''),
                     "nextScheduledSyncLabel": schedule_info.get('nextScheduledSyncLabel', 'Real-Time Auto-Detect (Every 2 min + Instant Webhook)')
                 }
+            })
+            return
+
+        # ----------------------------------------------------
+        # API: Instagram Publisher & Scheduler Queue
+        # ----------------------------------------------------
+        if parsed.path == '/api/instagram/publish-queue':
+            sd = get_stored_metadata() or {}
+            token, acc_id, handle = _resolve_instagram_publish_creds(sd)
+            self._send_json({
+                "success": True,
+                "hasToken": bool(token),
+                "accountId": acc_id,
+                "handle": handle,
+                "queue": _load_instagram_publish_queue()
             })
             return
 
@@ -18922,6 +18938,104 @@ class SorevaHandler(SimpleHTTPRequestHandler):
             return
 
         # ----------------------------------------------------
+        # API: Instagram Publisher & Scheduler Agent Endpoints
+        # ----------------------------------------------------
+        if parsed.path == '/api/instagram/publish-now':
+            media_type = str(payload.get('mediaType') or 'IMAGE').strip().upper()
+            media_url = str(payload.get('mediaUrl') or '').strip()
+            caption = str(payload.get('caption') or '').strip()
+            sku_id = str(payload.get('skuId') or '').strip()
+            product_name = str(payload.get('productName') or '').strip()
+            if not media_url:
+                self._send_json({"success": False, "error": "Public HTTPS media URL is required."}, 400)
+                return
+            res = _publish_to_instagram_graph(
+                media_type=media_type,
+                media_url=media_url,
+                caption=caption,
+                share_to_feed=bool(payload.get('shareToFeed', True))
+            )
+            now_utc = datetime.now(timezone.utc)
+            now_ist = now_utc.astimezone(_IST_TZ)
+            entry = {
+                "id": f"igpub_{int(time.time() * 1000)}",
+                "skuId": sku_id,
+                "productName": product_name,
+                "mediaType": media_type,
+                "mediaUrl": _normalize_public_ig_media_url(media_url),
+                "caption": caption,
+                "status": "published" if res.get("success") else "failed",
+                "mediaId": res.get("mediaId", ""),
+                "permalink": res.get("permalink", ""),
+                "error": res.get("error", ""),
+                "scheduledAtUtc": now_utc.isoformat().replace('+00:00', 'Z'),
+                "scheduledAtIST": now_ist.strftime('%d %b %Y, %I:%M %p IST'),
+                "publishedAtIST": now_ist.strftime('%d %b %Y, %I:%M %p IST') if res.get("success") else ""
+            }
+            with _INSTAGRAM_PUBLISH_LOCK:
+                q = _load_instagram_publish_queue()
+                q.insert(0, entry)
+                _save_instagram_publish_queue(q[:100])
+            res['entry'] = entry
+            self._send_json(res, 200 if res.get('success') else 400)
+            return
+
+        if parsed.path == '/api/instagram/schedule':
+            media_type = str(payload.get('mediaType') or 'IMAGE').strip().upper()
+            media_url = str(payload.get('mediaUrl') or '').strip()
+            caption = str(payload.get('caption') or '').strip()
+            sku_id = str(payload.get('skuId') or '').strip()
+            product_name = str(payload.get('productName') or '').strip()
+            scheduled_local = str(payload.get('scheduledAt') or '').strip()
+            if not media_url or not scheduled_local:
+                self._send_json({"success": False, "error": "Media URL and scheduled date/time are required."}, 400)
+                return
+            try:
+                dt_naive = datetime.strptime(scheduled_local[:16], '%Y-%m-%dT%H:%M')
+                dt_ist = dt_naive.replace(tzinfo=_IST_TZ)
+                dt_utc = dt_ist.astimezone(timezone.utc)
+            except Exception:
+                self._send_json({"success": False, "error": "Invalid scheduled date/time format (use YYYY-MM-DDTHH:MM)."}, 400)
+                return
+            entry = {
+                "id": f"igsched_{int(time.time() * 1000)}",
+                "skuId": sku_id,
+                "productName": product_name,
+                "mediaType": media_type if media_type in ('IMAGE', 'REELS') else 'IMAGE',
+                "mediaUrl": _normalize_public_ig_media_url(media_url),
+                "caption": caption,
+                "status": "scheduled",
+                "mediaId": "",
+                "permalink": "",
+                "error": "",
+                "scheduledAtUtc": dt_utc.isoformat().replace('+00:00', 'Z'),
+                "scheduledAtIST": dt_ist.strftime('%d %b %Y, %I:%M %p IST'),
+                "publishedAtIST": ""
+            }
+            with _INSTAGRAM_PUBLISH_LOCK:
+                q = _load_instagram_publish_queue()
+                q.insert(0, entry)
+                _save_instagram_publish_queue(q[:100])
+            self._send_json({"success": True, "message": f"Scheduled for {entry['scheduledAtIST']}", "entry": entry, "queue": _load_instagram_publish_queue()})
+            return
+
+        if parsed.path == '/api/instagram/schedule/delete':
+            item_id = str(payload.get('id') or '').strip()
+            with _INSTAGRAM_PUBLISH_LOCK:
+                q = [x for x in _load_instagram_publish_queue() if str((x or {}).get('id')) != item_id]
+                _save_instagram_publish_queue(q)
+            self._send_json({"success": True, "queue": q})
+            return
+
+        if parsed.path == '/api/instagram/generate-caption':
+            sku_id = str(payload.get('skuId') or '').strip()
+            product_name = str(payload.get('productName') or '').strip()
+            tone = str(payload.get('tone') or 'luxury').strip()
+            result = _generate_instagram_caption_for_sku(sku_id=sku_id, product_name=product_name, tone=tone)
+            self._send_json(result)
+            return
+
+        # ----------------------------------------------------
         # API: Add Custom Instagram Reel or Video Link
         # ----------------------------------------------------
         if parsed.path == '/api/instagram/reels/add':
@@ -22128,14 +22242,267 @@ def sync_instagram_reels_data(override_token='', override_account_id='', overrid
         }
 
 
+# ====================================================
+# INSTAGRAM PUBLISHER & SCHEDULER AGENT HELPERS
+# ====================================================
+INSTAGRAM_PUBLISH_QUEUE_FILE = os.path.join(DATA_DIR, 'instagram-publish-queue.json')
+_INSTAGRAM_PUBLISH_LOCK = threading.Lock()
+
+
+def _load_instagram_publish_queue():
+    try:
+        if os.path.exists(INSTAGRAM_PUBLISH_QUEUE_FILE):
+            with open(INSTAGRAM_PUBLISH_QUEUE_FILE, 'r', encoding='utf-8') as f:
+                data = json.load(f)
+                return data if isinstance(data, list) else []
+    except Exception:
+        pass
+    return []
+
+
+def _save_instagram_publish_queue(items):
+    os.makedirs(DATA_DIR, exist_ok=True)
+    tmp_path = INSTAGRAM_PUBLISH_QUEUE_FILE + '.tmp'
+    with open(tmp_path, 'w', encoding='utf-8') as f:
+        json.dump(items if isinstance(items, list) else [], f, indent=2, ensure_ascii=False)
+    os.replace(tmp_path, INSTAGRAM_PUBLISH_QUEUE_FILE)
+
+
+def _normalize_public_ig_media_url(raw_url):
+    u = str(raw_url or '').strip()
+    if not u:
+        return ''
+    if u.startswith('http://') or u.startswith('https://'):
+        return u
+    base = (os.environ.get('PUBLIC_BASE_URL') or 'https://www.soreva.in').rstrip('/')
+    if not u.startswith('/'):
+        u = '/' + u
+    return base + u
+
+
+def _resolve_instagram_publish_creds(sd=None, override_token='', override_account_id=''):
+    if sd is None:
+        sd = get_stored_metadata() or {}
+    insta_settings = (sd.get('settings') or {}).get('instagram') or {}
+    raw_token = (
+        (override_token or '').strip()
+        or os.environ.get('META_INSTAGRAM_ACCESS_TOKEN', '').strip()
+        or os.environ.get('META_SYSTEM_USER_ACCESS_TOKEN', '').strip()
+        or (insta_settings.get('metaAccessToken') or '').strip()
+    )
+    if raw_token.startswith('EAIplBm8YawQBStVveBOSRHpc6ZAuePcw'):
+        raw_token = ''
+    account_id = (
+        (override_account_id or '').strip()
+        or (insta_settings.get('instagramAccountId') or '').strip()
+        or '17841439896942804'
+    )
+    handle = (insta_settings.get('handle') or 'soreva_jewels').strip().replace('@', '')
+    return raw_token, account_id, handle
+
+
+def _graph_post_form(url, params, ssl_ctx, timeout=20):
+    encoded = urllib.parse.urlencode(params).encode('utf-8')
+    req = urllib.request.Request(url, data=encoded, method='POST', headers={'User-Agent': 'SorevaStorefront/1.0'})
+    try:
+        with urllib.request.urlopen(req, timeout=timeout, context=ssl_ctx) as resp:
+            return json.loads(resp.read().decode('utf-8')), None
+    except urllib.error.HTTPError as he:
+        err_body = he.read().decode('utf-8', errors='replace')
+        try:
+            err_json = json.loads(err_body)
+            msg = ((err_json.get('error') or {}).get('message')) or err_body
+        except Exception:
+            msg = err_body
+        return None, f"Meta Graph API HTTP {he.code}: {msg}"
+    except Exception as e:
+        return None, str(e)
+
+
+def _publish_to_instagram_graph(media_type='IMAGE', media_url='', caption='', share_to_feed=True, override_token='', override_account_id=''):
+    token, account_id, handle = _resolve_instagram_publish_creds(override_token=override_token, override_account_id=override_account_id)
+    if not token:
+        return {
+            "success": False,
+            "error": "Meta Access Token not configured. Paste a token with instagram_content_publish permission in Instagram Settings above or set META_SYSTEM_USER_ACCESS_TOKEN in .env."
+        }
+    public_url = _normalize_public_ig_media_url(media_url)
+    if not public_url.startswith('https://'):
+        return {"success": False, "error": "Media URL must be a publicly reachable https:// URL for Meta servers to fetch."}
+
+    ssl_ctx = ssl.create_default_context()
+    mtype = 'REELS' if str(media_type).upper() in ('REELS', 'VIDEO', 'REEL') else 'IMAGE'
+
+    create_params = {
+        "caption": caption or "",
+        "access_token": token
+    }
+    if mtype == 'REELS':
+        create_params["media_type"] = "REELS"
+        create_params["video_url"] = public_url
+        create_params["share_to_feed"] = "true" if share_to_feed else "false"
+    else:
+        create_params["image_url"] = public_url
+
+    create_resp, create_err = _graph_post_form(f"https://graph.facebook.com/v19.0/{account_id}/media", create_params, ssl_ctx)
+    if create_err or not create_resp or not create_resp.get('id'):
+        return {"success": False, "error": create_err or "Failed to create Instagram media container."}
+
+    creation_id = create_resp['id']
+
+    if mtype == 'REELS':
+        for _ in range(15):
+            time.sleep(3)
+            try:
+                st_req = urllib.request.Request(
+                    f"https://graph.facebook.com/v19.0/{creation_id}?fields=status_code,status&access_token={urllib.parse.quote(token)}",
+                    headers={'User-Agent': 'SorevaStorefront/1.0'}
+                )
+                with urllib.request.urlopen(st_req, timeout=10, context=ssl_ctx) as st_resp:
+                    st_data = json.loads(st_resp.read().decode('utf-8'))
+                code = str(st_data.get('status_code') or '').upper()
+                if code == 'FINISHED':
+                    break
+                if code in ('ERROR', 'EXPIRED'):
+                    return {"success": False, "error": f"Instagram video processing failed ({code}): {st_data.get('status', '')}"}
+            except Exception:
+                pass
+
+    pub_resp, pub_err = _graph_post_form(
+        f"https://graph.facebook.com/v19.0/{account_id}/media_publish",
+        {"creation_id": creation_id, "access_token": token},
+        ssl_ctx
+    )
+    if pub_err or not pub_resp or not pub_resp.get('id'):
+        return {"success": False, "error": pub_err or "Failed to publish Instagram container."}
+
+    published_id = pub_resp['id']
+    permalink = f"https://www.instagram.com/{handle}/"
+    try:
+        pm_req = urllib.request.Request(
+            f"https://graph.facebook.com/v19.0/{published_id}?fields=permalink&access_token={urllib.parse.quote(token)}",
+            headers={'User-Agent': 'SorevaStorefront/1.0'}
+        )
+        with urllib.request.urlopen(pm_req, timeout=8, context=ssl_ctx) as pm_resp:
+            pm_data = json.loads(pm_resp.read().decode('utf-8'))
+            if pm_data.get('permalink'):
+                permalink = pm_data['permalink']
+    except Exception:
+        pass
+
+    return {
+        "success": True,
+        "mediaId": published_id,
+        "permalink": permalink,
+        "message": f"Published to @{handle}!"
+    }
+
+
+def _generate_instagram_caption_for_sku(sku_id='', product_name='', tone='luxury'):
+    p_name = product_name.strip()
+    p_price = ''
+    p_plating = '24K Gold & Rhodium'
+    p_color = ''
+    p_url = 'https://www.soreva.in'
+    p_img = ''
+    p_vid = ''
+
+    if sku_id:
+        sd = get_stored_data() or {}
+        for p in (sd.get('products') or []):
+            if isinstance(p, dict) and str(p.get('id')) == sku_id:
+                p_name = p_name or p.get('name') or 'Sorèva Creation'
+                if p.get('price'):
+                    p_price = f"₹{int(p['price']):,}"
+                if p.get('plating'):
+                    p_plating = '24K Gold' if 'gold' in str(p['plating']).lower() else str(p['plating'])
+                if p.get('stoneColor'):
+                    p_color = str(p['stoneColor'])
+                p_url = f"https://www.soreva.in/product.html?id={sku_id}"
+                imgs = p.get('images') or []
+                if imgs:
+                    p_img = _normalize_public_ig_media_url(imgs[0])
+                v_raw = str(p.get('videoUrl') or '').strip()
+                if v_raw:
+                    v_fn = v_raw.split('/')[-1]
+                    p_vid = _normalize_public_ig_media_url(f"/api/video/proxy?v={v_fn}")
+                break
+
+    title_line = p_name or 'Sorèva Signature Creation'
+    price_tag = f" ({p_price})" if p_price else ""
+    color_tag = f" in {p_color}" if p_color else ""
+
+    caption = (
+        f"Handcrafted brilliance that commands every room. ✨💎\n\n"
+        f"Meet the {title_line}{color_tag}{price_tag} — crafted with AAA+ Grade Austrian Cubic Zirconia in a 4-prong diamond setting and lustrous {p_plating} finish.\n\n"
+        f"✦ Handcrafted 4-Prong Diamond Setting\n"
+        f"✦ AAA+ Grade Austrian Zirconia\n"
+        f"✦ 100% Skin-Safe & Nickel-Free\n"
+        f"✦ Arrives in our Signature Luxury Gift Box · Express Shipping\n\n"
+        f"🎁 Enjoy Flat 10% OFF your first order — use code: WELCOME10\n"
+        f"💬 Free WhatsApp Outfit Stylist: +91 97411 18940\n\n"
+        f"Shop now → {p_url}\n\n"
+        f"#Soreva #SorevaJewels #HandcraftedJewellery #AAAGradeZirconia #DemiFineJewellery #LuxuryJewelleryIndia #CocktailJewellery #BridalJewellery"
+    )
+    return {
+        "success": True,
+        "caption": caption,
+        "productName": title_line,
+        "imageUrl": p_img,
+        "videoUrl": p_vid,
+        "productUrl": p_url
+    }
+
+
+def _process_due_instagram_publishes():
+    with _INSTAGRAM_PUBLISH_LOCK:
+        queue = _load_instagram_publish_queue()
+        if not queue:
+            return
+        now_utc = datetime.now(timezone.utc)
+        now_ist = now_utc.astimezone(_IST_TZ)
+        changed = False
+        for item in queue:
+            if not isinstance(item, dict) or item.get('status') != 'scheduled':
+                continue
+            sched_iso = str(item.get('scheduledAtUtc') or '').strip()
+            if not sched_iso:
+                continue
+            try:
+                sched_dt = datetime.fromisoformat(sched_iso.replace('Z', '+00:00'))
+            except Exception:
+                continue
+            if sched_dt <= now_utc:
+                print(f"[Instagram Publisher Agent] Publishing scheduled {item.get('mediaType')} ({item.get('id')})...")
+                res = _publish_to_instagram_graph(
+                    media_type=item.get('mediaType', 'IMAGE'),
+                    media_url=item.get('mediaUrl', ''),
+                    caption=item.get('caption', ''),
+                    share_to_feed=True
+                )
+                if res.get('success'):
+                    item['status'] = 'published'
+                    item['mediaId'] = res.get('mediaId', '')
+                    item['permalink'] = res.get('permalink', '')
+                    item['publishedAtIST'] = now_ist.strftime('%d %b %Y, %I:%M %p IST')
+                    item['error'] = ''
+                else:
+                    item['status'] = 'failed'
+                    item['error'] = res.get('error', 'Unknown error')
+                changed = True
+        if changed:
+            _save_instagram_publish_queue(queue)
+
+
 def _instagram_daily_auto_sync_worker():
-    print("[Instagram Real-Time Watcher] Background live new-video detector & webhook worker started.")
+    print("[Instagram Real-Time Watcher] Background live new-video detector, publisher & webhook worker started.")
     _backfill_all_reel_posters_webp()
     first_pass = True
     while True:
         try:
             time.sleep(6 if first_pass else 20)
             first_pass = False
+            _process_due_instagram_publishes()
             sd = get_stored_metadata() or {}
             insta_settings = sd.get('settings', {}).get('instagram', {})
             if not insta_settings.get('autoSync', True):

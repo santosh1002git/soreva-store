@@ -2872,6 +2872,71 @@
                         </div>
                     </div>
 
+                    <!-- INSTAGRAM PUBLISHER & SCHEDULER AGENT -->
+                    <div class="admin-card" style="margin-bottom: 24px; border: 1px solid rgba(244, 198, 207, 0.35);">
+                        <div class="card-header" style="display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 10px;">
+                            <div>
+                                <h4 style="margin: 0;"><i class="fa-solid fa-paper-plane" style="color: #f4c6cf;"></i> Instagram Publisher &amp; Scheduler Agent (@soreva_jewels)</h4>
+                                <span style="font-size: 0.78rem; color: var(--admin-text-muted);">Publish or schedule Feed Posts &amp; Reels directly to Instagram via Meta Graph API (requires <code>instagram_content_publish</code> permission)</span>
+                            </div>
+                            <span id="igPubTokenBadge" class="insta-status-pill ready" style="font-size: 0.76rem;">Checking token...</span>
+                        </div>
+
+                        <div class="form-row-2" style="margin-top: 12px;">
+                            <div class="form-group">
+                                <label>Quick-Load Product SKU (Optional)</label>
+                                <div style="display: flex; gap: 8px;">
+                                    <input type="text" id="igPubSkuId" class="admin-input" placeholder="e.g. czm_51698 or czm_52323">
+                                    <button type="button" class="btn-admin-outline" onclick="generateIgAgentCaption()" style="white-space: nowrap;">
+                                        <i class="fa-solid fa-wand-magic-sparkles"></i> Auto-Fill &amp; Caption
+                                    </button>
+                                </div>
+                            </div>
+                            <div class="form-group">
+                                <label>Post Format *</label>
+                                <select id="igPubMediaType" class="admin-input">
+                                    <option value="IMAGE">Instagram Feed Post (Image)</option>
+                                    <option value="REELS">Instagram Reel (Video MP4)</option>
+                                </select>
+                            </div>
+                        </div>
+
+                        <div class="form-row-2">
+                            <div class="form-group">
+                                <label>Public Media URL (HTTPS Image or MP4) *</label>
+                                <input type="text" id="igPubMediaUrl" class="admin-input" placeholder="https://www.soreva.in/api/img/... or .mp4 URL">
+                            </div>
+                            <div class="form-group">
+                                <label>Schedule Date &amp; Time (IST — Optional for Queue)</label>
+                                <input type="datetime-local" id="igPubScheduleTime" class="admin-input">
+                            </div>
+                        </div>
+
+                        <div class="form-group">
+                            <label>Caption &amp; Hashtags</label>
+                            <textarea id="igPubCaption" class="admin-textarea" rows="5" placeholder="Click 'Auto-Fill & Caption' or write your Sorèva caption with Handcrafted AAA+ Grade Zirconia USPs..."></textarea>
+                        </div>
+
+                        <div style="display: flex; gap: 10px; flex-wrap: wrap; align-items: center;">
+                            <button type="button" class="btn-admin-primary" id="btnIgPublishNow" onclick="publishToInstagramNow()" style="background: linear-gradient(45deg, #f09433, #dc2743);">
+                                <i class="fa-solid fa-rocket"></i> Publish Now to Instagram
+                            </button>
+                            <button type="button" class="btn-admin-outline" onclick="scheduleInstagramPost()">
+                                <i class="fa-regular fa-clock"></i> Add to Scheduled Queue
+                            </button>
+                            <button type="button" class="btn-admin-outline" onclick="loadInstagramPublishQueue()">
+                                <i class="fa-solid fa-rotate"></i> Refresh Queue
+                            </button>
+                        </div>
+
+                        <div style="margin-top: 18px; padding-top: 14px; border-top: 1px solid rgba(255,255,255,0.08);">
+                            <h5 style="margin: 0 0 10px 0; font-size: 0.88rem; color: var(--gold-light);">Scheduled &amp; Published Queue</h5>
+                            <div id="igPublishQueueList" style="display: flex; flex-direction: column; gap: 8px;">
+                                <div style="font-size: 0.8rem; color: var(--admin-text-muted);">Loading queue...</div>
+                            </div>
+                        </div>
+                    </div>
+
                     <!-- ADD REEL LINK MANUALLY -->
                     <div class="admin-card" style="margin-bottom: 24px;">
                         <div class="card-header">
