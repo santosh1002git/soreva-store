@@ -11023,7 +11023,7 @@ class SorevaHandler(SimpleHTTPRequestHandler):
             '/api/orders', '/api/customers', '/api/invoices', '/api/audit-log',
             '/api/employees', '/api/database/info', '/api/server-info',
             '/api/inventory', '/api/db/products', '/api/promo-studio/queue',
-            '/api/instagram/publish-queue'
+            '/api/instagram/publish-queue', '/api/canva/status', '/api/canva/oauth/start'
         }
         if parsed.path.startswith('/api/admin/') or parsed.path in _admin_get_exact:
             if not verify_admin_request(self):
@@ -11246,6 +11246,51 @@ class SorevaHandler(SimpleHTTPRequestHandler):
                 "handle": handle,
                 "queue": _load_instagram_publish_queue()
             })
+            return
+
+        # ----------------------------------------------------
+        # API: Canva Connect Status & OAuth2 PKCE Flow
+        # ----------------------------------------------------
+        if parsed.path == '/api/canva/status':
+            cfg = _load_canva_config()
+            cid = (os.environ.get('CANVA_CLIENT_ID') or cfg.get('clientId') or '').strip()
+            csec = (os.environ.get('CANVA_CLIENT_SECRET') or cfg.get('clientSecret') or '').strip()
+            redir = (os.environ.get('CANVA_REDIRECT_URI') or cfg.get('redirectUri') or 'https://dev.soreva.in/api/canva/oauth/callback').strip()
+            tpl_id = (os.environ.get('CANVA_BRAND_TEMPLATE_ID') or cfg.get('brandTemplateId') or '').strip()
+            connected = bool(cfg.get('accessToken') or cfg.get('refreshToken'))
+            self._send_json({
+                "success": True,
+                "connected": connected,
+                "hasClientCreds": bool(cid and csec),
+                "clientIdMasked": (cid[:6] + '••••') if len(cid) > 6 else ('••••' if cid else ''),
+                "redirectUri": redir,
+                "brandTemplateId": tpl_id
+            })
+            return
+
+        if parsed.path == '/api/canva/oauth/start':
+            auth_url, err = _build_canva_oauth_url()
+            if err:
+                self._send_json({"success": False, "error": err}, 400)
+                return
+            self._send_json({"success": True, "authUrl": auth_url})
+            return
+
+        if parsed.path == '/api/canva/oauth/callback':
+            qs = urllib.parse.parse_qs(parsed.query or '')
+            code = (qs.get('code') or [''])[0].strip()
+            state = (qs.get('state') or [''])[0].strip()
+            err_param = (qs.get('error') or [''])[0].strip()
+            if err_param:
+                self.send_response(302)
+                self.send_header('Location', f"/admin.html?canva_error={urllib.parse.quote(err_param)}#instagram")
+                self.end_headers()
+                return
+            ok, msg = _exchange_canva_oauth_code(code, state)
+            self.send_response(302)
+            target = "/admin.html?canva_connected=1#instagram" if ok else f"/admin.html?canva_error={urllib.parse.quote(msg)}#instagram"
+            self.send_header('Location', target)
+            self.end_headers()
             return
 
         # ----------------------------------------------------
@@ -13571,7 +13616,7 @@ class SorevaHandler(SimpleHTTPRequestHandler):
         # Enforce admin authentication on all privileged POST routes
         _admin_post_prefixes = (
             '/api/admin/', '/api/inventory/', '/api/db/products', '/api/orders/tracking/',
-            '/api/promo-studio/', '/api/instagram/'
+            '/api/promo-studio/', '/api/instagram/', '/api/canva/'
         )
         _admin_post_exact = {
             '/api/store-data', '/api/upload', '/api/orders/status', '/api/orders/delete',
@@ -19036,6 +19081,42 @@ class SorevaHandler(SimpleHTTPRequestHandler):
             return
 
         # ----------------------------------------------------
+        # API: Canva Connect Config & Automated Ad Generator
+        # ----------------------------------------------------
+        if parsed.path == '/api/canva/config':
+            cfg = _load_canva_config()
+            if 'clientId' in payload and str(payload.get('clientId') or '').strip():
+                cfg['clientId'] = str(payload['clientId']).strip()
+            if 'clientSecret' in payload:
+                sec = str(payload.get('clientSecret') or '').strip()
+                if sec and sec != '••••••••':
+                    cfg['clientSecret'] = sec
+            if 'redirectUri' in payload and str(payload.get('redirectUri') or '').strip():
+                cfg['redirectUri'] = str(payload['redirectUri']).strip()
+            if 'brandTemplateId' in payload:
+                cfg['brandTemplateId'] = str(payload.get('brandTemplateId') or '').strip()
+            _save_canva_config(cfg)
+            self._send_json({"success": True, "message": "Canva Connect configuration saved!"})
+            return
+
+        if parsed.path == '/api/canva/generate-ad':
+            sku_id = str(payload.get('skuId') or '').strip()
+            media_type = str(payload.get('mediaType') or 'IMAGE').strip().upper()
+            shade = str(payload.get('shade') or 'auto').strip().lower()
+            custom_hook = str(payload.get('customHook') or '').strip()
+            if not sku_id:
+                self._send_json({"success": False, "error": "Please select or enter a Product SKU (e.g. czm_51698)."}, 400)
+                return
+            res = _generate_soreva_canva_ad_pipeline(
+                sku_id=sku_id,
+                media_type=media_type,
+                shade=shade,
+                custom_hook=custom_hook
+            )
+            self._send_json(res, 200 if res.get('success') else 400)
+            return
+
+        # ----------------------------------------------------
         # API: Add Custom Instagram Reel or Video Link
         # ----------------------------------------------------
         if parsed.path == '/api/instagram/reels/add':
@@ -22240,6 +22321,474 @@ def sync_instagram_reels_data(override_token='', override_account_id='', overrid
             "nextScheduledSyncLabel": cur_ig['nextScheduledSyncLabel'],
             "settings": {k: v for k, v in cur_ig.items() if k != 'webhookAppSecret'}
         }
+
+
+# ====================================================
+# CANVA CONNECT REST API + AUTOMATED AD GENERATOR
+# ====================================================
+CANVA_CONFIG_FILE = os.path.join(DATA_DIR, 'canva-config.json')
+_CANVA_PKCE_STATE = {}
+_CANVA_LOCK = threading.Lock()
+
+
+def _load_canva_config():
+    try:
+        if os.path.exists(CANVA_CONFIG_FILE):
+            with open(CANVA_CONFIG_FILE, 'r', encoding='utf-8') as f:
+                data = json.load(f)
+                return data if isinstance(data, dict) else {}
+    except Exception:
+        pass
+    return {}
+
+
+def _save_canva_config(cfg):
+    os.makedirs(DATA_DIR, exist_ok=True)
+    tmp_path = CANVA_CONFIG_FILE + '.tmp'
+    with open(tmp_path, 'w', encoding='utf-8') as f:
+        json.dump(cfg if isinstance(cfg, dict) else {}, f, indent=2)
+    os.replace(tmp_path, CANVA_CONFIG_FILE)
+
+
+def _get_canva_client_creds():
+    cfg = _load_canva_config()
+    cid = (os.environ.get('CANVA_CLIENT_ID') or cfg.get('clientId') or '').strip()
+    csec = (os.environ.get('CANVA_CLIENT_SECRET') or cfg.get('clientSecret') or '').strip()
+    redir = (os.environ.get('CANVA_REDIRECT_URI') or cfg.get('redirectUri') or 'https://dev.soreva.in/api/canva/oauth/callback').strip()
+    return cid, csec, redir
+
+
+def _build_canva_oauth_url():
+    import base64
+    import hashlib
+    import secrets
+    cid, csec, redir = _get_canva_client_creds()
+    if not cid or not csec:
+        return None, "Set Canva Client ID & Client Secret in Canva Settings (or .env) first."
+    verifier = secrets.token_urlsafe(64)
+    digest = hashlib.sha256(verifier.encode('ascii')).digest()
+    challenge = base64.urlsafe_b64encode(digest).decode('ascii').rstrip('=')
+    state = secrets.token_urlsafe(24)
+    with _CANVA_LOCK:
+        _CANVA_PKCE_STATE[state] = {"verifier": verifier, "ts": time.time()}
+    params = urllib.parse.urlencode({
+        "code_challenge_method": "S256",
+        "response_type": "code",
+        "client_id": cid,
+        "redirect_uri": redir,
+        "scope": "design:content:read design:content:write design:meta:read asset:read asset:write brandtemplate:meta:read brandtemplate:content:read",
+        "code_challenge": challenge,
+        "state": state
+    })
+    return f"https://www.canva.com/api/oauth/authorize?{params}", None
+
+
+def _exchange_canva_oauth_code(code, state):
+    import base64
+    if not code or not state:
+        return False, "Missing OAuth code or state"
+    with _CANVA_LOCK:
+        st = _CANVA_PKCE_STATE.pop(state, None)
+    if not st:
+        return False, "Invalid or expired OAuth state"
+    cid, csec, redir = _get_canva_client_creds()
+    if not cid or not csec:
+        return False, "Canva client credentials missing"
+    basic = base64.b64encode(f"{cid}:{csec}".encode('utf-8')).decode('ascii')
+    body = urllib.parse.urlencode({
+        "grant_type": "authorization_code",
+        "code_verifier": st["verifier"],
+        "code": code,
+        "redirect_uri": redir
+    }).encode('utf-8')
+    req = urllib.request.Request(
+        "https://api.canva.com/rest/v1/oauth/token",
+        data=body,
+        method="POST",
+        headers={
+            "Authorization": f"Basic {basic}",
+            "Content-Type": "application/x-www-form-urlencoded",
+            "User-Agent": "SorevaStorefront/1.0"
+        }
+    )
+    ssl_ctx = ssl.create_default_context()
+    try:
+        with urllib.request.urlopen(req, timeout=15, context=ssl_ctx) as resp:
+            tok = json.loads(resp.read().decode('utf-8'))
+        cfg = _load_canva_config()
+        cfg['accessToken'] = tok.get('access_token', '')
+        if tok.get('refresh_token'):
+            cfg['refreshToken'] = tok['refresh_token']
+        cfg['expiresAt'] = time.time() + int(tok.get('expires_in', 14400)) - 120
+        _save_canva_config(cfg)
+        return True, "Connected"
+    except Exception as e:
+        return False, str(e)
+
+
+def _get_valid_canva_token():
+    import base64
+    cfg = _load_canva_config()
+    access = (cfg.get('accessToken') or '').strip()
+    refresh = (cfg.get('refreshToken') or '').strip()
+    expires_at = float(cfg.get('expiresAt') or 0)
+    if access and time.time() < expires_at:
+        return access
+    if not refresh:
+        return access
+    cid, csec, _ = _get_canva_client_creds()
+    if not cid or not csec:
+        return access
+    basic = base64.b64encode(f"{cid}:{csec}".encode('utf-8')).decode('ascii')
+    body = urllib.parse.urlencode({"grant_type": "refresh_token", "refresh_token": refresh}).encode('utf-8')
+    req = urllib.request.Request(
+        "https://api.canva.com/rest/v1/oauth/token",
+        data=body,
+        method="POST",
+        headers={
+            "Authorization": f"Basic {basic}",
+            "Content-Type": "application/x-www-form-urlencoded"
+        }
+    )
+    try:
+        with urllib.request.urlopen(req, timeout=12, context=ssl.create_default_context()) as resp:
+            tok = json.loads(resp.read().decode('utf-8'))
+        cfg['accessToken'] = tok.get('access_token', access)
+        if tok.get('refresh_token'):
+            cfg['refreshToken'] = tok['refresh_token']
+        cfg['expiresAt'] = time.time() + int(tok.get('expires_in', 14400)) - 120
+        _save_canva_config(cfg)
+        return cfg['accessToken']
+    except Exception:
+        return access
+
+
+def _canva_rest_call(method, path, token, payload=None, timeout=20):
+    url = f"https://api.canva.com/rest/v1{path}"
+    data = json.dumps(payload).encode('utf-8') if payload is not None else None
+    headers = {
+        "Authorization": f"Bearer {token}",
+        "User-Agent": "SorevaStorefront/1.0"
+    }
+    if data is not None:
+        headers["Content-Type"] = "application/json"
+    req = urllib.request.Request(url, data=data, method=method, headers=headers)
+    try:
+        with urllib.request.urlopen(req, timeout=timeout, context=ssl.create_default_context()) as resp:
+            return json.loads(resp.read().decode('utf-8')), None
+    except urllib.error.HTTPError as he:
+        return None, f"Canva HTTP {he.code}: {he.read().decode('utf-8', errors='replace')}"
+    except Exception as e:
+        return None, str(e)
+
+
+def _select_soreva_ad_shade(shade='auto', sku_id=''):
+    palettes = {
+        "berry": {"bg": (74, 18, 42), "accent": (229, 174, 184), "pill_bg": (255, 255, 255), "pill_fg": (74, 18, 42), "text": (255, 255, 255), "name": "Royal Berry & Blush"},
+        "sapphire": {"bg": (15, 27, 51), "accent": (230, 199, 156), "pill_bg": (255, 255, 255), "pill_fg": (15, 27, 51), "text": (255, 255, 255), "name": "Midnight Sapphire & Gold"},
+        "emerald": {"bg": (13, 59, 46), "accent": (217, 182, 114), "pill_bg": (250, 246, 240), "pill_fg": (13, 59, 46), "text": (250, 246, 240), "name": "Royal Emerald & Ivory"},
+        "obsidian": {"bg": (17, 17, 17), "accent": (229, 174, 184), "pill_bg": (253, 244, 246), "pill_fg": (17, 17, 17), "text": (255, 255, 255), "name": "Obsidian & Rose-Gold"}
+    }
+    if shade in palettes:
+        return palettes[shade]
+    keys = list(palettes.keys())
+    idx = sum(ord(c) for c in (sku_id or 'soreva')) % len(keys)
+    return palettes[keys[idx]]
+
+
+def _render_soreva_sales_poster_local(product, shade='auto', custom_hook='', out_path=''):
+    pal = _select_soreva_ad_shade(shade, str(product.get('id') or ''))
+    try:
+        from PIL import Image, ImageDraw, ImageFont
+    except ImportError:
+        os.makedirs(os.path.dirname(out_path), exist_ok=True)
+        imgs = product.get('images') or []
+        copied = False
+        if imgs:
+            raw_img = str(imgs[0])
+            fn = raw_img.split('/')[-1].split('?')[0]
+            for lc in (
+                os.path.join(DATA_DIR, 'img_cache', fn),
+                os.path.join(BASE_DIR, 'assets', 'img', fn)
+            ):
+                if os.path.exists(lc):
+                    import shutil
+                    shutil.copyfile(lc, out_path)
+                    copied = True
+                    break
+            if not copied:
+                pub_img = _normalize_public_ig_media_url(raw_img)
+                try:
+                    req = urllib.request.Request(pub_img, headers={'User-Agent': 'SorevaStorefront/1.0'})
+                    with urllib.request.urlopen(req, timeout=10, context=ssl.create_default_context()) as r:
+                        with open(out_path, 'wb') as f_out:
+                            f_out.write(r.read())
+                        copied = True
+                except Exception:
+                    pass
+        if not copied:
+            # Minimal valid 1x1 dark PNG fallback so file always exists
+            with open(out_path, 'wb') as f_out:
+                f_out.write(base64.b64decode(
+                    'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAIAAACQd1PeAAAADElEQVR4nGNgYGAAAAAEAAH2FzhVAAAAAElFTkSuQmCC'
+                ))
+        return out_path, f"{pal['name']} (Connect Canva OAuth for full poster overlay)"
+
+    W, H = 1080, 1350
+    canvas = Image.new("RGB", (W, H), pal["bg"])
+    draw = ImageDraw.Draw(canvas)
+
+    # Load fonts cleanly with fallback
+    def _load_font(size):
+        for fp in (
+            "/System/Library/Fonts/Supplemental/Arial Bold.ttf",
+            "/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf",
+            "/System/Library/Fonts/Helvetica.ttc"
+        ):
+            if os.path.exists(fp):
+                try:
+                    return ImageFont.truetype(fp, size)
+                except Exception:
+                    pass
+        return ImageFont.load_default()
+
+    f_title = _load_font(44)
+    f_sub = _load_font(28)
+    f_pill = _load_font(22)
+    f_badge = _load_font(34)
+    f_cta = _load_font(30)
+
+    # Load product photo (local cache or remote)
+    imgs = product.get('images') or []
+    img_loaded = None
+    if imgs:
+        raw_img = str(imgs[0])
+        fn = raw_img.split('/')[-1].split('?')[0]
+        local_candidates = [
+            os.path.join(DATA_DIR, 'img_cache', fn),
+            os.path.join(BASE_DIR, 'assets', 'img', fn)
+        ]
+        for lc in local_candidates:
+            if os.path.exists(lc):
+                try:
+                    img_loaded = Image.open(lc).convert("RGB")
+                    break
+                except Exception:
+                    pass
+        if img_loaded is None:
+            pub_img = _normalize_public_ig_media_url(raw_img)
+            try:
+                req = urllib.request.Request(pub_img, headers={'User-Agent': 'SorevaStorefront/1.0'})
+                with urllib.request.urlopen(req, timeout=10, context=ssl.create_default_context()) as r:
+                    import io
+                    img_loaded = Image.open(io.BytesIO(r.read())).convert("RGB")
+            except Exception:
+                pass
+
+    # Place hero product photo in top 60% (0..810), cropping bottom 7% model strip
+    hero_h = 790
+    if img_loaded is not None:
+        iw, ih = img_loaded.size
+        img_cropped = img_loaded.crop((0, 0, iw, int(ih * 0.92)))
+        cw, ch = img_cropped.size
+        scale = max(W / cw, hero_h / ch)
+        nw, nh = int(cw * scale), int(ch * scale)
+        resized = img_cropped.resize((nw, nh), Image.LANCZOS)
+        left = (nw - W) // 2
+        top = max(0, (nh - hero_h) // 3)
+        canvas.paste(resized.crop((left, top, left + W, top + hero_h)), (0, 0))
+
+    # Top bar overlay + Sorèva logo
+    logo_path = os.path.join(BASE_DIR, 'assets', 'logo-white.png')
+    if os.path.exists(logo_path):
+        try:
+            logo = Image.open(logo_path).convert("RGBA")
+            lw = 240
+            lh = int(logo.height * (lw / logo.width))
+            logo_r = logo.resize((lw, lh), Image.LANCZOS)
+            # Subtle dark pill behind logo for contrast
+            draw.rounded_rectangle([32, 28, 32 + lw + 32, 28 + lh + 20], radius=16, fill=(17, 17, 17))
+            canvas.paste(logo_r, (48, 38), logo_r)
+        except Exception:
+            pass
+
+    # Price circle badge
+    price_val = product.get('price')
+    price_str = f"₹{int(price_val):,}" if price_val else "LUXURY"
+    draw.ellipse([W - 220, hero_h - 210, W - 36, hero_h - 26], fill=pal["bg"], outline=pal["accent"], width=4)
+    draw.text((W - 128, hero_h - 140), "ONLY", font=f_pill, fill=pal["accent"], anchor="mm")
+    draw.text((W - 128, hero_h - 95), price_str, font=f_badge, fill=pal["text"], anchor="mm")
+
+    # Lower sales conversion panel
+    p_name = str(product.get('name') or 'Sorèva Signature Creation')[:46]
+    hook = custom_hook or "HANDCRAFTED DIAMOND-GRADE BRILLIANCE."
+    draw.text((48, hero_h + 36), hook.upper()[:38], font=f_title, fill=pal["text"])
+    draw.text((48, hero_h + 94), p_name, font=f_sub, fill=pal["accent"])
+
+    # 3 Sales USP Pills (Cut, Quality, Why Sorèva / Gifting)
+    cut_spec = str(product.get('stoneType') or 'AAA+ Grade Zirconia')[:26]
+    plating_spec = '24K Gold Finish' if 'gold' in str(product.get('plating') or '').lower() else 'Rhodium Luxury Finish'
+    pills = [
+        "Handcrafted AAA+ Grade Zirconia",
+        f"4-Prong Cut · {plating_spec}",
+        "Skin-Safe · Gift Box · Express Shipping"
+    ]
+    py = hero_h + 150
+    for idx_p, p_txt in enumerate(pills):
+        px = 48 if idx_p != 1 else 48
+        if idx_p < 2:
+            bw = 470
+            bx = 48 if idx_p == 0 else 548
+            draw.rounded_rectangle([bx, py, bx + bw, py + 58], radius=29, fill=pal["pill_bg"])
+            draw.text((bx + bw // 2, py + 29), p_txt, font=f_pill, fill=pal["pill_fg"], anchor="mm")
+        else:
+            py2 = py + 74
+            draw.rounded_rectangle([48, py2, W - 48, py2 + 56], radius=28, fill=pal["pill_bg"])
+            draw.text((W // 2, py2 + 28), p_txt, font=f_pill, fill=pal["pill_fg"], anchor="mm")
+
+    # Promo & CTA Bar
+    draw.rounded_rectangle([48, H - 200, W - 48, H - 134], radius=16, outline=pal["accent"], width=2)
+    draw.text((W // 2, H - 167), "FLAT 10% OFF — CODE: WELCOME10  |  EXPRESS SHIPPING", font=f_pill, fill=pal["text"], anchor="mm")
+
+    draw.rounded_rectangle([48, H - 114, W - 48, H - 34], radius=40, fill=pal["accent"])
+    draw.text((W // 2, H - 74), "BUY NOW AT WWW.SOREVA.IN →", font=f_cta, fill=(17, 17, 17), anchor="mm")
+
+    os.makedirs(os.path.dirname(out_path), exist_ok=True)
+    canvas.save(out_path, "PNG", optimize=True)
+    return out_path, pal["name"]
+
+
+def _generate_soreva_canva_ad_pipeline(sku_id, media_type='IMAGE', shade='auto', custom_hook=''):
+    sd = get_stored_data() or {}
+    product = None
+    for p in (sd.get('products') or []):
+        if isinstance(p, dict) and str(p.get('id')) == sku_id:
+            product = p
+            break
+    if not product:
+        return {"success": False, "error": f"Product SKU '{sku_id}' not found in catalog."}
+
+    cap_res = _generate_instagram_caption_for_sku(sku_id=sku_id)
+    caption = cap_res.get('caption', '')
+    p_name = str(product.get('name') or 'Sorèva Creation')
+    p_price = f"₹{int(product['price']):,}" if product.get('price') else ''
+
+    gen_dir = os.path.join(BASE_DIR, 'assets', 'generated_ads')
+    os.makedirs(gen_dir, exist_ok=True)
+    ts = int(time.time())
+    safe_sku = re.sub(r'[^A-Za-z0-9_-]', '', sku_id)
+    out_filename = f"ad_{safe_sku}_{ts}.png"
+    out_path = os.path.join(gen_dir, out_filename)
+    local_rel_url = f"/assets/generated_ads/{out_filename}"
+    public_media_url = _normalize_public_ig_media_url(local_rel_url)
+
+    canva_token = _get_valid_canva_token()
+    canva_design_url = ""
+    canva_design_id = ""
+    used_canva = False
+    canva_note = ""
+
+    if canva_token:
+        # 1. Upload product photo to Canva
+        src_img_url = cap_res.get('imageUrl') or ''
+        asset_id = None
+        if src_img_url.startswith('https://'):
+            up_res, up_err = _canva_rest_call("POST", "/url-asset-uploads", canva_token, {
+                "name": f"{p_name} ({sku_id})",
+                "url": src_img_url
+            })
+            if up_res and (up_res.get('job') or {}).get('id'):
+                job_id = up_res['job']['id']
+                for _ in range(10):
+                    time.sleep(1.5)
+                    st, _ = _canva_rest_call("GET", f"/url-asset-uploads/{job_id}", canva_token)
+                    if st and (st.get('job') or {}).get('status') == 'success':
+                        asset_id = ((st['job'].get('asset') or {}).get('id'))
+                        break
+
+        cfg = _load_canva_config()
+        tpl_id = (os.environ.get('CANVA_BRAND_TEMPLATE_ID') or cfg.get('brandTemplateId') or '').strip()
+
+        # 2. Autofill Brand Template if configured, else create Canva Design
+        if tpl_id and asset_id:
+            af_data = {
+                "headline": {"type": "text", "text": custom_hook or "HANDCRAFTED DIAMOND-GRADE BRILLIANCE."},
+                "product_name": {"type": "text", "text": p_name},
+                "price": {"type": "text", "text": p_price or "Shop Now"},
+                "usps": {"type": "text", "text": "Handcrafted AAA+ Grade Zirconia · 4-Prong Cut · 100% Skin-Safe"},
+                "offer": {"type": "text", "text": "FLAT 10% OFF — CODE: WELCOME10 | EXPRESS SHIPPING"},
+                "product_image": {"type": "image", "asset_id": asset_id}
+            }
+            af_res, af_err = _canva_rest_call("POST", "/autofills", canva_token, {
+                "brand_template_id": tpl_id,
+                "title": f"Sorèva Ad — {p_name}",
+                "data": af_data
+            })
+            if af_res and (af_res.get('job') or {}).get('id'):
+                af_job = af_res['job']['id']
+                for _ in range(12):
+                    time.sleep(2)
+                    st, _ = _canva_rest_call("GET", f"/autofills/{af_job}", canva_token)
+                    if st and (st.get('job') or {}).get('status') == 'success':
+                        design = ((st['job'].get('result') or {}).get('design')) or {}
+                        canva_design_id = design.get('id', '')
+                        canva_design_url = (design.get('urls') or {}).get('edit_url', '')
+                        break
+        else:
+            cr_payload = {
+                "design_type": {"type": "custom", "width": 1080, "height": 1920 if media_type == 'REELS' else 1350},
+                "title": f"Sorèva Sales Ad — {p_name}"
+            }
+            if asset_id:
+                cr_payload["asset_id"] = asset_id
+            cr_res, cr_err = _canva_rest_call("POST", "/designs", canva_token, cr_payload)
+            if cr_res and cr_res.get('design'):
+                canva_design_id = cr_res['design'].get('id', '')
+                canva_design_url = (cr_res['design'].get('urls') or {}).get('edit_url', '')
+
+        # 3. Export rendered PNG back from Canva onto soreva.in
+        if canva_design_id:
+            exp_res, exp_err = _canva_rest_call("POST", "/exports", canva_token, {
+                "design_id": canva_design_id,
+                "format": {"type": "png", "export_quality": "pro"}
+            })
+            if exp_res and (exp_res.get('job') or {}).get('id'):
+                exp_job = exp_res['job']['id']
+                for _ in range(12):
+                    time.sleep(2)
+                    st, _ = _canva_rest_call("GET", f"/exports/{exp_job}", canva_token)
+                    if st and (st.get('job') or {}).get('status') == 'success':
+                        urls = st['job'].get('urls') or []
+                        if urls:
+                            req = urllib.request.Request(urls[0], headers={'User-Agent': 'SorevaStorefront/1.0'})
+                            with urllib.request.urlopen(req, timeout=20, context=ssl.create_default_context()) as dl:
+                                with open(out_path, 'wb') as f_out:
+                                    f_out.write(dl.read())
+                            used_canva = True
+                            break
+
+        if not used_canva:
+            canva_note = "Canva design created; using Sorèva high-conversion sales renderer for instant 1-click publish preview."
+    else:
+        canva_note = "Connect Canva OAuth above for live Canva cloud export — generated instant Sorèva sales poster with full USPs."
+
+    shade_name = shade
+    if not used_canva:
+        _, shade_name = _render_soreva_sales_poster_local(product, shade=shade, custom_hook=custom_hook, out_path=out_path)
+
+    return {
+        "success": True,
+        "skuId": sku_id,
+        "productName": p_name,
+        "shade": shade_name,
+        "usedCanva": used_canva,
+        "canvaDesignId": canva_design_id,
+        "canvaDesignUrl": canva_design_url,
+        "previewUrl": local_rel_url,
+        "mediaUrl": public_media_url,
+        "caption": caption,
+        "note": canva_note
+    }
 
 
 # ====================================================

@@ -808,7 +808,7 @@ function switchTab(tabName) {
     if (tabName === 'customers') fetchCustomers();
     if (tabName === 'abandoned-carts' && typeof loadAbandonedCarts === 'function') loadAbandonedCarts();
     if (tabName === 'database') fetchDatabaseInfo();
-    if (tabName === 'instagram') { renderInstagramGrid(); loadInstagramSettingsForm(); if (typeof loadInstagramPublishQueue === 'function') loadInstagramPublishQueue(); }
+    if (tabName === 'instagram') { renderInstagramGrid(); loadInstagramSettingsForm(); if (typeof loadInstagramPublishQueue === 'function') loadInstagramPublishQueue(); if (typeof loadCanvaStatus === 'function') loadCanvaStatus(); }
     if (tabName === 'settings' || tabName === 'payments') loadRazorpaySettings();
     if (tabName === 'meta-pixel' && typeof loadMetaPixelSettings === 'function') loadMetaPixelSettings();
     if (tabName === 'google-seo' && typeof loadGoogleSeoWorkspace === 'function') loadGoogleSeoWorkspace();
@@ -15838,4 +15838,129 @@ async function deleteIgScheduleItem(id) {
         });
         loadInstagramPublishQueue();
     } catch (e) {}
+}
+
+
+// ====================================================
+// CANVA CONNECT & AUTOMATED AD GENERATOR UI
+// ====================================================
+function toggleCanvaConfigBox() {
+    const box = document.getElementById('canvaConfigFields');
+    if (box) box.style.display = box.style.display === 'none' ? 'block' : 'none';
+}
+
+async function loadCanvaStatus() {
+    const badge = document.getElementById('canvaConnBadge');
+    const btn = document.getElementById('btnConnectCanva');
+    try {
+        const res = await fetch('/api/canva/status');
+        const data = await res.json();
+        if (badge) {
+            if (data.connected) {
+                badge.innerHTML = '<i class="fa-solid fa-circle-check"></i> Canva Connected';
+                badge.className = 'insta-status-pill ready';
+            } else if (data.hasClientCreds) {
+                badge.innerHTML = '<i class="fa-solid fa-plug"></i> Canva Ready to Authorize';
+                badge.className = 'insta-status-pill';
+            } else {
+                badge.innerHTML = '<i class="fa-solid fa-wand-magic-sparkles"></i> Local Renderer Active (Add Canva Keys for Cloud)';
+                badge.className = 'insta-status-pill';
+            }
+        }
+        if (btn) btn.textContent = data.connected ? 'Reconnect Canva' : 'Connect Canva Account';
+        const tplInput = document.getElementById('canvaBrandTemplateInput');
+        if (tplInput && data.brandTemplateId) tplInput.value = data.brandTemplateId;
+        const redirInput = document.getElementById('canvaRedirectUriInput');
+        if (redirInput && data.redirectUri) redirInput.value = data.redirectUri;
+    } catch (e) {}
+}
+
+async function saveCanvaConfig() {
+    const clientId = document.getElementById('canvaClientIdInput')?.value.trim() || '';
+    const clientSecret = document.getElementById('canvaClientSecretInput')?.value.trim() || '';
+    const brandTemplateId = document.getElementById('canvaBrandTemplateInput')?.value.trim() || '';
+    const redirectUri = document.getElementById('canvaRedirectUriInput')?.value.trim() || '';
+    try {
+        const res = await fetch('/api/canva/config', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ clientId, clientSecret, brandTemplateId, redirectUri })
+        });
+        const data = await res.json();
+        if (typeof showToast === 'function') showToast(data.message || data.error || 'Saved');
+        loadCanvaStatus();
+    } catch (e) {
+        if (typeof showToast === 'function') showToast('Failed to save Canva config');
+    }
+}
+
+async function connectCanvaOAuth() {
+    try {
+        const res = await fetch('/api/canva/oauth/start');
+        const data = await res.json();
+        if (data.success && data.authUrl) {
+            window.location.href = data.authUrl;
+        } else {
+            toggleCanvaConfigBox();
+            if (typeof showToast === 'function') showToast(data.error || 'Enter Canva Client ID & Secret first');
+        }
+    } catch (e) {
+        if (typeof showToast === 'function') showToast('Failed to start Canva OAuth');
+    }
+}
+
+async function generateCanvaSalesAd() {
+    const skuId = document.getElementById('igPubSkuId')?.value.trim() || '';
+    const mediaType = document.getElementById('igPubMediaType')?.value || 'IMAGE';
+    const shade = document.getElementById('igPubShade')?.value || 'auto';
+    const customHook = document.getElementById('igPubCustomHook')?.value.trim() || '';
+    const btn = document.getElementById('btnGenCanvaAd');
+    const statusEl = document.getElementById('igAdGenStatusText');
+    if (!skuId) {
+        if (typeof showToast === 'function') showToast('Enter a Product SKU (e.g. czm_51698) first');
+        return;
+    }
+    if (btn) { btn.disabled = true; btn.innerHTML = '<i class="fa-solid fa-spinner fa-spin"></i> Designing Ad...'; }
+    if (statusEl) statusEl.textContent = 'Generating ad & retrieving image...';
+    try {
+        const res = await fetch('/api/canva/generate-ad', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ skuId, mediaType, shade, customHook })
+        });
+        const data = await res.json();
+        if (data.success) {
+            const mediaInput = document.getElementById('igPubMediaUrl');
+            const capInput = document.getElementById('igPubCaption');
+            if (mediaInput) mediaInput.value = data.mediaUrl || '';
+            if (capInput) capInput.value = data.caption || '';
+
+            const box = document.getElementById('igAdPreviewBox');
+            const img = document.getElementById('igAdPreviewImg');
+            const meta = document.getElementById('igAdPreviewMeta');
+            const note = document.getElementById('igAdPreviewNote');
+            const link = document.getElementById('igAdCanvaEditLink');
+            if (box) box.style.display = 'flex';
+            if (img) img.src = data.previewUrl || data.mediaUrl || '';
+            if (meta) meta.textContent = `${data.productName} · Shade: ${data.shade} · ${data.usedCanva ? 'Rendered via Canva' : 'Rendered via Sorèva Ad Engine'}`;
+            if (note) note.textContent = data.note || 'Ready for 1-click publish to @soreva_jewels!';
+            if (link) {
+                if (data.canvaDesignUrl) {
+                    link.href = data.canvaDesignUrl;
+                    link.style.display = 'inline-block';
+                } else {
+                    link.style.display = 'none';
+                }
+            }
+            if (statusEl) statusEl.textContent = 'Ad ready! Click "Publish Now to Instagram (1-Click)" below.';
+            if (typeof showToast === 'function') showToast('Sales Ad generated & loaded for 1-click publish!');
+        } else {
+            if (statusEl) statusEl.textContent = data.error || 'Generation failed';
+            if (typeof showToast === 'function') showToast(data.error || 'Ad generation failed');
+        }
+    } catch (e) {
+        if (statusEl) statusEl.textContent = 'Error generating ad';
+    } finally {
+        if (btn) { btn.disabled = false; btn.innerHTML = '<i class="fa-solid fa-sparkles"></i> Generate Sales Ad (Canva → Retrieve Ready Post)'; }
+    }
 }

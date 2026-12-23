@@ -2876,35 +2876,105 @@
                     <div class="admin-card" style="margin-bottom: 24px; border: 1px solid rgba(244, 198, 207, 0.35);">
                         <div class="card-header" style="display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 10px;">
                             <div>
-                                <h4 style="margin: 0;"><i class="fa-solid fa-paper-plane" style="color: #f4c6cf;"></i> Instagram Publisher &amp; Scheduler Agent (@soreva_jewels)</h4>
-                                <span style="font-size: 0.78rem; color: var(--admin-text-muted);">Publish or schedule Feed Posts &amp; Reels directly to Instagram via Meta Graph API (requires <code>instagram_content_publish</code> permission)</span>
+                                <h4 style="margin: 0;"><i class="fa-solid fa-paper-plane" style="color: #f4c6cf;"></i> Sorèva AI Ad + Canva + Instagram 1-Click Publisher (@soreva_jewels)</h4>
+                                <span style="font-size: 0.78rem; color: var(--admin-text-muted);">Select any SKU → Generate a distinct sales ad in Canva (with Cut, AAA+ Zirconia, 4-Prong &amp; Gift Box USPs) → Retrieve back &amp; Publish in 1 click</span>
                             </div>
-                            <span id="igPubTokenBadge" class="insta-status-pill ready" style="font-size: 0.76rem;">Checking token...</span>
+                            <div style="display:flex; gap:8px; align-items:center; flex-wrap:wrap;">
+                                <span id="canvaConnBadge" class="insta-status-pill" style="font-size: 0.74rem;">Canva: Checking...</span>
+                                <span id="igPubTokenBadge" class="insta-status-pill ready" style="font-size: 0.76rem;">Checking token...</span>
+                            </div>
+                        </div>
+
+                        <!-- CANVA CONNECT API CONFIG BAR -->
+                        <div style="margin-top: 12px; padding: 12px; border-radius: 8px; background: rgba(255,255,255,0.03); border: 1px solid rgba(255,255,255,0.08);">
+                            <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px;">
+                                <span style="font-size:0.8rem; font-weight:600; color:#f4c6cf;"><i class="fa-solid fa-palette"></i> Canva Connect Integration (Create → Export Back → 1-Click Publish)</span>
+                                <div style="display:flex; gap:8px;">
+                                    <button type="button" class="btn-admin-outline" onclick="toggleCanvaConfigBox()" style="padding:4px 10px; font-size:0.74rem;">Configure Canva Keys</button>
+                                    <button type="button" class="btn-admin-primary" id="btnConnectCanva" onclick="connectCanvaOAuth()" style="padding:4px 12px; font-size:0.74rem;">Connect Canva Account</button>
+                                </div>
+                            </div>
+                            <div id="canvaConfigFields" style="display:none; margin-top:10px;">
+                                <div class="form-row-2">
+                                    <div class="form-group" style="margin-bottom:8px;">
+                                        <label style="font-size:0.74rem;">Canva Client ID</label>
+                                        <input type="text" id="canvaClientIdInput" class="admin-input" placeholder="OC-..." style="font-size:0.78rem;">
+                                    </div>
+                                    <div class="form-group" style="margin-bottom:8px;">
+                                        <label style="font-size:0.74rem;">Canva Client Secret</label>
+                                        <input type="password" id="canvaClientSecretInput" class="admin-input" placeholder="Paste Client Secret" style="font-size:0.78rem;">
+                                    </div>
+                                </div>
+                                <div class="form-row-2">
+                                    <div class="form-group" style="margin-bottom:8px;">
+                                        <label style="font-size:0.74rem;">Canva Autofill Brand Template ID (Optional)</label>
+                                        <input type="text" id="canvaBrandTemplateInput" class="admin-input" placeholder="e.g. DAG..." style="font-size:0.78rem;">
+                                    </div>
+                                    <div class="form-group" style="margin-bottom:8px;">
+                                        <label style="font-size:0.74rem;">OAuth Redirect URI</label>
+                                        <input type="text" id="canvaRedirectUriInput" class="admin-input" value="https://dev.soreva.in/api/canva/oauth/callback" style="font-size:0.78rem;">
+                                    </div>
+                                </div>
+                                <button type="button" class="btn-admin-primary" onclick="saveCanvaConfig()" style="padding:5px 12px; font-size:0.76rem;">Save Canva Config</button>
+                            </div>
                         </div>
 
                         <div class="form-row-2" style="margin-top: 12px;">
                             <div class="form-group">
-                                <label>Quick-Load Product SKU (Optional)</label>
+                                <label>1. Select Product SKU *</label>
                                 <div style="display: flex; gap: 8px;">
-                                    <input type="text" id="igPubSkuId" class="admin-input" placeholder="e.g. czm_51698 or czm_52323">
+                                    <input type="text" id="igPubSkuId" class="admin-input" placeholder="e.g. czm_51698, czm_52323, czm_51143">
                                     <button type="button" class="btn-admin-outline" onclick="generateIgAgentCaption()" style="white-space: nowrap;">
-                                        <i class="fa-solid fa-wand-magic-sparkles"></i> Auto-Fill &amp; Caption
+                                        <i class="fa-solid fa-wand-magic-sparkles"></i> Caption Only
                                     </button>
                                 </div>
                             </div>
                             <div class="form-group">
-                                <label>Post Format *</label>
-                                <select id="igPubMediaType" class="admin-input">
-                                    <option value="IMAGE">Instagram Feed Post (Image)</option>
-                                    <option value="REELS">Instagram Reel (Video MP4)</option>
+                                <label>2. Ad Shade / Color Theme (Distinct per Post)</label>
+                                <select id="igPubShade" class="admin-input">
+                                    <option value="auto" selected>Auto-Rotate Distinct Shade per SKU</option>
+                                    <option value="berry">Royal Berry &amp; Blush</option>
+                                    <option value="sapphire">Midnight Sapphire &amp; Champagne Gold</option>
+                                    <option value="emerald">Royal Emerald &amp; Warm Ivory</option>
+                                    <option value="obsidian">Obsidian &amp; Rose-Gold</option>
                                 </select>
                             </div>
                         </div>
 
                         <div class="form-row-2">
                             <div class="form-group">
-                                <label>Public Media URL (HTTPS Image or MP4) *</label>
-                                <input type="text" id="igPubMediaUrl" class="admin-input" placeholder="https://www.soreva.in/api/img/... or .mp4 URL">
+                                <label>3. Post Format *</label>
+                                <select id="igPubMediaType" class="admin-input">
+                                    <option value="IMAGE">Instagram Feed Post (1080×1350 Sales Ad)</option>
+                                    <option value="REELS">Instagram Reel (Video MP4)</option>
+                                </select>
+                            </div>
+                            <div class="form-group">
+                                <label>Optional Custom Sales Hook</label>
+                                <input type="text" id="igPubCustomHook" class="admin-input" placeholder="e.g. HANDCRAFTED DIAMOND-GRADE BRILLIANCE.">
+                            </div>
+                        </div>
+
+                        <div style="margin-bottom: 14px; display:flex; gap:10px; align-items:center; flex-wrap:wrap;">
+                            <button type="button" class="btn-admin-primary" id="btnGenCanvaAd" onclick="generateCanvaSalesAd()" style="background: linear-gradient(45deg, #7c3aed, #db2777);">
+                                <i class="fa-solid fa-sparkles"></i> Generate Sales Ad (Canva → Retrieve Ready Post)
+                            </button>
+                            <span id="igAdGenStatusText" style="font-size:0.78rem; color:var(--admin-text-muted);"></span>
+                        </div>
+
+                        <div id="igAdPreviewBox" style="display:none; margin-bottom:14px; padding:12px; border-radius:8px; background:rgba(255,255,255,0.03); border:1px solid rgba(244,198,207,0.3); gap:14px; align-items:center; flex-wrap:wrap;">
+                            <img id="igAdPreviewImg" src="" alt="Generated Sorèva Ad Preview" style="width:140px; height:175px; object-fit:cover; border-radius:8px; border:1px solid rgba(255,255,255,0.15);">
+                            <div style="flex:1; min-width:220px;">
+                                <div id="igAdPreviewMeta" style="font-size:0.84rem; font-weight:600; color:var(--admin-text); margin-bottom:4px;"></div>
+                                <div id="igAdPreviewNote" style="font-size:0.76rem; color:var(--admin-text-muted); margin-bottom:8px;"></div>
+                                <a id="igAdCanvaEditLink" href="#" target="_blank" style="display:none; font-size:0.76rem; color:#f4c6cf;">Open in Canva ↗</a>
+                            </div>
+                        </div>
+
+                        <div class="form-row-2">
+                            <div class="form-group">
+                                <label>Public Media URL (Auto-Filled by Generator) *</label>
+                                <input type="text" id="igPubMediaUrl" class="admin-input" placeholder="https://www.soreva.in/assets/generated_ads/... or .mp4 URL">
                             </div>
                             <div class="form-group">
                                 <label>Schedule Date &amp; Time (IST — Optional for Queue)</label>
@@ -2913,13 +2983,13 @@
                         </div>
 
                         <div class="form-group">
-                            <label>Caption &amp; Hashtags</label>
-                            <textarea id="igPubCaption" class="admin-textarea" rows="5" placeholder="Click 'Auto-Fill & Caption' or write your Sorèva caption with Handcrafted AAA+ Grade Zirconia USPs..."></textarea>
+                            <label>Caption &amp; Hashtags (Auto-Filled with Cut, AAA+ Zirconia &amp; Gift Box USPs)</label>
+                            <textarea id="igPubCaption" class="admin-textarea" rows="5" placeholder="Click 'Generate Sales Ad' or 'Caption Only' to auto-fill Sorèva USPs..."></textarea>
                         </div>
 
                         <div style="display: flex; gap: 10px; flex-wrap: wrap; align-items: center;">
                             <button type="button" class="btn-admin-primary" id="btnIgPublishNow" onclick="publishToInstagramNow()" style="background: linear-gradient(45deg, #f09433, #dc2743);">
-                                <i class="fa-solid fa-rocket"></i> Publish Now to Instagram
+                                <i class="fa-solid fa-rocket"></i> Publish Now to Instagram (1-Click)
                             </button>
                             <button type="button" class="btn-admin-outline" onclick="scheduleInstagramPost()">
                                 <i class="fa-regular fa-clock"></i> Add to Scheduled Queue
