@@ -3678,6 +3678,19 @@ def run_czm_coworker_agent(mode="full_discovery", max_pages=0, remove_missing=Fa
                     eff_vc_live = sd_existing_ref.get('variantColor') if (not p.get('hasAuthoritativeStone') and sd_existing_ref.get('variantColor')) else p['stoneColor']
                     p['name'] = f"{sd_existing_ref['baseName']} — {eff_vc_live}"
 
+                # Preserve manual admin disable (inventory.status == 'Disabled' or sd_existing_ref.manuallyDisabled)
+                is_manually_disabled = bool(
+                    isinstance(sd_existing_ref, dict)
+                    and (sd_existing_ref.get('manuallyDisabled') or (str(sd_existing_ref.get('stockStatus') or '').strip().lower() == 'disabled' and not sd_existing_ref.get('disabledByCategory')))
+                )
+                if not is_manually_disabled:
+                    inv_st_row = c.execute("SELECT status FROM inventory WHERE id = ? OR sku = ? OR sku = ? LIMIT 1", (matched_id, p['sku'], p['modelSku'])).fetchone()
+                    if inv_st_row and str(inv_st_row[0] or '').strip().lower() == 'disabled':
+                        is_manually_disabled = True
+                target_disabled_val = 1 if is_manually_disabled else 0
+                target_active_val = 0 if is_manually_disabled else 1
+                target_inv_status = 'Disabled' if is_manually_disabled else 'In Stock'
+
                 c.execute("""
                     UPDATE products 
                     SET name = ?,
@@ -3696,8 +3709,8 @@ def run_czm_coworker_agent(mode="full_discovery", max_pages=0, remove_missing=Fa
                         stoneColor = ?,
                         stoneSize = ?,
                         more_details = ?,
-                        disabled = 0,
-                        active = 1,
+                        disabled = ?,
+                        active = ?,
                         lastRefreshed = ?
                     WHERE id = ?
                 """, (
@@ -3711,6 +3724,8 @@ def run_czm_coworker_agent(mode="full_discovery", max_pages=0, remove_missing=Fa
                     p['description'],
                     p['setContents'], p['stoneColor'], p['stoneSize'],
                     json.dumps(p['more_details']),
+                    target_disabled_val,
+                    target_active_val,
                     sync_time_iso,
                     matched_id
                 ))
@@ -3734,14 +3749,14 @@ def run_czm_coworker_agent(mode="full_discovery", max_pages=0, remove_missing=Fa
                 c.execute("""
                     UPDATE inventory 
                     SET productName = ?,
-                        status = 'In Stock', 
+                        status = ?, 
                         stockQty = CASE WHEN stockQty <= 0 THEN 15 ELSE stockQty END, 
                         usdWholesale = ?,
                         category = ?,
                         subCategory = ?,
                         lastRefreshed = ?
                     WHERE id = ? OR sku = ? OR sku = ?
-                """, (p['name'], p['wholesaleINR'], p['category'], p['subCategory'], sync_time_iso, matched_id, p['sku'], p['modelSku']))
+                """, (p['name'], target_inv_status, p['wholesaleINR'], p['category'], p['subCategory'], sync_time_iso, matched_id, p['sku'], p['modelSku']))
                 if c.rowcount == 0:
                     c.execute("""
                         INSERT OR REPLACE INTO inventory (
@@ -3818,9 +3833,11 @@ def run_czm_coworker_agent(mode="full_discovery", max_pages=0, remove_missing=Fa
                     sd_item['more_details'] = p['more_details']
                     if sd_item['czmAddedDate'] and isinstance(sd_item.get('more_details'), dict) and not sd_item['more_details'].get('czmAddedDate'):
                         sd_item['more_details']['czmAddedDate'] = sd_item['czmAddedDate']
-                    sd_item['disabled'] = 0
-                    sd_item['active'] = 1
-                    sd_item['stockStatus'] = 'In Stock'
+                    sd_item['disabled'] = target_disabled_val
+                    sd_item['active'] = target_active_val
+                    sd_item['stockStatus'] = target_inv_status
+                    if is_manually_disabled:
+                        sd_item['manuallyDisabled'] = True
                     sd_item['lastRefreshed'] = sync_time_iso
                     if not sd_item.get('dateAdded'):
                         sd_item['dateAdded'] = sync_time_iso

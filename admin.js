@@ -1652,7 +1652,8 @@ function renderProductsTable(filterText = '', filterCat = 'all', filterBadge = '
             html += `<tr><td colspan="11" style="background: rgba(197, 160, 89, 0.1); color: var(--gold); font-weight: bold; text-transform: uppercase; letter-spacing: 1px; padding: 12px 16px;">${currentRenderCategory || 'Uncategorized'}</td></tr>`;
         }
         
-        const isOutOfStock = (p.disabled == 1 || p.active === false || p.active === 0 || p.stockStatus === 'Out of Stock' || (p.stockQty !== undefined && p.stockQty <= 0));
+        const isDisabled = (p.disabled == 1 || p.disabled === true || p.active === false || p.active === 0 || String(p.stockStatus || '').toLowerCase() === 'disabled');
+        const isOutOfStock = isDisabled || p.stockStatus === 'Out of Stock' || (p.stockQty !== undefined && p.stockQty <= 0);
         const opacity = isOutOfStock ? '0.55' : '1';
         const isSelected = adminSelectedProductIds.has(String(p.id));
         const badgeVal = (p.badge || '').trim();
@@ -1739,7 +1740,7 @@ function renderProductsTable(filterText = '', filterCat = 'all', filterBadge = '
                 </div>
             </td>
             <td>
-                ${isOutOfStock ? '<span class="status-badge" style="background:rgba(239,68,68,0.18);color:#f87171;border:1px solid rgba(239,68,68,0.4);"><i class="fa-solid fa-ban"></i> Out of Stock</span>' : '<span class="status-badge badge-green"><i class="fa-solid fa-check"></i> In Stock</span>'}
+                ${isDisabled ? '<span class="status-badge" style="background:rgba(239,68,68,0.18);color:#f87171;border:1px solid rgba(239,68,68,0.4);"><i class="fa-solid fa-eye-slash"></i> Disabled</span>' : (isOutOfStock ? '<span class="status-badge" style="background:rgba(245,158,11,0.18);color:#fbbf24;border:1px solid rgba(245,158,11,0.4);"><i class="fa-solid fa-ban"></i> Out of Stock</span>' : '<span class="status-badge badge-green"><i class="fa-solid fa-check"></i> In Stock</span>')}
             </td>
             <td>
                 <div class="table-actions">
@@ -1752,8 +1753,8 @@ function renderProductsTable(filterText = '', filterCat = 'all', filterBadge = '
                     <button class="btn-icon" onclick="openImageCropStudioForProduct('${p.id}')" title="${p.imageFrame ? 'Custom Image Framing Active — Click to Adjust/Crop' : 'Crop & Reframe Product Display Image'}" style="color: ${p.imageFrame ? '#4ade80' : '#f4cdd5'}; background: ${p.imageFrame ? 'rgba(74, 222, 128, 0.14)' : 'rgba(229, 174, 184, 0.14)'}; border: 1px solid ${p.imageFrame ? 'rgba(74, 222, 128, 0.45)' : 'rgba(229, 174, 184, 0.4)'};">
                         <i class="fa-solid fa-crop-simple"></i>
                     </button>
-                    <button class="btn-icon" onclick="toggleProductDisable('${p.id}')" title="${isOutOfStock ? 'Enable Product' : 'Disable Product'}">
-                        <i class="fa-solid ${isOutOfStock ? 'fa-eye' : 'fa-eye-slash'}"></i>
+                    <button class="btn-icon" onclick="toggleProductDisable('${p.id}')" title="${isDisabled ? 'Enable Product' : 'Disable Product'}">
+                        <i class="fa-solid ${isDisabled ? 'fa-eye' : 'fa-eye-slash'}"></i>
                     </button>
                     <button class="btn-icon" onclick="openProductModal('${p.id}')" title="Edit Piece">
                         <i class="fa-regular fa-pen-to-square"></i>
@@ -2269,28 +2270,47 @@ async function applyBulkCategoryChange() {
 
 // Quick action to disable/enable product
 async function toggleProductDisable(id) {
-    const product = storeData.products.find(p => p.id === id);
+    const product = (storeData && storeData.products || []).find(p => String(p.id) === String(id));
     if (!product) return;
-    
-    const currentDisabled = product.disabled || product.active === false || product.active === 0;
+
+    const currentDisabled = Boolean(product.disabled) || product.active === false || product.active === 0 || String(product.stockStatus || '').toLowerCase() === 'disabled';
     const newDisabled = currentDisabled ? 0 : 1;
-    
-    const payload = {
-        ...product,
-        disabled: newDisabled,
-        active: currentDisabled ? 1 : 0
-    };
-    
+
     try {
-        const res = await fetch('/api/db/products/update', {
+        const res = await fetch('/api/db/products/bulk-status', {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify(payload)
+            body: JSON.stringify({
+                ids: [String(product.id)],
+                disabled: newDisabled,
+                active: newDisabled === 1 ? 0 : 1,
+                employeeName: 'Admin'
+            })
         });
         const data = await res.json();
         if (data.success) {
-            showToast(`Product ${newDisabled ? 'disabled' : 'enabled'} successfully`);
-            loadStoreData();
+            product.disabled = (newDisabled === 1);
+            product.active = (newDisabled === 0);
+            if (newDisabled === 1) {
+                product.stockStatus = 'Disabled';
+                product.manuallyDisabled = true;
+            } else {
+                const qty = product.stockQty;
+                product.stockStatus = (qty === undefined || qty > 0) ? 'In Stock' : 'Out of Stock';
+                delete product.manuallyDisabled;
+                delete product.disabledByCategory;
+            }
+            if (Array.isArray(inventoryData)) {
+                const inv = inventoryData.find(i => String(i.id) === String(product.id) || (product.sku && String(i.sku) === String(product.sku)));
+                if (inv) {
+                    inv.disabled = newDisabled;
+                    inv.active = newDisabled === 1 ? 0 : 1;
+                    inv.status = newDisabled === 1 ? 'Disabled' : ((Number(inv.stockQty) || 0) > 0 ? 'In Stock' : 'Out of Stock');
+                }
+            }
+            showToast(`Product ${newDisabled ? 'disabled (hidden from storefront)' : 'enabled (live on storefront)'}`);
+            updateBadgeCounts();
+            filterAdminProducts();
         } else {
             showToast(data.error || 'Failed to toggle product');
         }
@@ -3057,7 +3077,11 @@ function handleSaveProduct(e) {
     if (typeof renderOccasionsAdmin === 'function') renderOccasionsAdmin();
     if (typeof fetchInventory === 'function') fetchInventory();
 
-    // Two-way sync with SQLite database
+    // Two-way sync with SQLite database (preserve existing disabled/active/stockQty state)
+    const existingProdForSync = editId ? (storeData.products || []).find(item => String(item.id) === String(editId)) : null;
+    const preservedDisabled = existingProdForSync ? ((existingProdForSync.disabled == 1 || existingProdForSync.disabled === true || existingProdForSync.active === false || existingProdForSync.active === 0 || String(existingProdForSync.stockStatus || '').toLowerCase() === 'disabled') ? 1 : 0) : 0;
+    const preservedStockQty = (existingProdForSync && existingProdForSync.stockQty !== undefined) ? Number(existingProdForSync.stockQty) : 15;
+    const preservedThreshold = (existingProdForSync && existingProdForSync.lowStockThreshold !== undefined) ? Number(existingProdForSync.lowStockThreshold) : 5;
     try {
         fetch(editId ? '/api/db/products/update' : '/api/db/products', {
             method: 'POST',
@@ -3067,7 +3091,9 @@ function handleSaveProduct(e) {
                 name, category, subCategory, plating, priceINR, originalPriceINR,
                 badge, availableFinishes, primaryImg, hoverImg, description,
                 gallery, images,
-                stockQty: 15, lowStockThreshold: 5,
+                disabled: preservedDisabled,
+                active: preservedDisabled ? 0 : 1,
+                stockQty: preservedStockQty, lowStockThreshold: preservedThreshold,
                 usdWholesale: (typeof usdWholesaleVal !== 'undefined' && usdWholesaleVal !== null && !isNaN(usdWholesaleVal)) ? usdWholesaleVal : 0.0,
                 sku: skuVal || '',
                 employeeName: 'Owner'

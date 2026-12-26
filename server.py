@@ -780,7 +780,15 @@ def get_home_store_data_cached():
         if not all_products:
             with open(STORE_DATA_PATH, 'r', encoding='utf-8') as f:
                 full_data = json.load(f)
-            raw_list = [p for p in full_data.get('products', []) if isinstance(p, dict)]
+            disabled_cat_cfg = get_disabled_category_config(full_data)
+            raw_list = [
+                p for p in full_data.get('products', [])
+                if isinstance(p, dict)
+                and not p.get('disabled')
+                and p.get('active') not in (0, False)
+                and str(p.get('stockStatus') or 'In Stock').lower() != 'disabled'
+                and not is_product_in_disabled_category(p, disabled_cat_cfg)
+            ]
             raw_list.sort(key=_product_latest_sort_key, reverse=True)
             all_products = [_build_slim_storefront_product(p) for p in raw_list]
             slides = get_hero_slides()
@@ -875,6 +883,7 @@ def get_home_store_data_cached():
 
         home_payload = {
             "isHomeSlice": True,
+            "catalogVersion": etag,
             "lastStockSync": (meta_dict.get("settings") or {}).get("lastStockSync", ""),
             "settings": meta_dict.get("settings", {}),
             "currencies": meta_dict.get("currencies", {}),
@@ -2147,23 +2156,37 @@ def save_stored_data(data, allow_hero_overwrite=False):
             if not data.get('occasions') and existing_sd.get('occasions'):
                 data['occasions'] = existing_sd['occasions']
 
-            # Load authoritative SQLite costs, prices & curated product occasions
+            # Load authoritative SQLite costs, prices, curated occasions, and disabled/active status
             db_price_map = {}
             db_occ_map = {}
+            db_status_map = {}
             if os.path.exists(PB_DB_PATH):
                 try:
                     conn_p = sqlite3.connect(PB_DB_PATH)
                     cols_p = [r[1] for r in conn_p.execute("PRAGMA table_info(products)").fetchall()]
                     if "occasions" in cols_p:
-                        for pid_r, w_r, p_r, op_r, occ_r in conn_p.execute("SELECT id, usdWholesale, priceINR, originalPriceINR, occasions FROM products").fetchall():
+                        for pid_r, w_r, p_r, op_r, occ_r, dis_r, act_r, inv_st_r in conn_p.execute("""
+                            SELECT p.id, p.usdWholesale, p.priceINR, p.originalPriceINR, p.occasions,
+                                   COALESCE(p.disabled, 0), COALESCE(p.active, 1), COALESCE(i.status, '')
+                            FROM products p
+                            LEFT JOIN inventory i ON p.id = i.id
+                        """).fetchall():
                             pid_k = str(pid_r)
                             db_price_map[pid_k] = (float(w_r or 0.0), int(p_r or 0), int(op_r or 0))
+                            db_status_map[pid_k] = (int(dis_r or 0), int(act_r if act_r is not None else 1), str(inv_st_r or ''))
                             norm_o = normalize_product_occasions(occ_r)
                             if norm_o:
                                 db_occ_map[pid_k] = norm_o
                     else:
-                        for pid_r, w_r, p_r, op_r in conn_p.execute("SELECT id, usdWholesale, priceINR, originalPriceINR FROM products").fetchall():
-                            db_price_map[str(pid_r)] = (float(w_r or 0.0), int(p_r or 0), int(op_r or 0))
+                        for pid_r, w_r, p_r, op_r, dis_r, act_r, inv_st_r in conn_p.execute("""
+                            SELECT p.id, p.usdWholesale, p.priceINR, p.originalPriceINR,
+                                   COALESCE(p.disabled, 0), COALESCE(p.active, 1), COALESCE(i.status, '')
+                            FROM products p
+                            LEFT JOIN inventory i ON p.id = i.id
+                        """).fetchall():
+                            pid_k = str(pid_r)
+                            db_price_map[pid_k] = (float(w_r or 0.0), int(p_r or 0), int(op_r or 0))
+                            db_status_map[pid_k] = (int(dis_r or 0), int(act_r if act_r is not None else 1), str(inv_st_r or ''))
                     conn_p.close()
                 except Exception:
                     pass
@@ -2199,12 +2222,24 @@ def save_stored_data(data, allow_hero_overwrite=False):
             incoming_occ_count = sum(1 for p in data['products'] if isinstance(p, dict) and normalize_product_occasions(p.get('occasions')))
             restore_all_db_occs = (incoming_occ_count == 0 and len(db_occ_map) > 0)
 
-            if ex_map or db_price_map or db_occ_map:
+            if ex_map or db_price_map or db_occ_map or db_status_map:
                 for inc_p in data['products']:
                     if not isinstance(inc_p, dict):
                         continue
                     pid_str = str(inc_p.get('id'))
                     ex_p = ex_map.get(pid_str)
+                    # Enforce authoritative disabled status from SQLite so stale admin browser tabs
+                    # calling POST /api/store-data can never silently re-enable disabled products.
+                    db_st = db_status_map.get(pid_str) or db_status_map.get(str(inc_p.get('dbId') or ''))
+                    if db_st:
+                        db_dis, db_act, db_inv_st = db_st
+                        if db_dis == 1 or db_act == 0 or db_inv_st.lower() == 'disabled':
+                            inc_p['disabled'] = True
+                            inc_p['active'] = False
+                            if db_inv_st.lower() == 'disabled' or str(inc_p.get('stockStatus') or '').lower() != 'out of stock':
+                                inc_p['stockStatus'] = 'Disabled'
+                            if ex_p and ex_p.get('manuallyDisabled'):
+                                inc_p['manuallyDisabled'] = True
                     if ex_p:
                         had_variant_meta = bool(inc_p.get('variantColor') or inc_p.get('designGroup'))
                         for vk in ('designGroup', 'baseName', 'variantColor', 'variantHex', 'variantCount', 'isPrimaryVariant'):
@@ -10592,7 +10627,17 @@ class SorevaHandler(SimpleHTTPRequestHandler):
                             """).fetchone()
                         if row:
                             prod = dict(row)
-                            dg_ssr = prod.get("designGroup")
+                            _ssr_is_disabled = (
+                                bool(prod.get("disabled"))
+                                or prod.get("active") in (0, False)
+                                or str(prod.get("stockStatus") or "").strip().lower() == "disabled"
+                                or is_product_in_disabled_category(prod)
+                            )
+                            dg_ssr = None
+                            if _ssr_is_disabled:
+                                prod = None
+                            else:
+                                dg_ssr = prod.get("designGroup")
                             if dg_ssr:
                                 try:
                                     sib_rows_ssr = conn.execute("""
@@ -12654,6 +12699,16 @@ class SorevaHandler(SimpleHTTPRequestHandler):
                     row = cur.fetchone()
                     if row:
                         prod_dict = dict(row)
+                        _is_prod_disabled = (
+                            bool(prod_dict.get('disabled'))
+                            or prod_dict.get('active') in (0, False)
+                            or str(prod_dict.get('stockStatus') or '').strip().lower() == 'disabled'
+                            or is_product_in_disabled_category(prod_dict)
+                        )
+                        if _is_prod_disabled and not verify_admin_request(self):
+                            conn.close()
+                            self._send_json({"success": False, "error": "Product is currently unavailable", "disabled": True}, 404)
+                            return
                         dg = prod_dict.get('designGroup')
                         if dg:
                             try:
@@ -12712,6 +12767,15 @@ class SorevaHandler(SimpleHTTPRequestHandler):
                     p_id = str(p.get('id', '')).strip()
                     p_sku = str(p.get('sku', '')).strip()
                     if p_id in (pid, czm_id, clean_num) or p_sku in (pid, clean_num):
+                        _is_cached_dis = (
+                            bool(p.get('disabled'))
+                            or p.get('active') in (0, False)
+                            or str(p.get('stockStatus') or '').strip().lower() == 'disabled'
+                            or is_product_in_disabled_category(p)
+                        )
+                        if _is_cached_dis and not verify_admin_request(self):
+                            self._send_json({"success": False, "error": "Product is currently unavailable", "disabled": True}, 404)
+                            return
                         self._send_json({"success": True, "product": p})
                         return
 
@@ -15265,7 +15329,16 @@ class SorevaHandler(SimpleHTTPRequestHandler):
                     in_stock_count += 1
                     in_stock_ids.add(str(item_id))
                     if sku: in_stock_ids.add(sku)
-                    if czm_cost and czm_cost > 0:
+                    # Respect manual admin disable: keep status='Disabled' and disabled=1, active=0 while updating prices
+                    is_manually_disabled = str(item_row['status'] or '').strip().lower() == 'disabled'
+                    if is_manually_disabled:
+                        if czm_cost and czm_cost > 0:
+                            c.execute("UPDATE inventory SET usdWholesale = ?, lastRefreshed = ? WHERE id = ? OR sku = ?", (czm_cost, sync_time_iso, item_id, sku))
+                            c.execute("UPDATE products SET disabled = 1, active = 0, usdWholesale = ?, priceINR = ?, originalPriceINR = ?, lastRefreshed = ? WHERE id = ?", (czm_cost, retail_inr, orig_inr, sync_time_iso, item_id))
+                        else:
+                            c.execute("UPDATE inventory SET lastRefreshed = ? WHERE id = ? OR sku = ?", (sync_time_iso, item_id, sku))
+                            c.execute("UPDATE products SET disabled = 1, active = 0, lastRefreshed = ? WHERE id = ?", (sync_time_iso, item_id))
+                    elif czm_cost and czm_cost > 0:
                         c.execute("""
                             UPDATE inventory 
                             SET status = 'In Stock', stockQty = CASE WHEN stockQty <= 0 THEN 15 ELSE stockQty END, usdWholesale = ?, lastRefreshed = ?
@@ -15639,7 +15712,10 @@ class SorevaHandler(SimpleHTTPRequestHandler):
                                 p['lastRefreshed'] = sync_time_iso
                                 sd_modified = True
                         elif is_instock:
-                            if p.get('stockStatus') != 'In Stock' or p.get('inStock') != True:
+                            if p.get('manuallyDisabled') or str(p.get('stockStatus') or '').strip().lower() == 'disabled':
+                                p['lastRefreshed'] = sync_time_iso
+                                sd_modified = True
+                            elif p.get('stockStatus') != 'In Stock' or p.get('inStock') != True:
                                 p['stockStatus'] = 'In Stock'
                                 p['stockQty'] = max(int(p.get('stockQty') or 0), 15)
                                 p['inStock'] = True
@@ -19484,19 +19560,25 @@ class SorevaHandler(SimpleHTTPRequestHandler):
                 active_val = 0 if disabled_val == 1 else 1
 
                 c = conn.cursor()
+                expanded_ids = set()
                 for pid in ids:
                     pid_str = str(pid).strip()
-                    c.execute("UPDATE products SET disabled = ?, active = ? WHERE id = ? OR name = ?", 
-                              (disabled_val, active_val, pid_str, pid_str))
+                    if not pid_str:
+                        continue
+                    clean_num = re.sub(r'^czm_', '', pid_str)
+                    czm_pid = f"czm_{clean_num}"
+                    expanded_ids.update([pid_str, clean_num, czm_pid])
+                    c.execute("UPDATE products SET disabled = ?, active = ? WHERE id IN (?, ?, ?) OR name = ?",
+                              (disabled_val, active_val, pid_str, czm_pid, clean_num, pid_str))
                     if disabled_val == 1:
-                        c.execute("UPDATE inventory SET status = 'Disabled' WHERE id = ? OR sku = ? OR productName = ?",
-                                  (pid_str, pid_str, pid_str))
+                        c.execute("UPDATE inventory SET status = 'Disabled' WHERE id IN (?, ?, ?) OR sku = ? OR productName = ?",
+                                  (pid_str, czm_pid, clean_num, pid_str, pid_str))
                     else:
                         c.execute("""
                             UPDATE inventory 
                             SET status = CASE WHEN stockQty > 0 THEN 'In Stock' ELSE 'Out of Stock' END 
-                            WHERE id = ? OR sku = ? OR productName = ?
-                        """, (pid_str, pid_str, pid_str))
+                            WHERE id IN (?, ?, ?) OR sku = ? OR productName = ?
+                        """, (pid_str, czm_pid, clean_num, pid_str, pid_str))
 
                 action_verb = "Disabled" if disabled_val == 1 else "Enabled"
                 audit_summary = f"{action_verb} {len(ids)} item(s): {', '.join(str(x) for x in ids[:3])}{'...' if len(ids) > 3 else ''}"
@@ -19510,17 +19592,24 @@ class SorevaHandler(SimpleHTTPRequestHandler):
                 # Update store-data.json
                 sd = get_stored_data() or {}
                 if 'products' in sd:
-                    id_set = set(str(x).strip() for x in ids)
                     for p in sd['products']:
-                        if str(p.get('id')).strip() in id_set or str(p.get('dbId')).strip() in id_set or str(p.get('name')).strip() in id_set:
+                        p_id_s = str(p.get('id') or '').strip()
+                        p_db_s = str(p.get('dbId') or '').strip()
+                        p_sku_s = str(p.get('sku') or '').strip()
+                        p_name_s = str(p.get('name') or '').strip()
+                        if p_id_s in expanded_ids or p_db_s in expanded_ids or p_sku_s in expanded_ids or p_name_s in expanded_ids:
                             p['disabled'] = bool(disabled_val == 1)
                             p['active'] = bool(active_val == 1)
                             if disabled_val == 1:
                                 p['stockStatus'] = 'Disabled'
+                                p['manuallyDisabled'] = True
                             else:
                                 qty = p.get('stockQty')
                                 p['stockStatus'] = 'In Stock' if (qty is None or qty > 0) else 'Out of Stock'
+                                p.pop('manuallyDisabled', None)
+                                p.pop('disabledByCategory', None)
                     save_stored_data(sd)
+                invalidate_storefront_caches()
 
                 self._send_json({
                     "success": True,
@@ -19566,17 +19655,31 @@ class SorevaHandler(SimpleHTTPRequestHandler):
                     conn.close()
                     return
 
-                # Stock status calculation
-                if stock_qty <= 0:
+                c = conn.cursor()
+                orig_row = c.execute("SELECT name, COALESCE(disabled, 0) as disabled, COALESCE(active, 1) as active FROM products WHERE id = ?", (prod_id,)).fetchone()
+                orig_name = orig_row['name'] if orig_row else name
+
+                # Normalize disabled/active flags cleanly, preserving current DB disabled state when omitted
+                raw_disabled = payload.get('disabled')
+                if raw_disabled is not None:
+                    eff_disabled = 1 if raw_disabled in (1, True, '1', 'true', 'True') else 0
+                    eff_active = 0 if eff_disabled == 1 else 1
+                elif 'active' in payload and payload.get('active') is not None:
+                    eff_active = 1 if payload.get('active') in (1, True, '1', 'true', 'True') else 0
+                    eff_disabled = 0 if eff_active == 1 else 1
+                else:
+                    eff_disabled = int(orig_row['disabled']) if orig_row else 0
+                    eff_active = int(orig_row['active']) if orig_row else (0 if eff_disabled == 1 else 1)
+
+                # Stock status calculation (disabled takes precedence over stock quantity)
+                if eff_disabled == 1 or eff_active == 0:
+                    stock_status = "Disabled"
+                elif stock_qty <= 0:
                     stock_status = "Out of Stock"
                 elif stock_qty <= low_stock_threshold:
                     stock_status = "Low Stock"
                 else:
                     stock_status = "In Stock"
-
-                c = conn.cursor()
-                orig_row = c.execute("SELECT name FROM products WHERE id = ?", (prod_id,)).fetchone()
-                orig_name = orig_row['name'] if orig_row else name
 
                 images_payload = payload.get('images')
                 gallery_payload = payload.get('gallery')
@@ -19632,10 +19735,7 @@ class SorevaHandler(SimpleHTTPRequestHandler):
                         primary_img, hover_img, video_url, description, prod_id
                     ))
 
-                disabled_val = payload.get('disabled')
-                if disabled_val is not None:
-                    act_val = int(payload.get('active', 1 if int(disabled_val) == 0 else 0))
-                    c.execute("UPDATE products SET disabled = ?, active = ? WHERE id = ?", (int(disabled_val), act_val, prod_id))
+                c.execute("UPDATE products SET disabled = ?, active = ? WHERE id = ?", (eff_disabled, eff_active, prod_id))
 
                 occasions_payload = payload.get('occasions')
                 if occasions_payload is not None:
@@ -19673,41 +19773,55 @@ class SorevaHandler(SimpleHTTPRequestHandler):
 
                 conn.commit()
 
-                # 4. Update in store-data.json
+                # 4. Update in store-data.json (match by ID/dbId first to avoid colliding on shared variant names)
                 sd = get_stored_data() or {}
                 if 'products' not in sd:
                     sd['products'] = []
-                found = False
+                prod_id_str = str(prod_id).strip()
+                target_prod = None
                 for p in sd['products']:
-                    if p.get('dbId') == prod_id or p.get('id') == prod_id or p.get('name') == orig_name:
-                        found = True
-                        upd = {
-                            "name": name,
-                            "category": category,
-                            "subCategory": sub_category,
-                            "plating": plating,
-                            "priceINR": price_inr,
-                            "originalPriceINR": orig_price_inr,
-                            "badge": badge,
-                            "availableFinishes": finishes,
-                            "primaryImg": primary_img,
-                            "hoverImg": hover_img,
-                            "description": description,
-                            "disabled": bool(disabled_val) if disabled_val is not None else p.get('disabled', False),
-                            "active": bool(payload.get('active', True if disabled_val == 0 else p.get('active', True))),
-                            "stockStatus": stock_status,
-                            "stockQty": stock_qty,
-                            "gallery": visible_gallery
-                        }
-                        if images_payload is not None:
-                            upd["images"] = images_payload
-                        if occasions_payload is not None:
-                            upd["occasions"] = normalize_product_occasions(occasions_payload)
-                        p.update(upd)
+                    if str(p.get('id') or '').strip() == prod_id_str or str(p.get('dbId') or '').strip() == prod_id_str:
+                        target_prod = p
                         break
+                if target_prod is None:
+                    for p in sd['products']:
+                        if p.get('name') == orig_name:
+                            target_prod = p
+                            break
+                found = target_prod is not None
+                if found:
+                    upd = {
+                        "name": name,
+                        "category": category,
+                        "subCategory": sub_category,
+                        "plating": plating,
+                        "priceINR": price_inr,
+                        "originalPriceINR": orig_price_inr,
+                        "badge": badge,
+                        "availableFinishes": finishes,
+                        "primaryImg": primary_img,
+                        "hoverImg": hover_img,
+                        "description": description,
+                        "disabled": bool(eff_disabled == 1),
+                        "active": bool(eff_active == 1),
+                        "stockStatus": stock_status,
+                        "stockQty": stock_qty,
+                        "gallery": visible_gallery
+                    }
+                    if raw_disabled is not None:
+                        if eff_disabled == 1:
+                            upd["manuallyDisabled"] = True
+                        else:
+                            target_prod.pop("manuallyDisabled", None)
+                            target_prod.pop("disabledByCategory", None)
+                    if images_payload is not None:
+                        upd["images"] = images_payload
+                    if occasions_payload is not None:
+                        upd["occasions"] = normalize_product_occasions(occasions_payload)
+                    target_prod.update(upd)
 
                 # If enabled piece was not yet in store-data.json, add it
-                if not found and (disabled_val == 0 or payload.get('active') == 1):
+                if not found and eff_disabled == 0 and eff_active == 1:
                     sd['products'].append({
                         "id": prod_id,
                         "dbId": prod_id,
@@ -19734,6 +19848,7 @@ class SorevaHandler(SimpleHTTPRequestHandler):
                     })
 
                 save_stored_data(sd)
+                invalidate_storefront_caches()
 
                 self._send_json({"success": True, "message": f"Product '{name}' updated successfully"})
             except Exception as e:

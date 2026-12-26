@@ -3227,9 +3227,11 @@ async function loadStoreDataAndInit() {
                 if (!homeData || !Array.isArray(homeData.products) || homeData.products.length === 0) return;
                 const cachedSync = (cached && cached.settings && cached.settings.lastStockSync) || '';
                 const freshSync = (homeData.settings && homeData.settings.lastStockSync) || homeData.lastStockSync || '';
+                const cachedVer = (cached && cached._homeCatalogVersion) || '';
+                const freshVer = homeData.catalogVersion || '';
                 const cachedIg = ((cached && cached.instagram) || []).slice(0, 6).map(r => (r && (r.shortcode || r.id || r.videoUrl)) || '').join('|');
                 const freshIg = ((homeData && homeData.instagram) || []).slice(0, 6).map(r => (r && (r.shortcode || r.id || r.videoUrl)) || '').join('|');
-                if (!cachedSync || (freshSync && freshSync !== cachedSync) || (freshIg && freshIg !== cachedIg)) {
+                if (!cachedSync || (freshSync && freshSync !== cachedSync) || (freshVer && freshVer !== cachedVer) || (freshIg && freshIg !== cachedIg)) {
                     cachedEtag = null; // Force full catalog refresh in IndexedDB too
                     applyStoreData(homeData);
                 }
@@ -3240,7 +3242,7 @@ async function loadStoreDataAndInit() {
     // 2c. Ultra-fast cold-cache first-paint for catalog.html (~12KB gzipped top-48 Latest Designs slice in parallel with slim full catalog)
     if (!renderedFromCache && hasCatalogGrid) {
         const fastQs = (typeof window !== 'undefined' && window.location && window.location.search) ? window.location.search.replace(/^\?/, '') : '';
-        fetch(`/api/catalog-fast${fastQs ? '?' + fastQs : ''}`)
+        fetch(`/api/catalog-fast${fastQs ? '?' + fastQs : ''}`, { cache: 'no-cache' })
             .then(r => r.ok ? r.json() : null)
             .then(sliceData => {
                 if (sliceData && Array.isArray(sliceData.products) && sliceData.products.length > 0) {
@@ -3256,7 +3258,9 @@ async function loadStoreDataAndInit() {
     // 3. Validate or fetch latest canonical slim store-data from backend server (with ETag 304 support, ~240KB gzipped)
     const fetchFullCatalog = async () => {
         try {
-            const fetchOpts = cachedEtag ? { headers: { 'If-None-Match': cachedEtag } } : {};
+            const fetchOpts = cachedEtag
+                ? { cache: 'no-cache', headers: { 'If-None-Match': cachedEtag } }
+                : { cache: 'no-cache' };
             const resp = await fetch('/api/store-data?slim=1&v=soreva_v35', fetchOpts);
             if (resp.status === 304 && renderedFromCache) {
                 await heroPromise;
@@ -3269,6 +3273,9 @@ async function loadStoreDataAndInit() {
                     await heroPromise;
                     if (HERO_SLIDES && HERO_SLIDES.length > 0) {
                         serverData.heroSlides = HERO_SLIDES;
+                    }
+                    if (newEtag) {
+                        serverData._homeCatalogVersion = newEtag.replace(/^"slim-/, '"home-');
                     }
                     applyStoreData(serverData);
                     setIdbCachedStoreData(serverData, newEtag);
@@ -9875,11 +9882,14 @@ async function fetchProductData(pid) {
 
     // 2. Fetch directly from the high-speed backend endpoint
     try {
-        const resp = await fetch(`/api/product?id=${encodeURIComponent(strPid)}`);
+        const resp = await fetch(`/api/product?id=${encodeURIComponent(strPid)}`, { cache: 'no-cache' });
         if (resp.ok) {
             const data = await resp.json();
             if (data && data.success && data.product) {
                 const prod = data.product;
+                if (prod.disabled || prod.active === false || prod.active === 0 || String(prod.stockStatus || '').toLowerCase() === 'disabled') {
+                    return null;
+                }
                 if (prod.primaryImg) prod.primaryImg = getOptimizedImgUrl(prod.primaryImg);
                 if (prod.hoverImg) prod.hoverImg = getOptimizedImgUrl(prod.hoverImg);
                 if (Array.isArray(prod.gallery)) {
