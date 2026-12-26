@@ -3009,10 +3009,25 @@ def run_czm_coworker_agent(mode="full_discovery", max_pages=0, remove_missing=Fa
         except Exception as e:
             tracker.log(f"⚠ Backup notice: {e}")
 
+    # Ensure persistent manuallyDisabled column exists and backfill existing admin-disabled items
+    try:
+        prod_cols = [r[1] for r in c.execute("PRAGMA table_info(products)").fetchall()]
+        if "manuallyDisabled" not in prod_cols:
+            c.execute("ALTER TABLE products ADD COLUMN manuallyDisabled INTEGER DEFAULT 0")
+            c.execute("""
+                UPDATE products
+                SET manuallyDisabled = 1
+                WHERE (disabled = 1 OR active = 0)
+                  AND id IN (SELECT id FROM inventory WHERE LOWER(COALESCE(status, '')) = 'disabled')
+            """)
+            conn.commit()
+    except Exception as e:
+        tracker.log(f"⚠ manuallyDisabled schema check notice: {e}")
+
     # Load existing products from DB (index by ID, raw PID, and SKU from more_details)
     existing_db_products = {}
     existing_by_sku = {}
-    for r in c.execute("SELECT id, name, category, subCategory, priceINR, originalPriceINR, usdWholesale, disabled, active, more_details FROM products WHERE LOWER(category) NOT IN ('silver', 'accessories')").fetchall():
+    for r in c.execute("SELECT id, name, category, subCategory, priceINR, originalPriceINR, usdWholesale, disabled, active, COALESCE(manuallyDisabled, 0) as manuallyDisabled, more_details FROM products WHERE LOWER(category) NOT IN ('silver', 'accessories')").fetchall():
         r_dict = dict(r)
         db_id = str(r['id'])
         existing_db_products[db_id] = r_dict
@@ -3084,6 +3099,60 @@ def run_czm_coworker_agent(mode="full_discovery", max_pages=0, remove_missing=Fa
     unique_db_ids = {str(v.get('id')) for v in existing_db_products.values() if v.get('id')}
     initial_catalog_size = len(unique_db_ids)
     tracker.log(f"📦 Current catalog size in Sorèva store: {initial_catalog_size} pieces.")
+
+    # Snapshot ALL admin-manually-disabled products (canonical IDs + aliases + SKUs)
+    # so nightly/manual stock refreshes NEVER reactivate them.
+    manually_disabled_ids = set()
+    manually_disabled_canonical = set()
+    def _record_manual_disable(raw_id, raw_sku=""):
+        rid = str(raw_id or "").strip()
+        if rid:
+            manually_disabled_canonical.add(rid)
+            manually_disabled_ids.add(rid)
+            clean = rid[4:] if rid.startswith("czm_") else rid
+            manually_disabled_ids.add(clean)
+            manually_disabled_ids.add(f"czm_{clean}")
+        rsku = str(raw_sku or "").strip().upper()
+        if rsku:
+            manually_disabled_ids.add(rsku)
+            if rsku.startswith("SRV-"):
+                manually_disabled_ids.add(rsku[4:])
+            if rsku.startswith("CZM-"):
+                manually_disabled_ids.add(rsku[4:])
+
+    # 1) From SQLite products.manuallyDisabled = 1
+    for _db_id, _rec in existing_db_products.items():
+        if int(_rec.get('manuallyDisabled') or 0) == 1:
+            _inv_r = inventory_by_id.get(str(_rec.get('id') or _db_id)) or {}
+            _record_manual_disable(_rec.get('id') or _db_id, _inv_r.get('sku', ''))
+    # 2) From SQLite inventory.status == 'Disabled' (unless marked disabledByCategory only)
+    for _inv_id, _inv_r in inventory_by_id.items():
+        if str(_inv_r.get('status') or '').strip().lower() == 'disabled':
+            _sd_ref = sd_by_id.get(str(_inv_r.get('id') or _inv_id))
+            if not (isinstance(_sd_ref, dict) and _sd_ref.get('disabledByCategory') and not _sd_ref.get('manuallyDisabled')):
+                _record_manual_disable(_inv_r.get('id') or _inv_id, _inv_r.get('sku', ''))
+    # 3) From store-data.json manuallyDisabled == True or stockStatus == 'Disabled' (not category-only)
+    for _sd_p in sd_products:
+        if not isinstance(_sd_p, dict):
+            continue
+        if _sd_p.get('manuallyDisabled') or (
+            str(_sd_p.get('stockStatus') or '').strip().lower() == 'disabled'
+            and not _sd_p.get('disabledByCategory')
+        ):
+            _record_manual_disable(_sd_p.get('id'), _sd_p.get('sku', ''))
+
+    if manually_disabled_canonical:
+        # Backfill manuallyDisabled=1 in SQLite so future runs preserve them even if CZM temporarily marks them OOS
+        try:
+            _md_list = list(manually_disabled_canonical)
+            for _i in range(0, len(_md_list), 400):
+                _b = _md_list[_i:_i+400]
+                _ph = ','.join('?' for _ in _b)
+                c.execute(f"UPDATE products SET manuallyDisabled = 1 WHERE id IN ({_ph})", _b)
+            conn.commit()
+        except Exception:
+            pass
+        tracker.log(f"🔒 Preserving {len(manually_disabled_canonical)} admin-disabled product(s) across this refresh (will stay disabled).")
 
     if mode == "complete_refresh" or wipe_products:
         tracker.log("⚠️ Complete Stock Refresh Mode: Discovering all fresh stock from CZMakers first; catalog will be replaced only after successful verification.")
@@ -3587,26 +3656,36 @@ def run_czm_coworker_agent(mode="full_discovery", max_pages=0, remove_missing=Fa
 
             if p.get('isOutOfStock'):
                 # CZMakers card explicitly marked Out of Stock / Sold Out or invalid price
+                is_oos_manual_dis = (
+                    matched_id in manually_disabled_ids
+                    or czm_id in manually_disabled_ids
+                    or raw_pid in manually_disabled_ids
+                    or (srv_sku and srv_sku in manually_disabled_ids)
+                    or (model_sku and model_sku in manually_disabled_ids)
+                )
+                oos_inv_status = 'Disabled' if is_oos_manual_dis else 'Out of Stock'
                 c.execute("""
                     UPDATE products 
-                    SET name = ?, disabled = 1, active = 0, usdWholesale = ?, priceINR = ?, originalPriceINR = ?,
+                    SET name = ?, disabled = 1, active = 0,
+                        manuallyDisabled = CASE WHEN ? = 1 THEN 1 ELSE COALESCE(manuallyDisabled, 0) END,
+                        usdWholesale = ?, priceINR = ?, originalPriceINR = ?,
                         category = ?,
                         subCategory = ?,
                         lastRefreshed = ?
                     WHERE id = ?
-                """, (p['name'], p['wholesaleINR'], p['priceINR'], p['originalPriceINR'], p['category'], p['subCategory'], sync_time_iso, matched_id))
+                """, (p['name'], 1 if is_oos_manual_dis else 0, p['wholesaleINR'], p['priceINR'], p['originalPriceINR'], p['category'], p['subCategory'], sync_time_iso, matched_id))
                 if c.rowcount == 0:
                     c.execute("""
                         INSERT OR REPLACE INTO products (
                             id, name, category, subCategory, priceINR, originalPriceINR, usdWholesale,
-                            plating, primaryImg, hoverImg, videoUrl, badge, description, disabled, active, rating, reviews,
+                            plating, primaryImg, hoverImg, videoUrl, badge, description, disabled, active, manuallyDisabled, rating, reviews,
                             gallery, setContents, stoneColor, stoneSize, more_details,
                             lastRefreshed, dateAdded
-                        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, '', ?, 1, 0, 4.9, 14, ?, ?, ?, ?, ?, ?, ?)
+                        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, '', ?, 1, 0, ?, 4.9, 14, ?, ?, ?, ?, ?, ?, ?)
                     """, (
                         matched_id, p['name'], p['category'], p['subCategory'], p['priceINR'], p['originalPriceINR'],
                         p['wholesaleINR'], p['plating'], p['primaryImg'], p['hoverImg'], p['videoUrl'],
-                        p['description'], json.dumps(p['gallery']),
+                        p['description'], 1 if is_oos_manual_dis else 0, json.dumps(p['gallery']),
                         p['setContents'], p['stoneColor'], p['stoneSize'],
                         json.dumps(p['more_details']),
                         sync_time_iso, sync_time_iso
@@ -3615,20 +3694,20 @@ def run_czm_coworker_agent(mode="full_discovery", max_pages=0, remove_missing=Fa
                 c.execute("""
                     UPDATE inventory 
                     SET productName = ?,
-                        status = 'Out of Stock', 
+                        status = ?, 
                         stockQty = 0, 
                         usdWholesale = ?,
                         category = ?,
                         subCategory = ?,
                         lastRefreshed = ?
                     WHERE id = ? OR sku = ? OR sku = ?
-                """, (p['name'], p['wholesaleINR'], p['category'], p['subCategory'], sync_time_iso, matched_id, p['sku'], p['modelSku']))
+                """, (p['name'], oos_inv_status, p['wholesaleINR'], p['category'], p['subCategory'], sync_time_iso, matched_id, p['sku'], p['modelSku']))
                 if c.rowcount == 0:
                     c.execute("""
                         INSERT OR REPLACE INTO inventory (
                             id, productName, sku, category, subCategory, stockQty, lowStockThreshold, status, usdWholesale, lastRefreshed, dateAdded
-                        ) VALUES (?, ?, ?, ?, ?, 0, 3, 'Out of Stock', ?, ?, ?)
-                    """, (matched_id, p['name'], p['sku'], p['category'], p['subCategory'], p['wholesaleINR'], sync_time_iso, sync_time_iso))
+                        ) VALUES (?, ?, ?, ?, ?, 0, 3, ?, ?, ?, ?)
+                    """, (matched_id, p['name'], p['sku'], p['category'], p['subCategory'], oos_inv_status, p['wholesaleINR'], sync_time_iso, sync_time_iso))
 
                 sd_item = sd_by_id.get(matched_id) or sd_by_sku.get(srv_sku) or sd_by_sku.get(model_sku)
                 if sd_item:
@@ -3649,7 +3728,9 @@ def run_czm_coworker_agent(mode="full_discovery", max_pages=0, remove_missing=Fa
                     sd_item['variantHex'] = eff_vh or '#e5e7eb'
                     sd_item['disabled'] = 1
                     sd_item['active'] = 0
-                    sd_item['stockStatus'] = 'Out of Stock'
+                    sd_item['stockStatus'] = oos_inv_status
+                    if is_oos_manual_dis:
+                        sd_item['manuallyDisabled'] = True
                     sd_item['stockQty'] = 0
                     if sd_item.get('badge') == 'New Launch':
                         sd_item['badge'] = ''
@@ -3678,10 +3759,17 @@ def run_czm_coworker_agent(mode="full_discovery", max_pages=0, remove_missing=Fa
                     eff_vc_live = sd_existing_ref.get('variantColor') if (not p.get('hasAuthoritativeStone') and sd_existing_ref.get('variantColor')) else p['stoneColor']
                     p['name'] = f"{sd_existing_ref['baseName']} — {eff_vc_live}"
 
-                # Preserve manual admin disable (inventory.status == 'Disabled' or sd_existing_ref.manuallyDisabled)
+                # Preserve manual admin disable across nightly/manual stock refreshes
                 is_manually_disabled = bool(
-                    isinstance(sd_existing_ref, dict)
-                    and (sd_existing_ref.get('manuallyDisabled') or (str(sd_existing_ref.get('stockStatus') or '').strip().lower() == 'disabled' and not sd_existing_ref.get('disabledByCategory')))
+                    matched_id in manually_disabled_ids
+                    or czm_id in manually_disabled_ids
+                    or raw_pid in manually_disabled_ids
+                    or (srv_sku and srv_sku in manually_disabled_ids)
+                    or (model_sku and model_sku in manually_disabled_ids)
+                    or (
+                        isinstance(sd_existing_ref, dict)
+                        and (sd_existing_ref.get('manuallyDisabled') or (str(sd_existing_ref.get('stockStatus') or '').strip().lower() == 'disabled' and not sd_existing_ref.get('disabledByCategory')))
+                    )
                 )
                 if not is_manually_disabled:
                     inv_st_row = c.execute("SELECT status FROM inventory WHERE id = ? OR sku = ? OR sku = ? LIMIT 1", (matched_id, p['sku'], p['modelSku'])).fetchone()
@@ -3690,6 +3778,7 @@ def run_czm_coworker_agent(mode="full_discovery", max_pages=0, remove_missing=Fa
                 target_disabled_val = 1 if is_manually_disabled else 0
                 target_active_val = 0 if is_manually_disabled else 1
                 target_inv_status = 'Disabled' if is_manually_disabled else 'In Stock'
+                target_manual_dis_val = 1 if is_manually_disabled else 0
 
                 c.execute("""
                     UPDATE products 
@@ -3711,6 +3800,8 @@ def run_czm_coworker_agent(mode="full_discovery", max_pages=0, remove_missing=Fa
                         more_details = ?,
                         disabled = ?,
                         active = ?,
+                        manuallyDisabled = ?,
+                        badge = CASE WHEN ? = 1 AND badge = 'New Launch' THEN '' ELSE badge END,
                         lastRefreshed = ?
                     WHERE id = ?
                 """, (
@@ -3726,6 +3817,8 @@ def run_czm_coworker_agent(mode="full_discovery", max_pages=0, remove_missing=Fa
                     json.dumps(p['more_details']),
                     target_disabled_val,
                     target_active_val,
+                    target_manual_dis_val,
+                    target_disabled_val,
                     sync_time_iso,
                     matched_id
                 ))
@@ -3733,14 +3826,15 @@ def run_czm_coworker_agent(mode="full_discovery", max_pages=0, remove_missing=Fa
                     c.execute("""
                         INSERT OR REPLACE INTO products (
                             id, name, category, subCategory, priceINR, originalPriceINR, usdWholesale,
-                            plating, primaryImg, hoverImg, videoUrl, badge, description, disabled, active, rating, reviews,
+                            plating, primaryImg, hoverImg, videoUrl, badge, description, disabled, active, manuallyDisabled, rating, reviews,
                             gallery, setContents, stoneColor, stoneSize, more_details,
                             lastRefreshed, dateAdded
-                        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'New Launch', ?, 0, 1, 4.9, 14, ?, ?, ?, ?, ?, ?, ?)
+                        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 4.9, 14, ?, ?, ?, ?, ?, ?, ?)
                     """, (
                         matched_id, p['name'], p['category'], p['subCategory'], p['priceINR'], p['originalPriceINR'],
                         p['wholesaleINR'], p['plating'], p['primaryImg'], p['hoverImg'], p['videoUrl'],
-                        p['description'], json.dumps(p['gallery']),
+                        '' if is_manually_disabled else 'New Launch',
+                        p['description'], target_disabled_val, target_active_val, target_manual_dis_val, json.dumps(p['gallery']),
                         p['setContents'], p['stoneColor'], p['stoneSize'],
                         json.dumps(p['more_details']),
                         sync_time_iso, sync_time_iso
@@ -3761,8 +3855,8 @@ def run_czm_coworker_agent(mode="full_discovery", max_pages=0, remove_missing=Fa
                     c.execute("""
                         INSERT OR REPLACE INTO inventory (
                             id, productName, sku, category, subCategory, stockQty, lowStockThreshold, status, usdWholesale, lastRefreshed, dateAdded
-                        ) VALUES (?, ?, ?, ?, ?, 15, 3, 'In Stock', ?, ?, ?)
-                    """, (matched_id, p['name'], p['sku'], p['category'], p['subCategory'], p['wholesaleINR'], sync_time_iso, sync_time_iso))
+                        ) VALUES (?, ?, ?, ?, ?, 15, 3, ?, ?, ?, ?)
+                    """, (matched_id, p['name'], p['sku'], p['category'], p['subCategory'], target_inv_status, p['wholesaleINR'], sync_time_iso, sync_time_iso))
 
                 sd_item = sd_by_id.get(matched_id) or sd_by_sku.get(srv_sku) or sd_by_sku.get(model_sku)
                 if not sd_item:
@@ -3779,10 +3873,10 @@ def run_czm_coworker_agent(mode="full_discovery", max_pages=0, remove_missing=Fa
                         "reviews": 14,
                         "plating": p['plating'],
                         "availableFinishes": ["24K Gold", "Rose Gold", "Rhodium Silver"],
-                        "badge": "New Launch",
-                        "disabled": 0,
-                        "active": 1,
-                        "stockStatus": "In Stock",
+                        "badge": "" if is_manually_disabled else "New Launch",
+                        "disabled": target_disabled_val,
+                        "active": target_active_val,
+                        "stockStatus": target_inv_status,
                         "stockQty": 15,
                         "primaryImg": p['primaryImg'],
                         "hoverImg": p['hoverImg'],
@@ -3799,6 +3893,8 @@ def run_czm_coworker_agent(mode="full_discovery", max_pages=0, remove_missing=Fa
                         "lastRefreshed": sync_time_iso,
                         "dateAdded": sync_time_iso
                     }
+                    if is_manually_disabled:
+                        sd_item["manuallyDisabled"] = True
                     sd_products.append(sd_item)
                     sd_by_id[matched_id] = sd_item
                     if srv_sku: sd_by_sku[srv_sku] = sd_item
@@ -4201,34 +4297,68 @@ def run_czm_coworker_agent(mode="full_discovery", max_pages=0, remove_missing=Fa
             tracker.log(f"  Safeguard active: Preserving stock status for {len(unmatched_db_ids) - len(missing_to_mark)} unscanned/protected products in catalog.")
 
     if missing_to_mark:
-        tracker.log(f"🔴 Marking {len(missing_to_mark)} non-matching pieces as Out of Stock (inventory preserved, never deleted)...")
-        batch_size = 500
-        for i in range(0, len(missing_to_mark), batch_size):
-            batch = missing_to_mark[i:i + batch_size]
-            placeholders = ','.join('?' for _ in batch)
-            c.execute(f"UPDATE products SET disabled = 1, active = 0, lastRefreshed = ? WHERE id IN ({placeholders})", [sync_time_iso] + batch)
-            c.execute(f"UPDATE products SET badge = '' WHERE badge = 'New Launch' AND id IN ({placeholders})", batch)
-            c.execute(f"UPDATE inventory SET status = 'Out of Stock', stockQty = 0, lastRefreshed = ? WHERE id IN ({placeholders})", [sync_time_iso] + batch)
-        conn.commit()
+        # Exclude manually disabled products from having their 'Disabled' status overwritten to 'Out of Stock'
+        missing_oos_only = [mid for mid in missing_to_mark if str(mid) not in manually_disabled_ids]
+        if missing_oos_only:
+            tracker.log(f"🔴 Marking {len(missing_oos_only)} non-matching pieces as Out of Stock (inventory preserved, never deleted)...")
+            batch_size = 500
+            for i in range(0, len(missing_oos_only), batch_size):
+                batch = missing_oos_only[i:i + batch_size]
+                placeholders = ','.join('?' for _ in batch)
+                c.execute(f"UPDATE products SET disabled = 1, active = 0, lastRefreshed = ? WHERE id IN ({placeholders})", [sync_time_iso] + batch)
+                c.execute(f"UPDATE products SET badge = '' WHERE badge = 'New Launch' AND id IN ({placeholders})", batch)
+                c.execute(f"UPDATE inventory SET status = 'Out of Stock', stockQty = 0, lastRefreshed = ? WHERE id IN ({placeholders})", [sync_time_iso] + batch)
+            conn.commit()
 
-        missing_set = set(missing_to_mark)
-        for item in sd_products:
-            if str(item.get('id')) in missing_set:
-                item['stockStatus'] = 'Out of Stock'
-                item['stockQty'] = 0
-                item['disabled'] = 1
-                item['active'] = 0
-                item['lastRefreshed'] = sync_time_iso
-                if item.get('badge') == 'New Launch':
-                    item['badge'] = ''
+            missing_set = set(missing_oos_only)
+            for item in sd_products:
+                if str(item.get('id')) in missing_set:
+                    item['stockStatus'] = 'Out of Stock'
+                    item['stockQty'] = 0
+                    item['disabled'] = 1
+                    item['active'] = 0
+                    item['lastRefreshed'] = sync_time_iso
+                    if item.get('badge') == 'New Launch':
+                        item['badge'] = ''
 
-        out_of_stock_count += len(missing_to_mark)
-        tracker.log(f"🔴 Successfully marked {len(missing_to_mark)} non-matching pieces as Out of Stock.")
+            out_of_stock_count += len(missing_oos_only)
+            tracker.log(f"🔴 Successfully marked {len(missing_oos_only)} non-matching pieces as Out of Stock.")
 
     tracker.stats["outOfStock"] = out_of_stock_count
 
     # ─── STEP 3.5: Disable products in admin-disabled categories/collections by default ─
     enforce_disabled_categories_on_refresh(conn=conn, sd=sd, sd_products=sd_products, tracker=tracker)
+
+    # ─── STEP 3.5b: Final Manual-Disable Preservation Guard ───────────────────────
+    # Re-assert disabled=1, active=0, manuallyDisabled=1, status='Disabled' for every
+    # admin-disabled piece so no sync path (including complete_refresh) can ever reactivate it.
+    if manually_disabled_ids:
+        preserved_sd_cnt = 0
+        preserved_db_ids = set(manually_disabled_canonical)
+        for item in sd_products:
+            if not isinstance(item, dict):
+                continue
+            iid = str(item.get('id') or '').strip()
+            isku = str(item.get('sku') or '').strip().upper()
+            if iid in manually_disabled_ids or (isku and isku in manually_disabled_ids) or item.get('manuallyDisabled'):
+                item['disabled'] = 1
+                item['active'] = 0
+                item['stockStatus'] = 'Disabled'
+                item['manuallyDisabled'] = True
+                if item.get('badge') == 'New Launch':
+                    item['badge'] = ''
+                if iid:
+                    preserved_db_ids.add(iid)
+                preserved_sd_cnt += 1
+        if preserved_db_ids:
+            p_list = list(preserved_db_ids)
+            for i in range(0, len(p_list), 400):
+                batch = p_list[i:i + 400]
+                ph = ','.join('?' for _ in batch)
+                c.execute(f"UPDATE products SET disabled = 1, active = 0, manuallyDisabled = 1, badge = CASE WHEN badge = 'New Launch' THEN '' ELSE badge END WHERE id IN ({ph})", batch)
+                c.execute(f"UPDATE inventory SET status = 'Disabled' WHERE id IN ({ph})", batch)
+            conn.commit()
+        tracker.log(f"🔒 Final manual-disable guard verified: {preserved_sd_cnt} admin-disabled product(s) remain strictly disabled.")
 
     # ─── STEP 3.6: Pull & Resize Product Images for Fast Storefront Loading ─
     if not check_stop_requested():

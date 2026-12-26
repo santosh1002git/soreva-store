@@ -336,6 +336,25 @@ def invalidate_storefront_caches():
     _HOME_DATA_GZIP_CACHE = None
     _HOME_DATA_MTIME = 0
 
+def ensure_manually_disabled_column(conn):
+    """Idempotently ensure products.manuallyDisabled exists and backfill existing admin-disabled pieces."""
+    if not conn:
+        return
+    try:
+        cols = [r[1] for r in conn.execute("PRAGMA table_info(products)").fetchall()]
+        if "manuallyDisabled" not in cols:
+            conn.execute("ALTER TABLE products ADD COLUMN manuallyDisabled INTEGER DEFAULT 0")
+            conn.execute("""
+                UPDATE products
+                SET manuallyDisabled = 1
+                WHERE (disabled = 1 OR active = 0)
+                  AND id IN (SELECT id FROM inventory WHERE LOWER(COALESCE(status, '')) = 'disabled')
+            """)
+            conn.commit()
+    except Exception as e:
+        print(f"[ensure_manually_disabled_column Notice] {e}")
+
+
 def apply_category_visibility_to_products(sd, target_type, target_key, disable_flag):
     """Sync disabled/enabled status to matching products in store-data.json and SQLite DB."""
     norm_key = _norm_cat_key(target_key) if target_type == 'category' else _norm_subcat_key(target_key)
@@ -358,6 +377,10 @@ def apply_category_visibility_to_products(sd, target_type, target_key, disable_f
             if pid:
                 affected_ids.append(pid)
         else:
+            # Never re-enable products that were individually manually disabled by an admin
+            if p.get("manuallyDisabled"):
+                p.pop("disabledByCategory", None)
+                continue
             # Re-enable only if disabled by category toggle (or stockStatus == 'Disabled' with stockQty > 0)
             if p.get("disabledByCategory") or str(p.get("stockStatus") or "").lower() == "disabled":
                 qty = int(p.get("stockQty") if p.get("stockQty") is not None else 15)
@@ -375,6 +398,7 @@ def apply_category_visibility_to_products(sd, target_type, target_key, disable_f
     try:
         conn = get_db()
         if conn and affected_ids:
+            ensure_manually_disabled_column(conn)
             cur = conn.cursor()
             for i in range(0, len(affected_ids), 400):
                 batch = affected_ids[i:i+400]
@@ -383,8 +407,8 @@ def apply_category_visibility_to_products(sd, target_type, target_key, disable_f
                     cur.execute(f"UPDATE products SET disabled = 1, active = 0 WHERE id IN ({ph})", batch)
                     cur.execute(f"UPDATE inventory SET status = 'Disabled' WHERE id IN ({ph})", batch)
                 else:
-                    cur.execute(f"UPDATE products SET disabled = 0, active = 1 WHERE id IN ({ph})", batch)
-                    cur.execute(f"UPDATE inventory SET status = 'In Stock', stockQty = CASE WHEN stockQty <= 0 THEN 15 ELSE stockQty END WHERE id IN ({ph})", batch)
+                    cur.execute(f"UPDATE products SET disabled = 0, active = 1 WHERE id IN ({ph}) AND COALESCE(manuallyDisabled, 0) = 0", batch)
+                    cur.execute(f"UPDATE inventory SET status = 'In Stock', stockQty = CASE WHEN stockQty <= 0 THEN 15 ELSE stockQty END WHERE id IN ({ph}) AND id NOT IN (SELECT id FROM products WHERE COALESCE(manuallyDisabled, 0) = 1)", batch)
             conn.commit()
             conn.close()
     except Exception as e:
@@ -15072,6 +15096,7 @@ class SorevaHandler(SimpleHTTPRequestHandler):
             }
             canonical_cat = cat_aliases.get(target_cat_raw, target_cat_raw)
 
+            ensure_manually_disabled_column(conn)
             c = conn.cursor()
 
             # Select inventory items with their current retained CZM wholesale cost
@@ -15080,6 +15105,7 @@ class SorevaHandler(SimpleHTTPRequestHandler):
                     rows = c.execute("""
                         SELECT i.id, i.sku, i.productName, i.status, i.stockQty,
                                COALESCE(p.category, i.category, '') as category,
+                               COALESCE(p.manuallyDisabled, 0) as manuallyDisabled,
                                COALESCE(i.usdWholesale, p.usdWholesale, 0.0) as usdWholesale 
                         FROM inventory i
                         LEFT JOIN products p ON (i.id = p.id OR i.productName = p.name)
@@ -15091,6 +15117,7 @@ class SorevaHandler(SimpleHTTPRequestHandler):
                     rows = c.execute("""
                         SELECT i.id, i.sku, i.productName, i.status, i.stockQty,
                                COALESCE(p.category, i.category, '') as category,
+                               COALESCE(p.manuallyDisabled, 0) as manuallyDisabled,
                                COALESCE(i.usdWholesale, p.usdWholesale, 0.0) as usdWholesale 
                         FROM inventory i
                         LEFT JOIN products p ON (i.id = p.id OR i.productName = p.name)
@@ -15104,6 +15131,7 @@ class SorevaHandler(SimpleHTTPRequestHandler):
                     rows = c.execute("""
                         SELECT i.id, i.sku, i.productName, i.status, i.stockQty,
                                COALESCE(p.category, i.category, '') as category,
+                               COALESCE(p.manuallyDisabled, 0) as manuallyDisabled,
                                COALESCE(i.usdWholesale, p.usdWholesale, 0.0) as usdWholesale 
                         FROM inventory i
                         LEFT JOIN products p ON (i.id = p.id OR i.productName = p.name)
@@ -15114,6 +15142,7 @@ class SorevaHandler(SimpleHTTPRequestHandler):
                     rows = c.execute("""
                         SELECT i.id, i.sku, i.productName, i.status, i.stockQty,
                                COALESCE(p.category, i.category, '') as category,
+                               COALESCE(p.manuallyDisabled, 0) as manuallyDisabled,
                                COALESCE(i.usdWholesale, p.usdWholesale, 0.0) as usdWholesale 
                         FROM inventory i
                         LEFT JOIN products p ON (i.id = p.id OR i.productName = p.name)
@@ -15325,19 +15354,19 @@ class SorevaHandler(SimpleHTTPRequestHandler):
                     _row_cat = item_row['category'] if 'category' in item_row.keys() else ''
                     retail_inr, orig_inr = compute_product_retail_price(base_inr, _row_cat, settings)
 
+                is_manually_disabled = bool(item_row['manuallyDisabled']) or str(item_row['status'] or '').strip().lower() == 'disabled'
                 if is_live:
                     in_stock_count += 1
                     in_stock_ids.add(str(item_id))
                     if sku: in_stock_ids.add(sku)
                     # Respect manual admin disable: keep status='Disabled' and disabled=1, active=0 while updating prices
-                    is_manually_disabled = str(item_row['status'] or '').strip().lower() == 'disabled'
                     if is_manually_disabled:
                         if czm_cost and czm_cost > 0:
-                            c.execute("UPDATE inventory SET usdWholesale = ?, lastRefreshed = ? WHERE id = ? OR sku = ?", (czm_cost, sync_time_iso, item_id, sku))
-                            c.execute("UPDATE products SET disabled = 1, active = 0, usdWholesale = ?, priceINR = ?, originalPriceINR = ?, lastRefreshed = ? WHERE id = ?", (czm_cost, retail_inr, orig_inr, sync_time_iso, item_id))
+                            c.execute("UPDATE inventory SET status = 'Disabled', usdWholesale = ?, lastRefreshed = ? WHERE id = ? OR sku = ?", (czm_cost, sync_time_iso, item_id, sku))
+                            c.execute("UPDATE products SET disabled = 1, active = 0, manuallyDisabled = 1, usdWholesale = ?, priceINR = ?, originalPriceINR = ?, lastRefreshed = ? WHERE id = ?", (czm_cost, retail_inr, orig_inr, sync_time_iso, item_id))
                         else:
-                            c.execute("UPDATE inventory SET lastRefreshed = ? WHERE id = ? OR sku = ?", (sync_time_iso, item_id, sku))
-                            c.execute("UPDATE products SET disabled = 1, active = 0, lastRefreshed = ? WHERE id = ?", (sync_time_iso, item_id))
+                            c.execute("UPDATE inventory SET status = 'Disabled', lastRefreshed = ? WHERE id = ? OR sku = ?", (sync_time_iso, item_id, sku))
+                            c.execute("UPDATE products SET disabled = 1, active = 0, manuallyDisabled = 1, lastRefreshed = ? WHERE id = ?", (sync_time_iso, item_id))
                     elif czm_cost and czm_cost > 0:
                         c.execute("""
                             UPDATE inventory 
@@ -15356,19 +15385,20 @@ class SorevaHandler(SimpleHTTPRequestHandler):
                     oos_count += 1
                     oos_ids.add(str(item_id))
                     if sku: oos_ids.add(sku)
+                    oos_inv_status = 'Disabled' if is_manually_disabled else 'Out of Stock'
                     if czm_cost and czm_cost > 0:
                         c.execute("""
                             UPDATE inventory 
-                            SET status = 'Out of Stock', stockQty = 0, usdWholesale = ?, lastRefreshed = ? 
+                            SET status = ?, stockQty = 0, usdWholesale = ?, lastRefreshed = ?
                             WHERE id = ? OR sku = ?
-                        """, (czm_cost, sync_time_iso, item_id, sku))
+                        """, (oos_inv_status, czm_cost, sync_time_iso, item_id, sku))
                         c.execute("UPDATE products SET disabled = 1, active = 0, badge = CASE WHEN badge = 'New Launch' THEN '' ELSE badge END, usdWholesale = ?, priceINR = ?, originalPriceINR = ?, lastRefreshed = ? WHERE id = ?", (czm_cost, retail_inr, orig_inr, sync_time_iso, item_id))
                     else:
                         c.execute("""
                             UPDATE inventory 
-                            SET status = 'Out of Stock', stockQty = 0, lastRefreshed = ? 
+                            SET status = ?, stockQty = 0, lastRefreshed = ?
                             WHERE id = ? OR sku = ?
-                        """, (sync_time_iso, item_id, sku))
+                        """, (oos_inv_status, sync_time_iso, item_id, sku))
                         c.execute("UPDATE products SET disabled = 1, active = 0, badge = CASE WHEN badge = 'New Launch' THEN '' ELSE badge END, lastRefreshed = ? WHERE id = ?", (sync_time_iso, item_id))
 
                 if czm_plating:
@@ -15463,7 +15493,14 @@ class SorevaHandler(SimpleHTTPRequestHandler):
                                     retail_inr, orig_inr = 2499, int(round(2499 * 1.1))
                                 new_badge = 'New Launch'
 
-                                existing = c.execute("SELECT id, name, category, subCategory FROM products WHERE id = ?", (czm_id,)).fetchone()
+                                existing = c.execute("""
+                                    SELECT p.id, p.name, p.category, p.subCategory,
+                                           COALESCE(p.manuallyDisabled, 0) as manuallyDisabled,
+                                           COALESCE(i.status, '') as invStatus
+                                    FROM products p
+                                    LEFT JOIN inventory i ON p.id = i.id
+                                    WHERE p.id = ?
+                                """, (czm_id,)).fetchone()
                                 if existing:
                                     ex_nm = str(existing['name'] or '').strip()
                                     if ex_nm and not is_code_or_placeholder_name(ex_nm):
@@ -15476,6 +15513,10 @@ class SorevaHandler(SimpleHTTPRequestHandler):
                                             used_names_lower=scan_used_names,
                                             used_base_names_lower=scan_used_base_names,
                                         )
+                                    ex_manual_dis = bool(existing['manuallyDisabled']) or str(existing['invStatus'] or '').strip().lower() == 'disabled'
+                                    scan_dis_val = 1 if ex_manual_dis else 0
+                                    scan_act_val = 0 if ex_manual_dis else 1
+                                    scan_inv_status = 'Disabled' if ex_manual_dis else 'In Stock'
                                     c.execute("""
                                         UPDATE products 
                                         SET name = ?,
@@ -15488,7 +15529,7 @@ class SorevaHandler(SimpleHTTPRequestHandler):
                                             hoverImg = CASE WHEN ? != '' THEN ? ELSE hoverImg END,
                                             videoUrl = ?,
                                             gallery = CASE WHEN ? != '[]' THEN ? ELSE gallery END,
-                                            disabled = 0, active = 1, lastRefreshed = ?
+                                            disabled = ?, active = ?, manuallyDisabled = ?, lastRefreshed = ?
                                         WHERE id = ?
                                     """, (
                                         name,
@@ -15500,19 +15541,19 @@ class SorevaHandler(SimpleHTTPRequestHandler):
                                         hover_img, hover_img,
                                         video_url,
                                         gallery_json, gallery_json,
-                                        sync_time_iso, czm_id
+                                        scan_dis_val, scan_act_val, 1 if ex_manual_dis else 0, sync_time_iso, czm_id
                                     ))
                                     c.execute("""
                                         UPDATE inventory 
                                         SET productName = ?,
                                             category = ?,
                                             subCategory = ?,
-                                            status = 'In Stock',
+                                            status = ?,
                                             stockQty = CASE WHEN stockQty <= 0 THEN 15 ELSE stockQty END,
                                             usdWholesale = CASE WHEN ? > 0 THEN ? ELSE usdWholesale END,
                                             lastRefreshed = ?
                                         WHERE id = ? OR sku = ? OR sku = ?
-                                    """, (name, resolved_cat, resolved_subcat, discovered_cost, discovered_cost, sync_time_iso, czm_id, sku, model_sku))
+                                    """, (name, resolved_cat, resolved_subcat, scan_inv_status, discovered_cost, discovered_cost, sync_time_iso, czm_id, sku, model_sku))
                                 else:
                                     name = allocate_unique_luxury_name(
                                         seed_id=f"new_stock::{czm_id}::{sync_time_iso}",
@@ -19559,6 +19600,7 @@ class SorevaHandler(SimpleHTTPRequestHandler):
                 disabled_val = 1 if disabled_raw in [1, True, '1', 'true', 'True'] else 0
                 active_val = 0 if disabled_val == 1 else 1
 
+                ensure_manually_disabled_column(conn)
                 c = conn.cursor()
                 expanded_ids = set()
                 for pid in ids:
@@ -19568,8 +19610,8 @@ class SorevaHandler(SimpleHTTPRequestHandler):
                     clean_num = re.sub(r'^czm_', '', pid_str)
                     czm_pid = f"czm_{clean_num}"
                     expanded_ids.update([pid_str, clean_num, czm_pid])
-                    c.execute("UPDATE products SET disabled = ?, active = ? WHERE id IN (?, ?, ?) OR name = ?",
-                              (disabled_val, active_val, pid_str, czm_pid, clean_num, pid_str))
+                    c.execute("UPDATE products SET disabled = ?, active = ?, manuallyDisabled = ? WHERE id IN (?, ?, ?) OR name = ?",
+                              (disabled_val, active_val, disabled_val, pid_str, czm_pid, clean_num, pid_str))
                     if disabled_val == 1:
                         c.execute("UPDATE inventory SET status = 'Disabled' WHERE id IN (?, ?, ?) OR sku = ? OR productName = ?",
                                   (pid_str, czm_pid, clean_num, pid_str, pid_str))
@@ -19655,8 +19697,9 @@ class SorevaHandler(SimpleHTTPRequestHandler):
                     conn.close()
                     return
 
+                ensure_manually_disabled_column(conn)
                 c = conn.cursor()
-                orig_row = c.execute("SELECT name, COALESCE(disabled, 0) as disabled, COALESCE(active, 1) as active FROM products WHERE id = ?", (prod_id,)).fetchone()
+                orig_row = c.execute("SELECT name, COALESCE(disabled, 0) as disabled, COALESCE(active, 1) as active, COALESCE(manuallyDisabled, 0) as manuallyDisabled FROM products WHERE id = ?", (prod_id,)).fetchone()
                 orig_name = orig_row['name'] if orig_row else name
 
                 # Normalize disabled/active flags cleanly, preserving current DB disabled state when omitted
@@ -19664,12 +19707,15 @@ class SorevaHandler(SimpleHTTPRequestHandler):
                 if raw_disabled is not None:
                     eff_disabled = 1 if raw_disabled in (1, True, '1', 'true', 'True') else 0
                     eff_active = 0 if eff_disabled == 1 else 1
+                    eff_manual_dis = 1 if eff_disabled == 1 else 0
                 elif 'active' in payload and payload.get('active') is not None:
                     eff_active = 1 if payload.get('active') in (1, True, '1', 'true', 'True') else 0
                     eff_disabled = 0 if eff_active == 1 else 1
+                    eff_manual_dis = 1 if eff_disabled == 1 else 0
                 else:
                     eff_disabled = int(orig_row['disabled']) if orig_row else 0
                     eff_active = int(orig_row['active']) if orig_row else (0 if eff_disabled == 1 else 1)
+                    eff_manual_dis = int(orig_row['manuallyDisabled']) if orig_row else 0
 
                 # Stock status calculation (disabled takes precedence over stock quantity)
                 if eff_disabled == 1 or eff_active == 0:
@@ -19735,7 +19781,7 @@ class SorevaHandler(SimpleHTTPRequestHandler):
                         primary_img, hover_img, video_url, description, prod_id
                     ))
 
-                c.execute("UPDATE products SET disabled = ?, active = ? WHERE id = ?", (eff_disabled, eff_active, prod_id))
+                c.execute("UPDATE products SET disabled = ?, active = ?, manuallyDisabled = ? WHERE id = ?", (eff_disabled, eff_active, eff_manual_dis, prod_id))
 
                 occasions_payload = payload.get('occasions')
                 if occasions_payload is not None:
